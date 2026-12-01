@@ -41,3 +41,8 @@ export async function writeArbeitFrontmatter(app: App, file: TFile, fm: Record<s
     Object.assign(target, fm);
   });
 }
+
+/** Taugt `name` als Name einer Arbeit (nicht leer, keine Zeichen, die Pfade oder Links brechen)? */
+export function arbeitNameValid(name: string): boolean {
+  return name !== "" && !/[\\/:*?"<>|#^[\]]/.test(name);
+}

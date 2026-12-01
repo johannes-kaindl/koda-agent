@@ -129,9 +129,9 @@ describe("projectForModel", () => {
 
 describe("formatStub", () => {
   it("nennt Werkzeug, Kernargument und Groesse und sagt, wie man es zurueckbekommt", () => {
-    expect(formatStub("read_note", '{"path":"Projekte/X.md"}', 4300)).toBe('[read_note "Projekte/X.md" — 4,2 KB, verdichtet; bei Bedarf erneut aufrufen]');
-    expect(formatStub("search_notes", '{"query":"Rezepte"}', 900)).toBe('[search_notes "Rezepte" — 0,9 KB, verdichtet; bei Bedarf erneut aufrufen]');
-    expect(formatStub("list_notes", "kaputt", 300)).toBe("[list_notes — 0,3 KB, verdichtet; bei Bedarf erneut aufrufen]");
+    expect(formatStub("read_note", '{"path":"Projekte/X.md"}', 4300)).toBe('[read_note "Projekte/X.md" — 4,3 KB, verdichtet; bei Bedarf erneut aufrufen]');
+    expect(formatStub("search_notes", '{"query":"Rezepte"}', 900)).toBe('[search_notes "Rezepte" — 900 B, verdichtet; bei Bedarf erneut aufrufen]');
+    expect(formatStub("list_notes", "kaputt", 300)).toBe("[list_notes — 300 B, verdichtet; bei Bedarf erneut aufrufen]");
   });
 });
 

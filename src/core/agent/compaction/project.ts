@@ -13,6 +13,7 @@ import { isCompactionRecord, isErrorRecord, isSessionStateRecord, type ChatMessa
 import { modeLabel } from "../../context/labels";
 import { IMAGE_EST_CHARS } from "../../tools/images";
 import type { ContextAttachment } from "../../context/types";
+import { formatBytes } from "../../../vendor/kit/format-bytes";
 
 /** Unter dieser Laenge spart ein Stub nichts — Fehler-Ergebnisse (`ERROR: …`) bleiben. */
 export const STUB_MIN_CHARS = 160;
@@ -58,8 +59,9 @@ function coreArgument(args: string): string | null {
   return null;
 }
 
+/** Größe als kurze Angabe (code-kit `formatBytes`, Basis 1000, Komma wie der deutsche Satz drumherum). */
 function formatKb(chars: number): string {
-  return `${(chars / 1024).toFixed(1).replace(".", ",")} KB`;
+  return formatBytes(chars, { decimalSeparator: "," });
 }
 
 /** Stub-Text: sagt dem Modell WAS weg ist und WIE es zurueckkommt. */

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Save as new task" never replaces a task another writer creates at the same moment** (shared `createNote` with `ifExists: "reject"`, obsidian-kit 0.115.0): the name is reserved while the note is created; a name taken in between is reported instead of overwritten.
+
+### Changed
+
+- Command names without a prefix before a colon: "Add the active note to the context", "Add a note to the context…", "Add a folder to the context…", "Set context mode to …".
+- The name dialog for a new task is the shared text dialog (the reason for a rejected name stays in the dialog), and "Add a folder" uses the shared fuzzy folder picker.
+- Sizes in the context panel and the compaction note use the shared byte format (base 1000).
+- The language follows the shared `initPluginLanguage` (an explicit choice wins; if Obsidian's language cannot be read, the current one stays).
+- The model bar shows the reason for its warning as a line below the bar (obsidian-kit 0.115.0); on phones the chat keeps clear of the floating navigation bar also without a home bar.
+
 ## [0.40.0] — 2026-11-25
 
 ### Changed

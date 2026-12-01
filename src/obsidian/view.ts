@@ -1,4 +1,4 @@
-import { Component, ItemView, MarkdownRenderer, setIcon, type WorkspaceLeaf } from "obsidian";
+import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { t, getLang } from "../vendor/kit/i18n";
 import { confirmAction } from "../vendor/kit-obsidian/confirm";
 import { buildHubInto, type HubController, type HubPanel } from "../vendor/kit-obsidian/hub";
@@ -22,7 +22,9 @@ import { attachTextareaSuggest, type TextareaSuggest } from "../vendor/kit-obsid
 import { matchByQuery } from "../vendor/kit/slash-query";
 import { ContextPanel } from "./context-panel";
 import { AbilitiesPanel } from "./abilities-panel";
-import { ArbeitNameModal } from "./arbeit-name-modal";
+import { promptText } from "../vendor/kit-obsidian/prompt-text";
+import { formatBytes } from "../vendor/kit/format-bytes";
+import { arbeitNameValid } from "./arbeiten";
 import type KodaPlugin from "../main";
 
 // uebernommen aus vault-rag/src/chat_view.ts:103-106 (scheduleQuery, 400 ms), 2026-09-25
@@ -201,11 +203,18 @@ export class KodaView extends ItemView {
 
   /** „Als neue Arbeit …“: fragt nach dem Namen; ein belegter oder unbrauchbarer Name haelt den Dialog offen. */
   private askArbeitName(): void {
-    new ArbeitNameModal(this.app, async (name) => {
-      const clean = name.trim().replace(/\.md$/i, "");
-      if (clean === "" || /[\\/:*?"<>|#^[\]]/.test(clean)) return "invalid";
-      return (await this.plugin.saveArbeitAs(clean)) ? "ok" : "exists";
-    }).open();
+    // Kit `promptText`: die Prüfung hält den Dialog offen und nennt den Grund im Dialog; das Anlegen lehnt einen inzwischen belegten Namen ab (`createNote` reject).
+    const clean = (v: string): string => v.replace(/\.md$/i, "");
+    void promptText(this.app, {
+      title: t("abilities.saveAs.title"),
+      placeholder: t("abilities.saveAs.placeholder"),
+      okLabel: t("abilities.saveAs.ok"),
+      cancelLabel: t("abilities.saveAs.cancel"),
+      validate: (v) => (!arbeitNameValid(clean(v)) ? t("abilities.saveAs.invalid") : this.plugin.arbeitExists(clean(v)) ? t("abilities.saveAs.exists") : null),
+    }).then(async (name) => {
+      if (name === null) return;
+      if (!(await this.plugin.saveArbeitAs(clean(name)))) new Notice(t("abilities.saveAs.exists"));
+    });
   }
 
   /** Der Chat-Inhalt (Verlauf, Statuszeile, Eingabe) in einen beliebigen Container.
@@ -475,7 +484,7 @@ export class KodaView extends ItemView {
     if (rec.stage === 1) {
       // `parseLines` prueft nur, dass `stats` ein Objekt ist — nicht, dass die Felder
       // Zahlen sind. Defensiv rendern statt einer NaN-Marke im Chat.
-      const kb = ((rec.stats.bytes ?? 0) / 1024).toFixed(1);
+      const kb = formatBytes(rec.stats.bytes ?? 0, { decimalSeparator: getLang() === "de" ? "," : "." });
       const ctxs = rec.stats.contexts ?? 0;
       host.createDiv({ cls: "koda-msg koda-notice koda-compaction", text: t("view.compaction.stage1", rec.stats.stubbed ?? 0, kb) + (ctxs > 0 ? t("view.compaction.contexts", ctxs) : "") + forced });
       return;

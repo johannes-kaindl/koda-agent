@@ -13,6 +13,7 @@ import { collectCandidates } from "./candidates";
 import { buildFullContext } from "./build";
 import { basePaths, renderTables, withBaseTables, type BaseSnapshot } from "./bases";
 import { MIN_QUERY_CHARS, NO_HITS, semanticNotice, type SemanticHits } from "./semantic";
+import { formatBytes } from "../../vendor/kit/format-bytes";
 
 export interface PanelChip {
   source: ContextSource;
@@ -74,7 +75,7 @@ const T = {
     workspace: "Arbeitsplatz",
     empty: "Keine aktive Notiz — öffne eine Notiz im Hauptbereich.",
     chars: (n: number) => `${n} Z.`,
-    summary: (kb: string, pct: number) => `${kb} KB · Fenster ${pct} %`,
+    summary: (chars: number, pct: number) => `${formatBytes(chars, { decimalSeparator: "," })} · Fenster ${pct} %`,
     alsoTab: "auch als Tab",
     note: "Notiz",
     tabs: "Tabs",
@@ -99,7 +100,7 @@ const T = {
     workspace: "Workspace",
     empty: "No active note — open one in the main area.",
     chars: (n: number) => `${n} chars`,
-    summary: (kb: string, pct: number) => `${kb} KB · window ${pct} %`,
+    summary: (chars: number, pct: number) => `${formatBytes(chars)} · window ${pct} %`,
     alsoTab: "also a tab",
     note: "Note",
     tabs: "Tabs",
@@ -330,12 +331,11 @@ export async function buildPanelViewModel(
   sections.push(manualSection(opts.manual, kandidatenByPath, off, groessen, manualEnabled, t));
   sections.push(basesSection(bases, mode !== "workspace", t));
 
-  const kb = (text.length / 1024).toFixed(1);
   const pct = Math.min(100, Math.round((text.length / CHARS_PER_TOKEN / Math.max(1, opts.windowTokens)) * 100));
   return {
     sections,
     chars: text.length,
-    summary: t.summary(kb, pct),
+    summary: t.summary(text.length, pct),
     state: pct >= WARN_AT * 100 ? "is-warning" : "is-ok",
     hasOff: off.size > 0 || opts.manual.length > 0 || bases.length > 0,
     depth: mode === "note" ? opts.linkDepth : null,

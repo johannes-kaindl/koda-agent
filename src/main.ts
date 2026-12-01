@@ -1,9 +1,9 @@
 import { Platform, Plugin, WorkspaceLeaf, normalizePath, Notice, parseYaml, type Editor, type Menu } from "obsidian";
 import "./i18n/strings";
-import { getLanguage } from "obsidian";
-import { pickLang, setLang, getLang, t } from "./vendor/kit/i18n";
+import { getLang, t } from "./vendor/kit/i18n";
 import { ensureDir } from "./vendor/kit/ensure-dir";
-import { resolveLang, type Lang } from "./core/lang";
+import type { Lang } from "./vendor/kit/i18n";
+import { initPluginLanguage } from "./vendor/kit-obsidian/plugin-language";
 import { openChatLeaf } from "./vendor/kit-obsidian/chat-leaf";
 import { safeFileName } from "./vendor/kit-obsidian/safe-file-name";
 import { rowModel, type EndpointConfig } from "./vendor/kit/endpoint_config";
@@ -86,7 +86,9 @@ import type { ContextSource } from "./core/context/types";
 import { buildPanelViewModel, type PanelViewModel } from "./core/context/panel-vm";
 import { addPaths, removePath } from "./core/context/manual";
 import { pickNote } from "./obsidian/note-picker";
-import { pickFolder } from "./obsidian/folder-picker";
+import { pickFolder } from "./vendor/kit-obsidian/pick-note";
+import { createNote } from "./vendor/kit-obsidian/create-note";
+import { arbeitNameValid } from "./obsidian/arbeiten";
 import { resolveFolderPath } from "./core/tools/path-guard";
 import type { CollapsibleStorage } from "./vendor/kit-obsidian/collapsible";
 import { errorMessage } from "./vendor/kit/error-message";
@@ -290,8 +292,10 @@ export default class KodaPlugin extends Plugin {
    *  Nachrichten, ohne dass der Nutzer etwas tut — die Chips zeigten dann etwas anderes
    *  als der Block. Rekursiv, weil ein Ordner mit Unterordnern sonst fast leer wirkt. */
   async addContextFolder(): Promise<void> {
-    const ordner = await pickFolder(this.app);
-    if (ordner === null) return;
+    // Kit `pickFolder` (K12): unscharfe Ordnerauswahl wie `pickNote`, die Wurzel als `/`; der Rest dieser Methode erwartet "" für die Wurzel.
+    const picked = await pickFolder(this.app, { includeRoot: true, strings: { lang: getLang() } });
+    if (picked === null) return;
+    const ordner = picked.path === "/" ? "" : picked.path;
     // `resolveFolderPath` wirft bei "..", und diese Methode ist async — ein Aufrufer, der
     // sie mit `void` verwirft, wuerde einen solchen Wurf sonst stillschweigend schlucken
     // (Befund 5). Deshalb hier fangen und melden, statt es dem Aufrufer zu ueberlassen.
@@ -633,17 +637,24 @@ export default class KodaPlugin extends Plugin {
    *  die Datei schon existiert (Gross/klein egal) — eine bestehende Arbeit wird nie ueberschrieben. */
   async saveArbeitAs(rawName: string): Promise<boolean> {
     const name = rawName.trim().replace(/\.md$/i, "");
-    if (name === "" || /[\\/:*?"<>|#^[\]]/.test(name)) return false;
-    const path = `${arbeitenDir(this.settings.kodaFolder)}/${name}.md`;
-    if (this.app.vault.getMarkdownFiles().some((f) => f.path.toLowerCase() === path.toLowerCase())) return false;
-    await this.ensureParents(path);
-    const file = await this.app.vault.create(path, "");
+    if (!arbeitNameValid(name) || this.arbeitExists(name)) return false;
+    // Kit `createNote` mit `ifExists: "reject"` (obsidian-kit 0.114.0, K3): legt den Ordner an, reserviert den Pfad gegen ein gleichzeitiges Anlegen und
+    // überschreibt nie; ein belegter Name kommt als `exists` zurück, auch wenn ihn ein anderer Schreiber zwischen Prüfung und Anlegen nimmt.
+    const r = await createNote(this.app, { folder: arbeitenDir(this.settings.kodaFolder), name, content: "", caller: this.manifest.id, ifExists: "reject" });
+    if (!r.ok) return false;
+    const file = r.file;
     const fm = arbeitFrontmatter(await this.saveInput(this.currentArbeit()));
     await writeArbeitFrontmatter(this.app, file, fm);
     this.adoptArbeit(name, fm);
     this.session = { ...this.session, arbeit: name, overlay: emptyOverlay() };
     this.syncAll();
     return true;
+  }
+
+  /** Gibt es die Arbeit `name` schon (Groß/klein egal)? Für die Prüfung im Namensdialog. */
+  arbeitExists(name: string): boolean {
+    const path = `${arbeitenDir(this.settings.kodaFolder)}/${name}.md`.toLowerCase();
+    return this.app.vault.getMarkdownFiles().some((f) => f.path.toLowerCase() === path);
   }
 
   /** Regeln der Projektion (Skill-Hinweis statt zweitem Skill-Text); aus, wenn der Schalter es sagt. */
@@ -923,24 +934,18 @@ export default class KodaPlugin extends Plugin {
     }
   }
 
-  /** Einmal ermittelte Auto-Sprache. Der Kit-Vertrag verlangt die Erkennung EINMAL beim
-   *  onload; `applyLanguage()` haengt aber auch an `saveSettings()`, damit ein Umschalten in
-   *  den Einstellungen sofort wirkt. Der Cache versoehnt beides. */
-  private autoLang: Lang | null = null;
-
+  /** Kit `initPluginLanguage`: eine ausdrückliche Wahl gewinnt, „auto“ liest Obsidian; scheitert das Lesen, bleibt die bisherige Sprache (nie still
+   *  Englisch, der Befund vom 2026-08-30, den der eigene Cache `resolveLang` abfing). Läuft beim Laden und nach `saveSettings`, damit ein Umschalten sofort
+   *  wirkt; ein erneutes Lesen ist harmlos, weil Obsidians Sprache in einer Sitzung fest ist. Die vendorte Datei importiert `../kit/i18n`, dieselbe wie `t()`. */
   applyLanguage(): void {
-    const r = resolveLang(this.settings.language, this.autoLang, () => detectLang(), getLang());
-    this.autoLang = r.cache;
-    setLang(r.lang);
+    initPluginLanguage({ setting: this.settings.language });
   }
 
   /** Sprache fuer den System-Prompt — dieselbe Quelle wie die Oberflaeche. Zwei getrennte
    *  Erkennungen koennten auseinanderlaufen, und dann antwortet Koda in einer anderen
    *  Sprache, als seine Knoepfe tragen. */
   promptLang(): Lang {
-    const r = resolveLang(this.settings.language, this.autoLang, () => detectLang(), getLang());
-    this.autoLang = r.cache;
-    return r.lang;
+    return getLang();
   }
 
   private async ensureDir(dir: string): Promise<void> {
@@ -1666,15 +1671,3 @@ export default class KodaPlugin extends Plugin {
   }
 }
 
-/** Sprach-Erkennung ueber Obsidians API. `null` heisst „hat nicht geklappt" — ausdruecklich
- *  NICHT "en". Vorher gab diese Funktion bei einem Fehler "" zurueck, woraus `pickLang`
- *  stillschweigend Englisch machte: ein verschluckter Fehler wurde so zu einer Aussage ueber
- *  die Sprache des Nutzers, und niemand konnte die beiden Faelle unterscheiden. */
-function detectLang(): Lang | null {
-  try {
-    return pickLang(getLanguage());
-  } catch (e) {
-    console.warn("Koda: Spracherkennung fehlgeschlagen, bisherige Sprache bleibt", e);
-    return null;
-  }
-}
