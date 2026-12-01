@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-12-01
+
 ### Fixed
 
 - **"Save as new task" never replaces a task another writer creates at the same moment** (shared `createNote` with `ifExists: "reject"`, obsidian-kit 0.115.0): the name is reserved while the note is created; a name taken in between is reported instead of overwritten.
