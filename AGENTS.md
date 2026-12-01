@@ -71,8 +71,7 @@ Aufbau im Einzelnen: `docs/internal/architecture.md`.
 
 ## Memory
 
-Projekt-Memory unter `~/.claude/projects/<slug>/memory/` (Index: `MEMORY.md`).
-Session-Handoff unter `.remember/`.
+Projekt-Memory unter `~/.claude/projects/<slug>/memory/` (Index: `MEMORY.md`). Session-Handoff unter `.remember/`.
 
 ## Abweichungen von der Leitkonvention
 
