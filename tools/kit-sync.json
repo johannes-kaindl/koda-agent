@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.111.0"
+      "ref": "0.115.0"
     },
     "code-kit": {
-      "ref": "0.91.1"
+      "ref": "0.96.0"
     }
   },
   "targets": [
@@ -83,7 +83,11 @@
         "run-exclusive",
         "string-list",
         "ensure-dir",
-        "prompt-override"
+        "prompt-override",
+        "is-record",
+        "regexp-escape",
+        "format-bytes",
+        "debounce"
       ]
     },
     {
@@ -149,7 +153,13 @@
         "safe-file-name",
         "setting-body-host",
         "system-prompt-setting",
-        "status-indicator"
+        "status-indicator",
+        "path-reservation",
+        "pick-note",
+        "plugin-language",
+        "plugin-settings",
+        "create-note",
+        "prompt-text"
       ],
       "rewrite": [
         [
