@@ -85,8 +85,7 @@ import { applySelection, itemKey, type SelectionKey } from "./core/context/selec
 import type { ContextSource } from "./core/context/types";
 import { buildPanelViewModel, type PanelViewModel } from "./core/context/panel-vm";
 import { addPaths, removePath } from "./core/context/manual";
-import { pickNote } from "./obsidian/note-picker";
-import { pickFolder } from "./vendor/kit-obsidian/pick-note";
+import { pickFolder, pickNote } from "./vendor/kit-obsidian/pick-note";
 import { createNote } from "./vendor/kit-obsidian/create-note";
 import { arbeitNameValid } from "./obsidian/arbeiten";
 import { resolveFolderPath } from "./core/tools/path-guard";
@@ -284,7 +283,7 @@ export default class KodaPlugin extends Plugin {
   /** „+ Notiz…": Fuzzy-Picker, dann in die manuelle Liste — wie `addContextActive` ein Weg
    *  fuer Befehl und Knopf gemeinsam. */
   addContextNote(): void {
-    void pickNote(this.app).then((p) => { if (p !== null) this.addContextPaths([p]); });
+    void pickNote(this.app, { strings: { placeholder: t("picker.note.placeholder") } }).then((f) => { if (f !== null) this.addContextPaths([f.path]); });
   }
 
   /** „+ Ordner": die Markdown-Pfade des Ordners werden SOFORT einzeln eingetragen, nicht
