@@ -87,6 +87,7 @@ import { buildPanelViewModel, type PanelViewModel } from "./core/context/panel-v
 import { addPaths, removePath } from "./core/context/manual";
 import { pickFolder, pickNote } from "./vendor/kit-obsidian/pick-note";
 import { createNote } from "./vendor/kit-obsidian/create-note";
+import { watchFolder, type FolderChange } from "./vendor/kit-obsidian/watch-folder";
 import { arbeitNameValid } from "./obsidian/arbeiten";
 import { resolveFolderPath } from "./core/tools/path-guard";
 import type { CollapsibleStorage } from "./vendor/kit-obsidian/collapsible";
@@ -435,11 +436,13 @@ export default class KodaPlugin extends Plugin {
     return isArbeitPath(path, this.settings.kodaFolder);
   }
 
-  /** Eine Datei unter `Arbeiten/` oder `Skills/` hat sich geaendert: die Arbeiten neu lesen bzw. den Skill-Cache
-   *  auffrischen (das „/“-Menue und `load_skill` fragen synchron). */
-  private onKodaFileChange(path: string): void {
-    if (this.isArbeitFile(path)) { this.refreshArbeiten(); return; }
-    if (isInFolder(path, `${this.settings.kodaFolder}/${SKILLS_SUBFOLDER}`, { ignoreCase: true })) void this.readSkills().then(() => { this.syncAll(); });
+  /** Dateien unter `Arbeiten/` oder `Skills/` haben sich geaendert: die Arbeiten neu lesen bzw. den Skill-Cache
+   *  auffrischen (das „/“-Menue und `load_skill` fragen synchron). Beim Umbenennen zaehlen beide Pfade. */
+  private onKodaFolderChanges(changes: readonly FolderChange[]): void {
+    const paths = changes.flatMap((c) => (c.oldPath === undefined ? [c.path] : [c.path, c.oldPath]));
+    if (paths.some((p) => this.isArbeitFile(p))) this.refreshArbeiten();
+    const skills = `${this.settings.kodaFolder}/${SKILLS_SUBFOLDER}`;
+    if (paths.some((p) => isInFolder(p, skills, { ignoreCase: true }))) void this.readSkills().then(() => { this.syncAll(); });
   }
 
   /** Zeichnet alles neu, was vom Sitzungszustand abhaengt: Modus-Dropdown, Kontext-Tab, Tab Faehigkeiten. */
@@ -837,9 +840,10 @@ export default class KodaPlugin extends Plugin {
       this.refreshArbeiten();
       void this.readSkills();
     });
-    this.registerEvent(this.app.vault.on("delete", (file) => { this.onKodaFileChange(file.path); }));
-    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => { this.onKodaFileChange(file.path); this.onKodaFileChange(oldPath); }));
-    this.registerEvent(this.app.metadataCache.on("changed", (file) => { this.onKodaFileChange(file.path); }));
+    // Kit `watchFolder`: Loeschen, Umbenennen und der fertige metadataCache unter dem Koda-Ordner, gebuendelt. `root`: ein leerer Koda-Ordner
+    // heisst Vault-Wurzel, dort liegen dann `Arbeiten/` und `Skills/`. Was betroffen ist, entscheidet `onKodaFolderChanges`.
+    watchFolder(this.app, this, { folder: () => this.settings.kodaFolder, ignoreCase: true, root: true, events: ["delete", "rename", "changed"] },
+      (changes) => { this.onKodaFolderChanges(changes); });
     this.applyLanguage();
     if (loaded.dropped.length > 0) new Notice(t("settings.endpoints.dropped", loaded.dropped.length));
 
