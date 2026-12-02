@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Commands for actions that so far only had a button: **Reset the context selection**, **Save changes to the task**, **Save as a new task…** and **Use the Base view as context**.
+
 ### Fixed
 
 - **Unreadable endpoint entries in the saved settings are reported** instead of disappearing without a word, and Koda no longer saves the settings on its own while such entries are present.

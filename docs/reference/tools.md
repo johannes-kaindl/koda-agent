@@ -51,7 +51,11 @@ All commands appear in the command palette with the prefix **Koda:**. None has a
 | Start new chat | Starts a new conversation. With **Past chats** off it asks first and the old conversation is gone; with it on it files the conversation and says so. Only while the sidebar is open. |
 | Open past chats… | Opens the list of filed conversations; a click restores one. Only while the sidebar is open and **Past chats** is on. |
 | Toggle thinking | Switches thinking on or off, like **Off** in the thinking dropdown of the model row; it comes back at the level you chose. Does nothing for a model that always thinks. |
-| Context mode: Off / Workspace / Note / All tabs / Vault | Sets the context mode for the next question. Vault needs Vault Retrieval. |
+| Set context mode to Off / Workspace / Note / All tabs / Vault | Sets the context mode for the next question. Vault needs Vault Retrieval. |
 | Ask about the selection | Opens the sidebar with the cursor in the input; switches the mode from Off to Workspace so the selection goes along. Also in the editor's right-click menu as **Ask Koda**, when text is selected. |
 | Show Chat tab / Show Context tab / Show Abilities tab | Switches the sidebar tab. |
-| Context: add the active note / add a note… / add a folder… | Adds notes to the context by hand (see [Choose what goes along with a question](../how-to/working-context.md)). |
+| Add the active note to the context / Add a note to the context… / Add a folder to the context… | Adds notes to the context by hand (see [Choose what goes along with a question](../how-to/working-context.md)). |
+| Reset the context selection | Brings back everything you left out and clears what you added by hand, like **Reset selection** in the Context tab. Only when there is something to reset. |
+| Save changes to the task | Writes the current state into the picked task, like **Save** in the Abilities tab. Only while a task is picked. |
+| Save as a new task… | Opens the sidebar if needed and asks for the name of a new task. |
+| Use the Base view as context | Takes over the **Koda context** view shown in the most recently used tab, like **Use as context** at its top. Only while such a view has rows. |

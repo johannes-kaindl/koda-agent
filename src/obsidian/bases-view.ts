@@ -37,7 +37,7 @@ class KodaBasesView extends BasesView {
   type: string = KODA_BASES_VIEW;
   private readonly root: HTMLElement;
 
-  constructor(controller: QueryController, containerEl: HTMLElement, private readonly host: BasesHost) {
+  constructor(controller: QueryController, containerEl: HTMLElement, private readonly host: BasesHost, private readonly gone: (view: KodaBasesView) => void) {
     super(controller);
     this.root = containerEl.createDiv({ cls: "koda-bases-view" });
     // Vor dem ersten onDataUpdated — und in einer eingebetteten Base fuer immer (Spike:
@@ -72,6 +72,15 @@ class KodaBasesView extends BasesView {
     if (zeilen > SHOW_ROWS) liste.createDiv({ cls: "koda-bases-more", text: t("bases.more", String(zeilen - SHOW_ROWS)) });
   }
 
+  onunload(): void { this.gone(this); }
+
+  /** Uebernimmt per Befehl, was der Knopf uebernimmt: nur, wenn die Ansicht in `container` sitzt und Zeilen hat. `checking` fragt nur. */
+  adoptShown(container: HTMLElement, checking: boolean): boolean {
+    if (!container.contains(this.root) || (this.data?.data.length ?? 0) === 0) return false;
+    if (!checking) this.adopt(false);
+    return true;
+  }
+
   /** Kopiert, was die Ansicht JETZT zeigt. Die Base-Datei ist beim Klick die aktive Datei
    *  (der Knopf sitzt in ihrem eigenen Tab); die API nennt den Pfad einer Ansicht nicht. */
   private adopt(auto: boolean): void {
@@ -98,11 +107,18 @@ class KodaBasesView extends BasesView {
   }
 }
 
-export function registerKodaBasesView(plugin: Plugin, host: BasesHost): void {
+/** Registriert die Ansicht. Die Rueckgabe ist der Weg des Befehls „Base-Ansicht als Kontext uebernehmen“: Bases nennt die lebenden Ansichten
+ *  nicht, deshalb merkt sich diese Registrierung sie selbst. */
+export function registerKodaBasesView(plugin: Plugin, host: BasesHost): { adoptShown(container: HTMLElement | undefined, checking: boolean): boolean } {
+  const live = new Set<KodaBasesView>();
   plugin.registerBasesView(KODA_BASES_VIEW, {
     name: t("bases.viewName"),
     icon: "dog",
-    factory: (controller: QueryController, containerEl: HTMLElement) => new KodaBasesView(controller, containerEl, host),
+    factory: (controller: QueryController, containerEl: HTMLElement) => {
+      const view = new KodaBasesView(controller, containerEl, host, (v) => { live.delete(v); });
+      live.add(view);
+      return view;
+    },
     // Die Deklaration zeigt nur das Dropdown — den Default traegt `normalizeForm` im Lesecode:
     // `config.get` setzt `default` nicht ein, und `options` wird nie von selbst gerufen (Spike).
     options: () => [{
@@ -113,4 +129,5 @@ export function registerKodaBasesView(plugin: Plugin, host: BasesHost): void {
       options: { table: t("bases.form.table"), notes: t("bases.form.notes"), both: t("bases.form.both") },
     }],
   });
+  return { adoptShown: (container, checking) => container !== undefined && [...live].some((v) => v.adoptShown(container, checking)) };
 }

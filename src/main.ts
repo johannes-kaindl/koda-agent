@@ -321,8 +321,13 @@ export default class KodaPlugin extends Plugin {
     for (const v of this.views()) v.syncContextPanel();
   }
 
+  /** Gibt es etwas zurueckzusetzen (abgewaehlt, von Hand hinzugefuegt, Base-Schnappschuss)? */
+  private hasContextChoices(): boolean {
+    return this.contextOff.size > 0 || this.contextManual.length > 0 || this.contextBases.length > 0;
+  }
+
   resetContextSelection(): void {
-    if (this.contextOff.size === 0 && this.contextManual.length === 0 && this.contextBases.length === 0) return;
+    if (!this.hasContextChoices()) return;
     this.contextOff.clear();
     this.contextManual = [];
     if (this.contextBases.length > 0) this.contextBases = [];
@@ -873,7 +878,7 @@ export default class KodaPlugin extends Plugin {
     if (restored !== null) this.session = restored;
 
     this.registerView(VIEW_TYPE_KODA, (leaf) => new KodaView(leaf, this));
-    registerKodaBasesView(this, { adopt: (snap, auto) => { this.adoptContextBase(snap, auto); }, pending: () => this.pendingBase });
+    const basesViews = registerKodaBasesView(this, { adopt: (snap, auto) => { this.adoptContextBase(snap, auto); }, pending: () => this.pendingBase });
     this.addRibbonIcon("dog", t("cmd.open"), () => void this.activateView());
     this.addCommand({ id: "open", name: t("cmd.open"), callback: () => void this.activateView() });
     // Zweiter Zugang zu beiden Kopfzeilen-Aktionen. Nicht Bequemlichkeit, sondern Lehre aus
@@ -926,6 +931,29 @@ export default class KodaPlugin extends Plugin {
       id: "context-add-folder",
       name: t("cmd.contextAddFolder"),
       callback: () => void this.addContextFolder(),
+    });
+    this.addCommand({
+      id: "context-reset", name: t("cmd.contextReset"),
+      checkCallback: (checking) => {
+        if (!this.hasContextChoices()) return false;
+        if (!checking) this.resetContextSelection();
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "task-save", name: t("cmd.taskSave"),
+      checkCallback: (checking) => {
+        const task = this.currentArbeit();
+        if (task === null) return false;
+        // Der Befehl braucht eine sichtbare Antwort: der Tab „Faehigkeiten“ ist dabei vielleicht nicht offen.
+        if (!checking) void this.saveArbeit().then((saved) => { if (saved) new Notice(t("abilities.saved", task.name)); });
+        return true;
+      },
+    });
+    this.addCommand({ id: "task-save-as", name: t("cmd.taskSaveAs"), callback: () => void this.runInView((v) => { v.askArbeitName(); return Promise.resolve(); }) });
+    this.addCommand({
+      id: "bases-adopt", name: t("cmd.basesAdopt"),
+      checkCallback: (checking) => basesViews.adoptShown(this.app.workspace.getMostRecentLeaf()?.view.containerEl, checking),
     });
     // Rechtsklick auf markierten Text: nur dann, sonst ist der Eintrag Rauschen.
     this.registerEvent(

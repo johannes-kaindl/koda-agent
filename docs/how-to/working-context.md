@@ -4,7 +4,7 @@ Every question can carry what you are working on, so you do not have to paste it
 
 ## Pick a mode
 
-The dropdown next to **Send** sets the mode for the next question. The same choice is in the command palette as **Koda: Context mode: Off / Workspace / Note / All tabs / Vault**, and in the Context tab.
+The dropdown next to **Send** sets the mode for the next question. The same choice is in the command palette as **Koda: Set context mode to Off / Workspace / Note / All tabs / Vault**, and in the Context tab.
 
 | Mode | What goes along |
 |---|---|
@@ -23,7 +23,7 @@ To ask about a passage directly: select it, right-click, and choose **Ask Koda**
 A base is a table of your notes with filters and properties. Koda can take over what a base shows right now:
 
 1. Open the base and pick (or add) a view of the type **Koda context**. Its option **Hand over as** chooses **Table**, **Notes** (the notes behind the rows, in full text) or **Table and notes**.
-2. Press **Use as context** at the top of the view. Koda stores a snapshot with the time it was taken: later changes to the vault do not alter it, press the button again to refresh it.
+2. Press **Use as context** at the top of the view (or run the command **Koda: Use the Base view as context**). Koda stores a snapshot with the time it was taken: later changes to the vault do not alter it, press the button again to refresh it.
 3. The table goes along in every mode except **Off**; the notes only in the modes that send full text (**Note**, **All tabs**, **Vault**). Tables and notes share the context budget. A table that does not fit is cut by whole rows and says how many it shows.
 
 The **Bases** section of the Context tab lists the snapshots, one per view; the **×** removes one. A task can take a base along on its own, see [Work in tasks](tasks.md#take-a-base-along). An embedded base gets no data from Obsidian: open the `.base` file itself.
@@ -34,7 +34,7 @@ Open the **Context** tab at the top of the sidebar (or run **Koda: Show Context 
 
 - Click a chip's **×** to leave it out of the next message. Click it again to put it back.
 - Click a chip's name to open the note.
-- **Reset selection** brings back everything you left out and clears what you added by hand. Starting a **New chat** does the same.
+- **Reset selection** (also the command **Koda: Reset the context selection**) brings back everything you left out and clears what you added by hand. Starting a **New chat** does the same.
 
 Whether a deselection lasts beyond the next message is the setting **Keep context choices** (default on). Off means every message starts from the full context again.
 
@@ -42,7 +42,7 @@ In the **Vault** mode, the tab previews the matching notes while you type, so yo
 
 ## Add notes and folders by hand
 
-The buttons **+ Active note**, **+ Note…** and **+ Folder…** in the Context tab (and the commands **Koda: Context: add the active note / add a note… / add a folder…**) add notes to the context, in the section **Manual**. A folder is added as its notes at that moment, including subfolders; notes created later are not picked up. The **×** on a manual chip removes it.
+The buttons **+ Active note**, **+ Note…** and **+ Folder…** in the Context tab (and the commands **Koda: Add the active note to the context / Add a note to the context… / Add a folder to the context…**) add notes to the context, in the section **Manual**. A folder is added as its notes at that moment, including subfolders; notes created later are not picked up. The **×** on a manual chip removes it.
 
 Notes added by hand go along in the full-text modes (**Note**, **All tabs**, **Vault**). The **Workspace** mode only sends pointers.
 

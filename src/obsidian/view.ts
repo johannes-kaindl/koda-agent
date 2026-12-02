@@ -205,7 +205,7 @@ export class KodaView extends ItemView {
   }
 
   /** „Als neue Arbeit …“: fragt nach dem Namen; ein belegter oder unbrauchbarer Name haelt den Dialog offen. */
-  private askArbeitName(): void {
+  askArbeitName(): void {
     // Kit `promptText`: die Prüfung hält den Dialog offen und nennt den Grund im Dialog; das Anlegen lehnt einen inzwischen belegten Namen ab (`createNote` reject).
     const clean = (v: string): string => v.replace(/\.md$/i, "");
     void promptText(this.app, {

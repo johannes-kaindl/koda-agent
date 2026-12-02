@@ -73,7 +73,7 @@ If the file or the view is missing, or the view is of another type, the Abilitie
 
 ## Save what you changed
 
-**Save** (when a task is picked) writes the effective state into the task: skills and tools that differ from your defaults, the context values that differ, and the notes you added by hand as single paths (a folder you named is written as its notes). The text under the frontmatter stays. **Save as new task …** asks for a name and creates the note; it never replaces an existing one. A deselected chip in the Context tab is not saved, it applies per message.
+**Save** (when a task is picked; also the command **Koda: Save changes to the task**, and **Koda: Save as a new task…** for the other button) writes the effective state into the task: skills and tools that differ from your defaults, the context values that differ, and the notes you added by hand as single paths (a folder you named is written as its notes). The text under the frontmatter stays. **Save as new task …** asks for a name and creates the note; it never replaces an existing one. A deselected chip in the Context tab is not saved, it applies per message.
 
 When Koda itself writes into `<Koda folder>/Arbeiten/`, it asks first, like for skills. Saving from the tab is your action and does not ask.
 
