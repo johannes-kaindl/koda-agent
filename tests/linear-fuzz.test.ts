@@ -3,7 +3,7 @@
  * aus dem Kit-Testmodul, dazu feste Eingaben für die Stellen, die er nicht erreicht. Gemessen wird ein Quotient t(50 000)/t(10 000), keine Millisekunden.
  *
  * Geprüft sind die Wege, auf denen Text von außen in den Kern kommt: die Antwort des Modells (`parseTextToolCall`, `decodeByteTokens`), Frontmatter-Werte
- * aus dem Vault (`formatFieldValue`, `pickFields`, `cell`), die Memory-Datei (`appendMemoryLine`), das Sitzungsprotokoll (`parseLines`), Skill-Dateien
+ * aus dem Vault (`formatFieldValue`, `pickFields`, `cell`), die Memory-Datei (`appendMemoryLine`), das Sitzungsprotokoll (`parseLog`), Skill-Dateien
  * (`parseSkill`, `cleanSkillRef`, `sanitizeSkillName`) und die Eingaben des Modells für Pfade und Verweise (`resolveNotePath`, `resolveFolderPath`, `parseBaseRef`).
  *
  * Nicht Gegenstand: `firstJsonObject`, `decodeKit`, `normalizeRelPath` und `parseFrontmatter` (Kit, dort mit eigenem Fuzz oder Linearitätstest).
@@ -15,7 +15,7 @@ import { parseTextToolCall } from "../src/core/agent/text-fallback";
 import { decodeByteTokens } from "../src/core/tools/decode-byte-tokens";
 import { cell, formatFieldValue, pickFields } from "../src/core/tools/list";
 import { appendMemoryLine } from "../src/core/memory/memory";
-import { parseLines } from "../src/core/memory/session";
+import { parseLog } from "../src/core/memory/session";
 import { parseSkill } from "../src/core/skills/skill";
 import { cleanSkillRef } from "../src/core/skills/load";
 import { sanitizeSkillName } from "../src/core/skills/path";
@@ -62,9 +62,9 @@ describe("Vault-Text: Frontmatter-Werte, Memory, Protokoll, Skills", () => {
     fuzz((s) => appendMemoryLine(s, "text", "2026-11-18"), ["\n", "x", " "]);
   }, FUZZ_MS);
 
-  it("parseLines: Fuzz über JSON-Zeichen und Zeilenumbruch (Sitzungsprotokoll)", () => {
+  it("parseLog: Fuzz über JSON-Zeichen und Zeilenumbruch (Sitzungsprotokoll)", () => {
     // Zwei Einträge je Einheit: jede Zeile geht durch `JSON.parse`, drei Einträge kosteten rund 110 s im Gate.
-    fuzz(parseLines, ['{"role":"user","content":"', '"}', "\n", "{", "}", '"'], 2);
+    fuzz(parseLog, ['{"role":"user","content":"', '"}', "\n", "{", "}", '"'], 2);
   }, FUZZ_MS);
 
   it("parseSkill, cleanSkillRef und sanitizeSkillName: Fuzz über Frontmatter-Zäune, Doppelpunkt, Trenner und Punkte", () => {

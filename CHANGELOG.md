@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **Damaged entries of a stored conversation are no longer dropped silently:** Koda loads the rest and says how many entries it skipped, at start and when a past conversation is opened. A write cut off mid-line no longer takes the next message with it.
+
 ### Changed
 
 - **Koda needs Obsidian 1.15.1 or newer** (the current public release). The settings page is drawn from the declarative settings definitions only; the old fallback for older apps is gone.

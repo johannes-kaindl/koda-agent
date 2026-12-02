@@ -3,7 +3,7 @@
 import { projectForModel } from "../src/core/agent/compaction/project";
 import { estimateTokens } from "../src/core/agent/compaction/estimate";
 import { toWireMessages, type ChatMessage, type LogEntry } from "../src/core/agent/types";
-import { parseLines, serializeLine } from "../src/core/memory/session";
+import { parseLog, serializeLine } from "../src/core/memory/session";
 
 const DENKEN = "GEHEIMES-DENKEN ".repeat(200);
 const mitDenken: ChatMessage[] = [
@@ -30,7 +30,7 @@ describe("thinking als Anzeige-Feld", () => {
 
   it("uebersteht Schreiben und Lesen des JSONL; ein kaputtes Feld kostet das Feld, nicht die Antwort", () => {
     const text = mitDenken.map(serializeLine).join("") + JSON.stringify({ role: "assistant", content: "B", thinking: 42 }) + "\n";
-    const back = parseLines(text);
+    const back = parseLog(text).rows;
     expect(back[1]).toEqual({ role: "assistant", content: "Antwort", thinking: DENKEN });
     expect(back[2]).toEqual({ role: "assistant", content: "B" });
   });

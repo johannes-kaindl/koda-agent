@@ -482,7 +482,7 @@ export class KodaView extends ItemView {
   private renderCompaction(host: HTMLElement, rec: CompactionRecord): void {
     const forced = rec.forced === true ? t("view.compaction.forced") : "";
     if (rec.stage === 1) {
-      // `parseLines` prueft nur, dass `stats` ein Objekt ist — nicht, dass die Felder
+      // `acceptLogEntry` prueft nur, dass `stats` ein Objekt ist — nicht, dass die Felder
       // Zahlen sind. Defensiv rendern statt einer NaN-Marke im Chat.
       const kb = formatBytes(rec.stats.bytes ?? 0, { decimalSeparator: getLang() === "de" ? "," : "." });
       const ctxs = rec.stats.contexts ?? 0;

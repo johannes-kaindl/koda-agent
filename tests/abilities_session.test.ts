@@ -1,6 +1,6 @@
 import { describeStateChange, isSessionState, latestSessionState, needsSessionRecord, sessionForNewChat } from "../src/core/abilities/session";
 import { emptyOverlay, emptySessionState, type SessionState } from "../src/core/abilities/types";
-import { parseLines, serializeLine } from "../src/core/memory/session";
+import { parseLog, serializeLine } from "../src/core/memory/session";
 import type { LogEntry } from "../src/core/agent/types";
 
 const st = (o: Partial<SessionState> = {}): SessionState => ({ ...emptySessionState(), ...o });
@@ -9,7 +9,7 @@ describe("Sitzungs-Marke im Verlauf", () => {
   it("übersteht Schreiben und Lesen des JSONL, eine kaputte Marke kostet nur die Marke", () => {
     const rec: LogEntry = { kind: "session", at: "2026-10-17T01:00:00Z", state: st({ arbeit: "Inbox", manual: ["A.md"] }) };
     const text = serializeLine(rec) + JSON.stringify({ kind: "session", at: "x", state: { arbeit: 3 } }) + "\n" + serializeLine({ role: "user", content: "hi" });
-    const back = parseLines(text);
+    const back = parseLog(text).rows;
     expect(back).toEqual([rec, { role: "user", content: "hi" }]);
   });
 

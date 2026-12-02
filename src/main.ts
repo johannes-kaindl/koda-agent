@@ -858,7 +858,9 @@ export default class KodaPlugin extends Plugin {
       dir,
     );
     this.convo = new ConvoArchive({ enabled: () => this.chatArchive().enabled(), save: (input) => this.chatArchive().save(input) });
-    this.chatLog = await this.store.load();
+    const stored = await this.store.load();
+    this.chatLog = stored.entries;
+    this.reportSkippedEntries(stored.skipped);
     // Arbeit und Overlay gehoeren zum Gespraech (Spec § 3): die juengste Sitzungs-Marke stellt sie her. Eine
     // Marke aus einer Sitzung vor den Arbeiten gibt es nicht — dann beginnt der Zustand leer.
     const restored = latestSessionState(this.chatLog);
@@ -1275,6 +1277,7 @@ export default class KodaPlugin extends Plugin {
     if (this.convo.needsSave(this.chatLog) && !(await this.persistConvo())) { new Notice(t("view.archive.openFailed")); return; }
     await this.store.replace(log);
     this.chatLog = log;
+    this.reportSkippedEntries(Array.isArray(record.payload) ? record.payload.length - log.length : 0);
     this.convo.adopt({ name: entry.name, created: record.created }, log);
     this.lastNotice = null;
     this.skillNotice = null;
@@ -1283,6 +1286,11 @@ export default class KodaPlugin extends Plugin {
     this.resetContextSelection();
     this.syncAll();
     for (const v of this.views()) { v.renderLog(); v.focusInput(); }
+  }
+
+  /** Einträge eines Gesprächs, die sich nicht lesen ließen, werden gesagt statt still verworfen. */
+  private reportSkippedEntries(count: number): void {
+    if (count > 0) new Notice(t("session.skipped", count));
   }
 
   async newChat(): Promise<void> {

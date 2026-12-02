@@ -49,6 +49,12 @@ When **Settings → Koda** opens, every endpoint row is checked: a check mark me
 
 ## In the chat
 
+### "Entries of this conversation that could not be read and were skipped: …"
+
+**Cause:** Part of the stored conversation is damaged, for example a line cut off when Obsidian was killed while writing, or a file changed by a sync tool. The rest of the conversation is loaded; the developer console names the line numbers.
+
+**Fix:** Nothing, if the missing messages do not matter. The damaged lines stay in `sessions/current.jsonl` in the plugin folder until you start a new conversation or open a past one, so copy the file first if you want to rescue them.
+
 ### "No endpoint reachable. Check the endpoint list in the settings — the test button says which one answers."
 
 **Cause:** None of the endpoint rows answered.

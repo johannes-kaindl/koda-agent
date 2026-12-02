@@ -24,6 +24,11 @@ describe("Payload koda-log/1", () => {
   it("eine kaputte Zeile kostet die Zeile, nicht den Chat (derselbe Parser wie current.jsonl)", () => {
     expect(fromPayload([frage, { kaputt: true }, antwort])).toEqual([frage, antwort]);
   });
+  it("ein repariertes Feld veraendert den uebergebenen Payload nicht", () => {
+    const payload = [{ role: "assistant", content: "x", thinking: 42 }];
+    expect(fromPayload(payload)).toEqual([{ role: "assistant", content: "x" }]);
+    expect(payload[0]).toHaveProperty("thinking", 42);
+  });
   it("kein Feld, keine Liste oder nichts Lesbares: null, nie ein leerer Chat", () => {
     expect(fromPayload(undefined)).toBeNull();
     expect(fromPayload({ entries: [] })).toBeNull();

@@ -120,7 +120,7 @@ function clip(text: string, max: number): string {
 
 /** Eine Marke je Verdichtung. Wortlaut bewusst nah an der Marke im Chat
  *  (`view.compaction.*`), damit Bericht und Fenster dasselbe Ereignis gleich benennen.
- *  Defensiv gelesen wie dort: `parseLines` prueft nur, DASS `stats` ein Objekt ist. */
+ *  Defensiv gelesen wie dort: `acceptLogEntry` prueft nur, DASS `stats` ein Objekt ist. */
 function compactionStep(rec: CompactionRecord): Step {
   const forced = rec.forced === true ? ", erzwungen" : "";
   if (rec.stage === 1) {

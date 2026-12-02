@@ -6,7 +6,7 @@ import type { ChatRecord } from "../../vendor/kit/chat-archive";
 import type { JsonValue } from "../../vendor/kit/chat-history";
 import { neutralizeModelMarkdown } from "../../vendor/kit/safe-markdown";
 import type { ThinkingLevel } from "../../vendor/kit/sampling-profiles";
-import { parseLines, serializeLine } from "./session";
+import { acceptLogEntry } from "./session";
 
 export const KODA_LOG_PAYLOAD = "koda-log/1";
 
@@ -15,10 +15,10 @@ export function toPayload(log: readonly LogEntry[]): JsonValue {
   return JSON.parse(JSON.stringify(log)) as JsonValue;
 }
 
-/** Das Log aus einem Payload; derselbe Parser wie für `current.jsonl` (eine kaputte Zeile kostet die Zeile). `null`, wenn nichts Lesbares darin steht. */
+/** Das Log aus einem Payload; dieselbe Prüfung wie für `current.jsonl` (ein kaputter Eintrag kostet den Eintrag; wer lädt, meldet die Differenz zur Payload-Länge). `null`, wenn nichts Lesbares darin steht. */
 export function fromPayload(payload: unknown): LogEntry[] | null {
   if (!Array.isArray(payload)) return null;
-  const entries = parseLines(payload.map((e) => serializeLine(e as LogEntry)).join(""));
+  const entries = payload.map(acceptLogEntry).filter((e): e is LogEntry => e !== undefined);
   return entries.length > 0 ? entries : null;
 }
 

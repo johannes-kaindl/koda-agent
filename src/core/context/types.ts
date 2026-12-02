@@ -45,7 +45,7 @@ function isItem(raw: unknown): raw is ContextItem {
   return typeof r.source === "string" && typeof r.path === "string" && typeof r.kind === "string" && typeof r.chars === "number";
 }
 
-/** Minimal geprueft wie die Verdichtungs-Marke in `parseLines`: ein kaputtes Feld kostet
+/** Minimal geprueft wie die Verdichtungs-Marke in `acceptLogEntry`: ein kaputtes Feld kostet
  *  das Feld, nicht die Nachricht. */
 export function isContextAttachment(raw: unknown): raw is ContextAttachment {
   if (typeof raw !== "object" || raw === null) return false;
