@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { formatListResult, isFolderNote, suggestFolders, formatFieldValue, collectFolderNotes } from "../src/core/tools/list";
+import { formatListResult, suggestFolders, formatFieldValue, collectFolderNotes } from "../src/core/tools/list";
+import { isFolderNote } from "../src/vendor/kit/vault-path";
 
 const row = (path: string, fields: Record<string, string> = {}) => ({ path, fields });
 
@@ -13,6 +14,11 @@ describe("Ordnernotizen sind erkennbar", () => {
     expect(isFolderNote("_Tasks/Irgendeine Aufgabe.md")).toBe(false);
     // In der Vault-Wurzel gibt es keinen Ordner, zu dem die Notiz gehoeren koennte.
     expect(isFolderNote("README.md")).toBe(false);
+  });
+
+  it("vergleicht Datei- und Ordnername wie ein Dateisystem ohne Gross/klein (Kit `foldCase`: auch ß/SS)", () => {
+    const out = formatListResult({ folder: "Straße", recursive: false, total: 1, rows: [row("Straße/STRASSE.md")] });
+    expect(out).toContain("Straße/STRASSE.md (Ordnernotiz)");
   });
 
   it("markiert die Zeile UND nennt die Zahl im Kopf", () => {

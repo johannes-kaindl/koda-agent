@@ -14,32 +14,14 @@
  *  Nur fuer den VERGLEICH: ausgegeben wird immer der Originalpfad, denn mit dem muss
  *  `read_note` anschliessend die Datei finden. */
 import { countInFolders, pathsInFolder } from "../../vendor/kit/folder-scope";
-import { canonVaultDir } from "../../vendor/kit/vault-path";
+// Ordnernotiz (`_Tasks/_Tasks.md`): kommt aus dem Kit (`isFolderNote`, Vergleich ueber `foldCase`). Das Werkzeug erkennt sie selbst,
+// weil Koda sie am 2026-08-14 als 13. Aufgabe mitzaehlte, und markiert sie statt sie zu entfernen: ob sie zaehlt, entscheidet die Frage.
+import { canonVaultDir, isFolderNote } from "../../vendor/kit/vault-path";
 import type { TreeBlock } from "./tree";
 
 /** NFC fuer DATEINAMEN und Pfadlisten (wo Backslash und Schraegstriche nichts zu normalisieren haben). Ein Ordnerstring geht
  *  durch `canonVaultDir` (obsidian-kit `vault-path`: NFC plus Slash-Rauschen); `nf` ist dafuer nicht mehr zustaendig. */
 export const nf = (s: string): string => s.normalize("NFC");
-
-/** Eine Notiz, die so heisst wie der Ordner, in dem sie liegt (`_Tasks/_Tasks.md`) —
- *  in Obsidian die uebliche Form einer Ordner-/Hub-Notiz.
- *
- *  Warum das Werkzeug das selbst erkennt und es nicht den Skills ueberlaesst: gemessen am
- *  2026-08-14 zaehlte Koda `_Tasks/_Tasks.md` als 13. Aufgabe mit — eine vollstaendig
- *  aussehende Falschzaehlung, also genau die Fehlerklasse, gegen die dieses Werkzeug
- *  antritt. Der Skill-Weg (`tags` in `fields` aufnehmen) haette denselben Fall geloest,
- *  setzt aber gepflegte Tags und eine bestimmte Vault-Konvention voraus; Koda ist
- *  Store-Software und laeuft in fremden Vaults. Die Ordnernotiz ist dagegen STRUKTURELL
- *  erkennbar — kein Frontmatter, keine Heuristik, keine Konvention.
- *
- *  Bewusst markiert statt entfernt: ob eine Ordnernotiz zaehlt, entscheidet die Frage,
- *  nicht das Werkzeug. Wegzulassen waere ein Urteil ueber Relevanz. */
-export function isFolderNote(path: string): boolean {
-  const parts = path.split("/");
-  if (parts.length < 2) return false; // In der Vault-Wurzel gibt es keinen Ordner darueber.
-  const file = nf(parts[parts.length - 1].replace(/\.md$/i, "")).toLowerCase();
-  return file !== "" && file === nf(parts[parts.length - 2]).toLowerCase();
-}
 
 /** Alle Notizen unterhalb `folder`, aufsteigend sortiert. `folder === ""` ist die
  *  Vault-Wurzel. Sortiert wird mit der Standard-Ordnung (UTF-16-Codepoints) statt mit
