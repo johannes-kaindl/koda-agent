@@ -107,6 +107,23 @@ describe("edit_active_note", () => {
     expect(calls).toEqual([{ kind: "write", path: "Notes/Plan.md", mode: "replace", oldText: "Model control", newText: "Model steering" }]);
     expect(state.doc).toBe("Model steering makes");
   });
+  // Gemessen 2026-12-02 mit qwen3.8-27b: in 10 von 10 Laeufen kam der Ersatz ohne Zeilenumbruch am Ende zurueck, die Leerzeile hinter der Markierung war weg.
+  it("replace_selection: der Rand der Markierung bleibt, auch wenn der Ersatz ihn nicht mitbringt, und die Vorschau zeigt genau das Geschriebene", async () => {
+    const state = { path: "Notes/Plan.md", selection: "- a\n- b\n", doc: "Vorher\n\n- a\n- b\n\nNachher\n" };
+    const calls: WriteRequest[] = [];
+    const tools = new VaultTools(fakeVault({}), async (req) => { calls.push(req); return true; }, { ...base, editor: fakeEditor(state) });
+    const r = await tools.run("edit_active_note", { path: "Notes/Plan.md", mode: "replace_selection", text: "| a |\n| - |" });
+    expect(r.ok).toBe(true);
+    expect(erwarteWrite(calls[0]).newText).toBe("| a |\n| - |\n");
+    expect(state.doc).toBe("Vorher\n\n| a |\n| - |\n\nNachher\n");
+  });
+  it("replace_selection: fuehrende Leerzeile der Markierung bleibt, zusaetzliche Randzeilen des Ersatzes fallen weg, die Einrueckung bleibt", async () => {
+    const state = { path: "Notes/Plan.md", selection: "\nalt", doc: "Kopf\n\nalt" };
+    const tools = new VaultTools(fakeVault({}), yes, { ...base, editor: fakeEditor(state) });
+    const r = await tools.run("edit_active_note", { path: "Notes/Plan.md", mode: "replace_selection", text: "\n\n  neu\n\n" });
+    expect(r.ok).toBe(true);
+    expect(state.doc).toBe("Kopf\n\n  neu");
+  });
   it("insert_at_cursor ausserhalb des Koda-Ordners: die Bestaetigung nennt den Cursor-Effekt zusaetzlich zur Vorschau", async () => {
     const state = { path: "Notes/Plan.md", selection: "Model control", doc: "Model control makes" };
     const calls: WriteRequest[] = [];

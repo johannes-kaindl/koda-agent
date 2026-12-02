@@ -25,6 +25,7 @@ import { validateInput, unsupportedSchemaKeywords } from "../vendor/kit/validate
 import { parseWhere, matchesWhere, describeWhere } from "../core/tools/where";
 import { collectFolderTree, renderTreeBlock } from "../core/tools/tree";
 import { decodeByteTokens } from "../core/tools/decode-byte-tokens";
+import { splitSelectionAffix } from "../vendor/kit/editor-span";
 import { renderNow } from "../core/prompt/now";
 import { RAHMEN_STANDARD, kappeLesen, type RahmenSchalter } from "../core/agent/rahmen";
 import type { EditorPort, WorkspacePort } from "../core/context/ports";
@@ -745,6 +746,10 @@ export class VaultTools implements ToolRunner {
     if (mode === "replace_selection" && old === "") {
       return { ok: false, error: "Keine Markierung im Editor — für replace_selection muss Text markiert sein." };
     }
+    // Der Rand der Markierung (Zeilenumbrueche davor und danach) gehoert der Notiz, nicht dem Modell: ohne ihn verschwindet die Leerzeile hinter dem Ersatz und die Folgezeile
+    // haengt an Tabelle oder Liste (gemessen 2026-12-02, 10 von 10 Laeufen). Vor der Rueckfrage, damit die Vorschau das Geschriebene zeigt.
+    const rand = splitSelectionAffix(old);
+    if (rand.lead !== "" || rand.trail !== "") text = rand.lead + splitSelectionAffix(text).core + rand.trail;
     const toMemory = this.memoryAfterReading(target);
     if (toMemory || writePolicy(target, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
       const req: WriteFileRequest = { kind: "write", path: target, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text };

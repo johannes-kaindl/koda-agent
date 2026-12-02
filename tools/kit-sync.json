@@ -91,7 +91,8 @@
         "format-bytes",
         "debounce",
         "jsonl",
-        "list-summary"
+        "list-summary",
+        "editor-span"
       ]
     },
     {

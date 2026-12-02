@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- **Replacing a selection keeps the line breaks around it.** The blank line after a replaced block no longer disappears, so the following text does not run into a table or list; the preview shows exactly what is written.
 - **Questions and answers are in the same size as the rest of the sidebar** (the small interface font of the shared chat window); headings and paragraph spacing inside answers are tightened.
 - After the sidebar moves (phone: drawer to tab), the context preview follows the unsent text again.
 - **Unreadable endpoint entries in the saved settings are reported** instead of disappearing without a word, and Koda no longer saves the settings on its own while such entries are present.
