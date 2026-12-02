@@ -20,7 +20,7 @@ describe("resolveNotePath", () => {
 
 describe("resolveFolderPath", () => {
   it("normalisiert Slashes und schneidet fuehrende/anhaengende ab", () => {
-    expect(resolveFolderPath("/20_Projekte/")).toBe("20_Projekte");
+    expect(resolveFolderPath("/20_Projects/")).toBe("20_Projects");
     expect(resolveFolderPath("a\\b\\")).toBe("a/b");
   });
   it("laesst die Vault-Wurzel als leeren String zu", () => {

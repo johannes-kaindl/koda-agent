@@ -7,7 +7,7 @@
  *  - Ein Segment, das nach dem Trimmen `.` oder `..` ist (`".. "`), zaehlt als solches (vorher ein Name): ein Dateisystem, das
  *    Leerraum am Ende abschneidet, liest es so, und ein Guard muss der strengeren Lesart folgen.
  *  - Alles andere ist unveraendert: `/` und `\` trennen, leere und `.`-Segmente fallen weg, ein fuehrendes `/` ist beim Notizpfad ein
- *    Fehler und beim Ordner erlaubt (Modelle schreiben `/20_Projekte/`), `..` ist ueberall ein Fehler. */
+ *    Fehler und beim Ordner erlaubt (Modelle schreiben `/20_Projects/`), `..` ist ueberall ein Fehler. */
 import { normalizeRelPath, type RelPathProblem } from "../../vendor/kit/rel-path";
 
 /** Die Meldung an das Modell zu einem abgelehnten Pfad — Koda-Wortlaut, das Kit liefert nur den Grund. */
@@ -40,7 +40,7 @@ export function resolveNotePath(rel: string, allow: readonly string[] = WRITE_EX
 
 /** Ordner-Variante des Guards. Zwei bewusste Unterschiede zu `resolveNotePath`:
  *  kein `.md`-Zwang, und ein fuehrender `/` ist erlaubt statt ein Fehler — Modelle
- *  schreiben Ordner regelmaessig als "/20_Projekte/", das ist Schreibweise und keine
+ *  schreiben Ordner regelmaessig als "/20_Projects/", das ist Schreibweise und keine
  *  Absicht, aus dem Vault zu zeigen. Der eigentliche Schutz (`..`) bleibt identisch.
  *  Rueckgabe "" bedeutet Vault-Wurzel. */
 export function resolveFolderPath(rel: string): string {

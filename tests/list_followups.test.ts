@@ -47,34 +47,34 @@ describe("Ordnernotizen sind erkennbar", () => {
 
 describe("suggestFolders — Naehe zaehlt, nicht das Alphabet", () => {
   const vault = [
-    "20_Projekte/26-001 Alpha/_Tasks/a.md",
-    "20_Projekte/26-002 Beta/_Tasks/b.md",
-    "20_Projekte/26-003 Gamma/_Tasks/c.md",
-    "20_Projekte/26-004 Delta/_Tasks/d.md",
-    "20_Projekte/26-009 Ziel/_Tasks/z.md",
-    "20_Projekte/26-009 Ziel/_Meilensteine/m.md",
-    "20_Projekte/26-009 Ziel/_Tasks-Archiv/alt.md",
+    "20_Projects/26-001 Alpha/_Tasks/a.md",
+    "20_Projects/26-002 Beta/_Tasks/b.md",
+    "20_Projects/26-003 Gamma/_Tasks/c.md",
+    "20_Projects/26-004 Delta/_Tasks/d.md",
+    "20_Projects/26-009 Ziel/_Tasks/z.md",
+    "20_Projects/26-009 Ziel/_Meilensteine/m.md",
+    "20_Projects/26-009 Ziel/_Tasks-Archiv/alt.md",
   ];
 
   it("nennt bei einem Tippfehler zuerst die Ordner DESSELBEN Projekts", () => {
     // Der Schaden, gegen den das geht: alphabetisch kamen fuenf FREMDE Projekte zuerst,
     // und ein Modell, das einem folgt, listet die Aufgaben eines anderen Projekts.
-    const s = suggestFolders(vault, "20_Projekte/26-009 Ziel/_Taskss");
-    expect(s[0]).toBe("20_Projekte/26-009 Ziel/_Tasks");
+    const s = suggestFolders(vault, "20_Projects/26-009 Ziel/_Taskss");
+    expect(s[0]).toBe("20_Projects/26-009 Ziel/_Tasks");
   });
 
   it("bevorzugt bei gleichem Elternpfad den aehnlicheren Namen", () => {
     // "_Task" statt "_Taskss": nur so bestehen BEIDE Ordner den Substring-Vorfilter,
     // und erst dann entscheidet die Sortierung — sonst misst der Test den Filter.
-    const s = suggestFolders(vault, "20_Projekte/26-009 Ziel/_Task");
-    expect(s[0]).toBe("20_Projekte/26-009 Ziel/_Tasks");
-    expect(s.indexOf("20_Projekte/26-009 Ziel/_Tasks"))
-      .toBeLessThan(s.indexOf("20_Projekte/26-009 Ziel/_Tasks-Archiv"));
+    const s = suggestFolders(vault, "20_Projects/26-009 Ziel/_Task");
+    expect(s[0]).toBe("20_Projects/26-009 Ziel/_Tasks");
+    expect(s.indexOf("20_Projects/26-009 Ziel/_Tasks"))
+      .toBeLessThan(s.indexOf("20_Projects/26-009 Ziel/_Tasks-Archiv"));
   });
 
   it("faellt ohne Pfadhinweis aufs Alphabet zurueck — und bleibt damit deterministisch", () => {
     const s = suggestFolders(vault, "_Tasks");
-    expect(s[0]).toBe("20_Projekte/26-001 Alpha/_Tasks");
+    expect(s[0]).toBe("20_Projects/26-001 Alpha/_Tasks");
     expect(suggestFolders(vault, "_Tasks")).toEqual(s);
   });
 });

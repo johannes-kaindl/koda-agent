@@ -7,11 +7,10 @@
  *   npm run lab:tasknotes -- --port <p>              # messen (Zweitinstanz mit eigenem Profil, Lock; Rezept: ../tools/obsidian-cdp/messlauf.sh,
  *                                                    #   VAULT=koda-agent-tasknotes RUNNER=lab:tasknotes OHNE_SETUP=1)
  *
- * TaskNotes wird aus dem Plugin-Ordner des Arbeits-Vaults kopiert (`$CODING_COCKPIT_VAULT`, Standard `~/Documents/Pallas`), ohne `data.json`:
+ * TaskNotes wird aus dem Plugin-Ordner des Arbeits-Vaults kopiert (`$CODING_COCKPIT_VAULT`), ohne `data.json`:
  * es läuft mit seinen Standard-Einstellungen, die Einstellungen des Nutzers bleiben unberührt.
  */
 import { cpSync, existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { Cdp, bereiteInstanzVor, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
 import { errorMessage } from "../src/vendor/kit/error-message";
@@ -26,7 +25,9 @@ function flag(name: string): string | null {
 
 function setup(): void {
   if (!process.env.STAGING_VAULTS_DIR) throw new Error("STAGING_VAULTS_DIR fehlt");
-  const quelle = join(process.env.CODING_COCKPIT_VAULT ?? join(homedir(), "Documents", "Pallas"), ".obsidian", "plugins", "tasknotes");
+  const arbeitsVault = process.env.CODING_COCKPIT_VAULT;
+  if (!arbeitsVault) throw new Error("CODING_COCKPIT_VAULT fehlt");
+  const quelle = join(arbeitsVault, ".obsidian", "plugins", "tasknotes");
   if (!existsSync(join(quelle, "main.js"))) throw new Error(`TaskNotes nicht gefunden: ${quelle}`);
   const v = staging();
   rmSync(v, { recursive: true, force: true });

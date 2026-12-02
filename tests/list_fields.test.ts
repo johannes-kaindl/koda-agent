@@ -17,7 +17,7 @@ describe("formatFieldValue", () => {
     expect(formatFieldValue(["@rechner", "@buero"])).toBe("@rechner, @buero");
   });
   it("laesst Wikilinks unangetastet — sie sind der Fall, den eine Gegenprobe pruefen muss", () => {
-    expect(formatFieldValue("[[20_Projekte/P/P|P]]")).toBe("[[20_Projekte/P/P|P]]");
+    expect(formatFieldValue("[[20_Projects/P/P|P]]")).toBe("[[20_Projects/P/P|P]]");
   });
   it("kollabiert Zeilenumbrueche zu Leerzeichen", () => {
     expect(formatFieldValue("a\nb\n  c")).toBe("a b c");

@@ -655,9 +655,9 @@ async function main(): Promise<void> {
     // dieser Punkt — und nicht erst der Nutzer im Gespraech.
     //
     // Bewusst NICHT geprueft wird, ob jeder Feldwert flach ist (kein verschachteltes
-    // Objekt): am 2026-08-14 gegen 10_Pallas gemessen enthaelt der reale Vault legitime
+    // Objekt): am 2026-08-14 gegen den Arbeits-Vault gemessen enthaelt der reale Vault legitime
     // verschachtelte Frontmatter-Werte (`limits: {...}` in vault-crews-Teams,
-    // `fields: {...}` in `80_Archiv/60_Blueprints/shadowvault-types/*.md`) — und
+    // `fields: {...}` in `einem Blueprint-Ordner`) — und
     // `formatFieldValue` (list.ts) behandelt das explizit als Erwartungsfall, nicht als
     // Fehler: jeder Nicht-Array-Objektwert wird zu `{…}` gerendert. Eine Flachheits-Pflicht
     // wuerde also etwas Strengeres pruefen, als `pickFields` tatsaechlich braucht, und

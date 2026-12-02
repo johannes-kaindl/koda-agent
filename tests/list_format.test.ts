@@ -10,7 +10,7 @@ describe("formatListResult", () => {
     expect(out).toContain("P/_Tasks/0.md · status=offen");
   });
   it("stellt die Unvollstaendigkeit in ZEILE 1 — nicht als Fussnote", () => {
-    const out = formatListResult({ folder: "20_Projekte", recursive: true, total: 512, rows: rows(150) });
+    const out = formatListResult({ folder: "20_Projects", recursive: true, total: 512, rows: rows(150) });
     const first = out.split("\n")[0];
     expect(first).toContain("UNVOLLSTÄNDIG");
     expect(first).toContain("512");

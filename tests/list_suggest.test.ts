@@ -1,21 +1,21 @@
 import { suggestFolders, formatEmptyFolder } from "../src/core/tools/list";
 
 const VAULT = [
-  "20_Projekte/26-001 Einrichtung/26-001-03 Koda/_Tasks/A.md",
-  "20_Projekte/26-001 Einrichtung/26-001-03 Koda/Notiz.md",
-  "20_Projekte/26-002 Anderes/Notiz.md",
-  "10_Aufgaben/X.md",
+  "20_Projects/26-001 Einrichtung/26-001-03 Koda/_Tasks/A.md",
+  "20_Projects/26-001 Einrichtung/26-001-03 Koda/Notiz.md",
+  "20_Projects/26-002 Anderes/Notiz.md",
+  "10_Inbox/X.md",
 ];
 
 describe("suggestFolders", () => {
   it("Stufe 1: findet Ordner mit aehnlichem letzten Segment", () => {
-    expect(suggestFolders(VAULT, "20_Projekte/26-001 Einrichtung/26-001-03 Koda/tasks"))
-      .toEqual(["20_Projekte/26-001 Einrichtung/26-001-03 Koda/_Tasks"]);
+    expect(suggestFolders(VAULT, "20_Projects/26-001 Einrichtung/26-001-03 Koda/tasks"))
+      .toEqual(["20_Projects/26-001 Einrichtung/26-001-03 Koda/_Tasks"]);
   });
   it("Stufe 2: zeigt sonst die Unterordner des laengsten existierenden Praefixes", () => {
-    expect(suggestFolders(VAULT, "20_Projekte/26-003 Tippfehler")).toEqual([
-      "20_Projekte/26-001 Einrichtung",
-      "20_Projekte/26-002 Anderes",
+    expect(suggestFolders(VAULT, "20_Projects/26-003 Tippfehler")).toEqual([
+      "20_Projects/26-001 Einrichtung",
+      "20_Projects/26-002 Anderes",
     ]);
   });
   it("Stufe 3: raet nicht, wenn es nichts zu raten gibt", () => {
