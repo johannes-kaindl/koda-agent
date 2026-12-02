@@ -1,12 +1,6 @@
-// Zweigleisige Settings — EINE Wahrheit fuer beide Renderpfade.
-//
-// Ab Obsidian 1.13 fragt der Host `getSettingDefinitions()` ab und ruft `display()`
-// nie; nur so erscheinen die Settings in der Settings-Suche. Kodas `minAppVersion`
-// ist 1.8.7, dort gibt es die deklarative API nicht — der Host ruft `display()`.
-//
-// Deshalb ist `getSettingDefinitions()` die einzige Definition, und `display()`
-// zeichnet DIESELBE Struktur mit der klassischen `Setting`-API nach. Kein zweiter
-// Definitionsbaum, der auseinanderlaufen kann.
+// Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
+// der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
+// wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
 //
 // Muster uebernommen aus `3d-codeblocks/src/obsidian/settings.ts` (minimale Form: reine
 // Controls) + `vault-rag/src/settings.ts` (render-Hatch fuer die Endpunkt-Liste — dort
@@ -35,7 +29,7 @@ import { resolveChatArchiveStrings } from "../vendor/kit/chat-archive-strings";
 import { linkSettingDefinitions, resolveLinkSettingsStrings, type LinkSettingKey } from "../vendor/kit-obsidian/link-settings";
 import { modeLabel } from "../core/context/labels";
 import { AVAILABLE_MODES } from "../core/context/types";
-import { renderSettingDefinitions, settingBodyHost, refreshSettingsTab } from "../vendor/kit-obsidian/settings_walker";
+import { settingBodyHost, refreshSettingsTab } from "../vendor/kit-obsidian/settings_walker";
 import { rowModel, type EndpointConfig } from "../vendor/kit/endpoint_config";
 import { effectiveContext, type ModelContext } from "../vendor/kit/model-context";
 import { buildEndpointList, type EndpointListStrings } from "../vendor/kit-obsidian/endpoint-list";
@@ -374,15 +368,6 @@ export class KodaSettingsTab extends PluginSettingTab {
     await this.plugin.saveSettings();
   }
 
-  // ── Rendering (deklarativ ab 1.13, gleiche Struktur im <1.13-Fallback) ───
-  private cleanupPrevious: () => void = () => {};
-
-  display(): void {
-    this.cleanupPrevious();
-    this.containerEl.empty();
-    this.cleanupPrevious = renderSettingDefinitions(this.containerEl, this.getSettingDefinitions(), this, this.app);
-  }
-
   /** Kit-Vertrag von `ModelListCache`: der Cache haelt Promises und ueberlebt jeden
    *  Tab-Neuaufbau bewusst — verworfen wird er erst, wenn der Tab wirklich zugeht.
    *  Ohne diesen Aufruf bliebe ein einmal als „nicht erreichbar" gemessener Endpunkt
@@ -397,7 +382,7 @@ export class KodaSettingsTab extends PluginSettingTab {
 
   /** Re-Render des Tabs nach einer Endpunkt-Mutation. */
   private refreshUi(): void {
-    refreshSettingsTab(this, () => this.display());
+    refreshSettingsTab(this);
   }
 
   /** Kontext fuer die Modell-Steuerung (`renderPromptRow`/`renderToolList`). Eine
@@ -542,7 +527,7 @@ export class KodaSettingsTab extends PluginSettingTab {
           // dagegen fuer JEDE Zeile schon beim Zeichnen (Modell-Liste vorladen) — ein Redraw
           // aus dem Probe-Ergebnis heraus traefe damit den Aufbau, der ihn ausgeloest hat,
           // und zwar ungefragt beim blossen Oeffnen der Einstellungen. Ein Flag „gerade im
-          // display()" hilft nicht: `probe()` ist asynchron und laeuft lange nach dem
+          // Aufbau" hilft nicht: `probe()` ist asynchron und laeuft lange nach dem
           // Aufbau. Der Wert ist gespeichert, die Notice meldet ihn, das Zahlenfeld zieht
           // beim naechsten Aufbau nach.
         }

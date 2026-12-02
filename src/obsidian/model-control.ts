@@ -87,9 +87,9 @@ export function renderToolList(setting: Setting, ctx: ModelControlCtx): ToolRowH
   // Die Liste braucht die ganze Zeilenbreite: als drittes Flex-Kind neben Name und Beschreibung
   // wurde sie in die rechte Haelfte gequetscht (Screenshot Welle 22).
   setting.setClass("koda-tools-setting");
-  // Idempotent: der native Settings-Pfad (>= 1.13) ruft `render` bei jedem partiellen `update()`
-  // erneut auf dieselbe Zeile auf, ohne `settingEl` zu leeren — ohne das hier stuende die Liste
-  // nach jedem Schalter ein weiteres Mal daneben (display() leert selbst, dort fiel es nie auf).
+  // Idempotent: der Host ruft `render` bei jedem partiellen `update()` erneut auf dieselbe Zeile
+  // auf, ohne `settingEl` zu leeren — ohne das hier stuende die Liste nach jedem Schalter ein
+  // weiteres Mal daneben.
   for (const alt of Array.from(setting.settingEl.querySelectorAll(".koda-tool-list"))) alt.remove();
   const host = setting.settingEl.createDiv({ cls: "koda-tool-list" });
   const handles: ToolRowHandle[] = [];

@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **Koda needs Obsidian 1.15.1 or newer** (the current public release). The settings page is drawn from the declarative settings definitions only; the old fallback for older apps is gone.
+- Kit pins move to obsidian-kit 0.116.0 and code-kit 0.97.0.
+
 ## [0.41.0] — 2026-12-01
 
 ### Fixed

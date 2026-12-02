@@ -1588,10 +1588,10 @@ async function main(): Promise<void> {
       // sonst waere der Cache-Schluessel ein anderer und der Punkt maesse nichts.
       fake = await startFakeEndpoint(port19);
 
-      // B: Neuaufbau OHNE Schliessen. `display()` direkt auf dem aktiven Tab, weil ein
+      // B: Neuaufbau OHNE Schliessen. `update()` direkt auf dem aktiven Tab, weil ein
       // `openTabById` auf denselben Tab je nach Obsidian-Fassung `hide()` mitnehmen kann —
       // dann waere die Kontrolle stillschweigend derselbe Fall wie C.
-      await cdp.evaluate(`app.setting.activeTab.display(); return true;`);
+      await cdp.evaluate(`app.setting.activeTab.update(); return true;`);
       await new Promise((resolve) => setTimeout(resolve, 800));
       const b = await pickerZeile0(settings19);
 

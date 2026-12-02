@@ -1,7 +1,7 @@
 /* Die Bases-Ansicht „Koda-Kontext“ (Spec E7). Bases liefern Daten NUR an eine registrierte
  * Ansicht — ein Filter-Nachbau von aussen bekommt nichts (Spike 2026-09-06, Vault-Cockpit `_Intern/LAB.md`).
  *
- * `minAppVersion` 1.11.4 (seit `f60d65c`) — die Bases-API ist immer da (Entscheidung 2026-10-17 00:20), `registerBasesView`
+ * `minAppVersion` 1.15.1 (die Bases-API gilt seit dem Floor 1.11.4, `f60d65c`) — die Bases-API ist immer da (Entscheidung 2026-10-17 00:20), `registerBasesView`
  * wird ohne Feature-Check gerufen und die Unterklasse steht auf Modulebene.
  *
  * Uebernommen wird ein SCHNAPPSCHUSS (Etappe-3-Zuschnitt Punkt 5): Pfade und Anzeigetexte

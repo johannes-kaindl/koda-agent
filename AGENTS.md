@@ -4,7 +4,7 @@ Conventions for AI agents (Claude Code, Codex, …) working on this repository. 
 
 ## Project character
 
-Koda ist eine Chat-Sidebar in Obsidian, die Notizen des Vaults sucht, liest und schreibt und vor jeder Änderung an Nutzerdaten nachfragt. Sie spricht mit einem OpenAI-kompatiblen Modell, das der Nutzer wählt (typisch lokal: LM Studio, Ollama; seit 0.28.0 auch Claude über den LLM Endpoint Manager, Opt-in). Memory, Skills und Arbeiten, mit denen man Koda steuert, sind Markdown-Notizen; die Anweisung (der Regelblock) ist eine Einstellung. `isDesktopOnly: false`, `minAppVersion` 1.11.4 (`manifest.json`), also muss alles auch auf Mobile laufen. Im Community-Store gelistet.
+Koda ist eine Chat-Sidebar in Obsidian, die Notizen des Vaults sucht, liest und schreibt und vor jeder Änderung an Nutzerdaten nachfragt. Sie spricht mit einem OpenAI-kompatiblen Modell, das der Nutzer wählt (typisch lokal: LM Studio, Ollama; seit 0.28.0 auch Claude über den LLM Endpoint Manager, Opt-in). Memory, Skills und Arbeiten, mit denen man Koda steuert, sind Markdown-Notizen; die Anweisung (der Regelblock) ist eine Einstellung. `isDesktopOnly: false`, `minAppVersion` 1.15.1 (`manifest.json`), also muss alles auch auf Mobile laufen. Im Community-Store gelistet.
 
 Bewusste Grenzen (Warum: `docs/internal/decisions.md`):
 

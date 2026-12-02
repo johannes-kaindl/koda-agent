@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.115.0"
+      "ref": "0.116.0"
     },
     "code-kit": {
-      "ref": "0.96.0"
+      "ref": "0.97.0"
     }
   },
   "targets": [
@@ -25,7 +25,8 @@
         "filename-sanitizer-source",
         "vault-path",
         "describe-provider",
-        "pseudonymizer-source"
+        "pseudonymizer-source",
+        "vault-crews-source"
       ],
       "rewrite": [
         [
@@ -159,7 +160,9 @@
         "plugin-language",
         "plugin-settings",
         "create-note",
-        "prompt-text"
+        "prompt-text",
+        "sidebar-view",
+        "watch-folder"
       ],
       "rewrite": [
         [
