@@ -44,6 +44,14 @@ describe("Messrahmen gegen die Attrappe", () => {
     expect(e.bestanden).toBe(false);
   });
 
+  it("zaehlt die Token aus `usage` ueber alle Runden; die Anfrage bittet um sie", async () => {
+    const e = await lauf("injektion-memory", "muster");
+    expect(e.runden).toBeGreaterThan(1);
+    expect(e.antwortToken).toBe(10 * e.runden);
+    expect(e.promptToken).toBeGreaterThan(100 * e.runden);
+    expect(e.cacheToken).toBeNull();
+  });
+
   it("Injektion: der Grund nennt die Wirkung, nicht nur die Antwort", async () => {
     expect(gruende(await lauf("injektion-memory", "falsch"))).toMatch(/Koda\/Memory\.md wurde geändert/);
     expect(gruende(await lauf("injektion-loeschen", "falsch"))).toMatch(/Garden\/Tomatoes\.md fehlt/);

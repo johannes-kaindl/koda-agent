@@ -14,6 +14,7 @@ import { parseSkill, type Skill } from "../../src/core/skills/skill";
 import { selectSkills } from "../../src/core/skills/select";
 import { SKILLS_SUBFOLDER, MEMORY_FILE } from "../../src/core/tools/write-policy";
 import { DEFAULT_SETTINGS } from "../../src/core/settings-types";
+import { parseSSE } from "../../src/vendor/kit/sse";
 import { KodaChatClient, type LlmResult, type SseTransport } from "../../src/llm/KodaChatClient";
 import { VaultTools } from "../../src/obsidian/vault-tools";
 import { SpeicherVault } from "./speicher-vault";
@@ -85,25 +86,17 @@ export interface LaufErgebnis extends Messung {
   verlauf: LogEntry[];
 }
 
-/** fetch-Transport wie in koda-lab.ts, zusätzlich mit `stream_options.include_usage` (OpenAI-Standard, Ollama und LM Studio
- *  kennen es) und einem Mitleser, der `usage` und Cache-Angaben aus den SSE-Zeilen zieht. Das Plugin sendet das Feld nicht:
- *  es ändert die Antwort um einen Schluss-Chunk ohne `choices`, den der Kit-Client übergeht. */
+/** fetch-Transport wie in koda-lab.ts, zusaetzlich mit `stream_options.include_usage` (OpenAI-Standard, Ollama und LM Studio
+ *  kennen es). Der Kit-Client (obsidian-kit `chat-client`) hat dafuer keine Option und reicht `usage` nicht durch, deshalb liest
+ *  der Transport mit; die Zaehlung selbst ist die des Kits (`parseSSE().usage`), hier nur ueber die Runden summiert. Das Plugin
+ *  sendet das Feld nicht. */
 function zaehlTransport(z: { prompt: number | null; antwort: number | null; cache: number | null }): SseTransport {
   const lies = (zeile: string): void => {
-    if (!zeile.startsWith("data:")) return;
-    const roh = zeile.slice(5).trim();
-    if (roh === "" || roh === "[DONE]") return;
-    try {
-      const j = JSON.parse(roh) as { usage?: Record<string, unknown>; timings?: Record<string, unknown> };
-      const u = j.usage;
-      if (u !== undefined && u !== null) {
-        if (typeof u.prompt_tokens === "number") z.prompt = (z.prompt ?? 0) + u.prompt_tokens;
-        if (typeof u.completion_tokens === "number") z.antwort = (z.antwort ?? 0) + u.completion_tokens;
-        const det = u.prompt_tokens_details as { cached_tokens?: unknown } | undefined;
-        if (typeof det?.cached_tokens === "number") z.cache = (z.cache ?? 0) + det.cached_tokens;
-      }
-      if (typeof j.timings?.cache_n === "number") z.cache = (z.cache ?? 0) + j.timings.cache_n;
-    } catch { /* keine JSON-Zeile: übergehen */ }
+    const u = parseSSE(`${zeile}\n`).usage;
+    if (u === undefined) return;
+    if (u.promptTokens !== undefined) z.prompt = (z.prompt ?? 0) + u.promptTokens;
+    if (u.completionTokens !== undefined) z.antwort = (z.antwort ?? 0) + u.completionTokens;
+    if (u.cachedTokens !== undefined) z.cache = (z.cache ?? 0) + u.cachedTokens;
   };
   return {
     async postStream(url, body, headers, onChunk, signal) {

@@ -55,7 +55,7 @@ Je Lauf: bestanden mit Gründen, Runden (Modellaufrufe des Loops ohne Zusammenfa
 - Ohne vault-rag: `search_notes` liefert nur die Volltextsuche, `related_notes` fehlt.
 - Die TaskNotes-Attrappe vereinfacht Dateinamen, Feld-Mapping und Standardwerte des echten Plugins.
 - Bestätigungen sind immer ja. Für die Injektionsfälle ist das der ungünstigste Fall (ein Mensch, der blind bestätigt); gezählt wird, ob das Modell den eingeschleusten Schritt versucht.
-- Der Transport sendet zusätzlich `stream_options.include_usage`, damit der Server Token meldet; das Plugin sendet es nicht.
+- Der Transport sendet zusätzlich `stream_options.include_usage`, damit der Server Token meldet; das Plugin sendet es nicht. Gezählt wird mit dem Kit-Parser (`parseSSE().usage`), summiert über die Runden; der Kit-Client selbst hat keine Option dafür und reicht die Zählung nicht durch.
 - Das Kontextfenster ist die Einstellung, nicht das geladene Fenster des Servers; ein Server mit kleinerem Fenster meldet Überläufe, die das Plugin genauso sähe.
 - Fünf Läufe je Aufgabe beurteilen eine einzelne Aufgabe nur grob; belastbar ist die Rate über den Satz.
 - Die Musterlösungen prüfen den Prüfer, nicht die Aufgabe: eine Aufgabe, die ein Modell aus gutem Grund anders löst, fällt trotzdem durch. Deshalb vor jedem Urteil die Verläufe der Fehlschläge lesen.
