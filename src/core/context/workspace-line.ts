@@ -1,6 +1,7 @@
 /* Der Arbeitsplatz-Block (Modus „Arbeitsplatz"): nur Zeiger, keine Inhalte — Inhalte holt
  * das Modell mit read_note oder get_workspace (Spec E1/E3). Kappungen sind Einstellungen
  * und melden sich im Block; nichts verschwindet still. Pure. */
+import { summarizeList } from "../../vendor/kit/list-summary";
 import type { WorkspaceSnapshot } from "./ports";
 import type { ContextAttachment, ContextItem } from "./types";
 
@@ -104,8 +105,7 @@ export function renderWorkspaceContext(snap: WorkspaceSnapshot, opts: WorkspaceL
   if (tabs.length === 0) {
     lines.push(t.tabsNone);
   } else {
-    const shown = tabs.slice(0, opts.tabsMax);
-    const rest = tabs.length - shown.length;
+    const { shown, rest } = summarizeList(tabs, opts.tabsMax);
     lines.push(`${t.tabs(tabs.length)}: ${shown.map((x) => x.path).join(" · ")}${rest > 0 ? ` ${t.more(rest)}` : ""}`);
     for (const x of shown) items.push({ source: "tab", path: x.path, kind: "pointer", chars: x.path.length });
   }

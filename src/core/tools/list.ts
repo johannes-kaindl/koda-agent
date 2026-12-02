@@ -14,6 +14,7 @@
  *  Nur fuer den VERGLEICH: ausgegeben wird immer der Originalpfad, denn mit dem muss
  *  `read_note` anschliessend die Datei finden. */
 import { countInFolders, pathsInFolder } from "../../vendor/kit/folder-scope";
+import { summarizeList } from "../../vendor/kit/list-summary";
 // Ordnernotiz (`_Tasks/_Tasks.md`): kommt aus dem Kit (`isFolderNote`, Vergleich ueber `foldCase`). Das Werkzeug erkennt sie selbst,
 // weil Koda sie am 2026-08-14 als 13. Aufgabe mitzaehlte, und markiert sie statt sie zu entfernen: ob sie zaehlt, entscheidet die Frage.
 import { canonVaultDir, isFolderNote } from "../../vendor/kit/vault-path";
@@ -205,8 +206,7 @@ export function formatListResult(args: {
   let head = `${rows.length} von ${total} Notizen ${where}${recursive ? " (rekursiv)" : ""}${note}`;
   let folderLine = "";
   if (subfolders.length > 0) {
-    const shown = subfolders.slice(0, Math.max(1, subfolderMax));
-    const more = subfolders.length - shown.length;
+    const { shown, rest: more } = summarizeList(subfolders, Math.max(1, subfolderMax)); // mindestens einer
     const tail = more > 0 ? ` · … und ${more} weitere` : "";
     if (recursive) {
       folderLine = `Ordner ohne Notiz: ${shown.map((s) => (s.others ? `${cell(s.path)} (${othersWord(s.others)})` : cell(s.path))).join(", ")}${tail}`;
@@ -230,8 +230,7 @@ export function formatListResult(args: {
   // `.base`/`.canvas` stehen NICHT in der Notizliste und nicht in „N von M Notizen": sie sind
   // keine Notizen, `read_note` oeffnet sie aber. Gekappt wie die Unterordner-Zeile.
   if (others.length > 0) {
-    const shownOthers = others.slice(0, Math.max(1, subfolderMax));
-    const more = others.length - shownOthers.length;
+    const { shown: shownOthers, rest: more } = summarizeList(others, Math.max(1, subfolderMax));
     const otherLine = `Weitere lesbare Dateien (${others.length}, keine Notizen, read_note öffnet sie): ${shownOthers.map(cell).join(", ")}${more > 0 ? ` · … und ${more} weitere` : ""}`;
     folderLine = folderLine === "" ? otherLine : `${folderLine}\n${otherLine}`;
   }

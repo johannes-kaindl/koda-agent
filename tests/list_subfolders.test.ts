@@ -94,6 +94,11 @@ describe("formatListResult mit Unterordnern", () => {
     // Die Kopfzeile zaehlt ALLE, nicht nur die gezeigten.
     expect(out.split("\n")[0]).toContain("5 Unterordner mit 5 Notizen");
   });
+  it("zeigt bei Obergrenze 0 mindestens einen Eintrag, auch bei den weiteren Dateien", () => {
+    const out = formatListResult({ folder: "A", recursive: false, total: 1, rows, subfolders: [{ path: "A/x", notes: 1 }, { path: "A/y", notes: 1 }], subfolderMax: 0, others: ["A/a.base", "A/b.base"] });
+    expect(out).toContain("Unterordner: A/x (1 Notiz) · … und 1 weitere");
+    expect(out).toContain("A/a.base · … und 1 weitere");
+  });
   it("traegt einen Ordner ohne direkte Notiz, aber mit Unterordnern, als Befund statt als Fehler", () => {
     const out = formatListResult({
       folder: "_Koda", recursive: false, total: 0, rows: [], subfolders: [{ path: "_Koda/Brain", notes: 3 }],
