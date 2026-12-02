@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- **Run a crew from the chat:** with a Vault Crews version that offers its plugin API, Koda can list your crews and run one after you confirm the paths it may touch. See [Crews through Vault Crews](docs/reference/tools.md#crews-through-vault-crews).
 - **Your own messages can be copied and sent again:** under each one are a copy button and a pencil (**Edit and send again**, also the command **Edit the last message**). The chat ends before that message and its text returns to the input; Koda asks first when answers would be removed. With past chats on, the old state stays filed.
 - Commands for actions that so far only had a button: **Reset the context selection**, **Save changes to the task**, **Save as a new task…** and **Use the Base view as context**.
 
