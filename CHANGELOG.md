@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- **Unreadable endpoint entries in the saved settings are reported** instead of disappearing without a word, and Koda no longer saves the settings on its own while such entries are present.
 - **Damaged entries of a stored conversation are no longer dropped silently:** Koda loads the rest and says how many entries it skipped, at start and when a past conversation is opened. A write cut off mid-line no longer takes the next message with it.
 
 ### Changed

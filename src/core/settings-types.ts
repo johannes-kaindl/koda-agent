@@ -2,13 +2,13 @@ import {
   validateSettings,
   clampIntField,
   oneOf,
-  arrayThen,
   isPlainObject,
   type FieldCheck,
   type SettingsSchema,
 } from "../vendor/kit/settings_schema";
-import { migrateEndpointList, type EndpointConfig } from "../vendor/kit/endpoint_config";
-import { sanitizeChoice, type EndpointChoice } from "../vendor/kit/endpoint-source";
+import type { EndpointConfig } from "../vendor/kit/endpoint_config";
+import type { EndpointChoice } from "../vendor/kit/endpoint-source";
+import { loadLlmSettings } from "../vendor/kit/llm-settings";
 import { THINKING_LEVELS, type ThinkingLevel } from "../vendor/kit/sampling-profiles";
 import { CONTEXT_MODES, type ContextMode } from "./context/types";
 
@@ -248,10 +248,10 @@ const boolRecord: FieldCheck<Record<string, boolean>> = (raw, fallback) => {
  *  brauchen keinen Eintrag: ihre Defaults tragen die Typinformation, die die generische
  *  Pruefung braucht. */
 const SCHEMA: SettingsSchema<KodaSettings> = {
-  // Ganze Liste durch die Migration, nicht Element fuer Element: Alt-Eintraege sind
-  // Strings und werden umgeschrieben, nicht gefiltert.
-  endpoints: arrayThen((items) => migrateEndpointList(undefined, items as (string | EndpointConfig)[])),
-  choice: (raw) => sanitizeChoice(raw),
+  // Endpunkt-Liste und Wahl am Manager liest das Kit (`loadLlmSettings`, eine Form fuer alle LLM-Traeger). Die ganze Liste geht durch die
+  // Migration: Alt-Eintraege sind Strings und werden umgeschrieben, nicht gefiltert. Was dabei faellt, meldet `loadKodaSettings`.
+  endpoints: (raw, fallback) => loadLlmSettings({ endpoints: raw }, {}, { defaultEndpoints: fallback }).llm.endpoints,
+  choice: (raw) => loadLlmSettings({ choice: raw }).llm.choice,
   // `off` ist `suppressThinking`, kein Wert dieses Feldes; alles Unbekannte ist „keine eigene Wahl“, nie ein Wert, der an den Draht ginge.
   thinkingLevel: (raw, fallback) => (typeof raw === "string" && raw !== "off" && (THINKING_LEVELS as readonly string[]).includes(raw) ? (raw as ThinkingLevel) : fallback),
   maxRounds: clampIntField(1, MAX_ROUNDS_LIMIT),

@@ -818,7 +818,8 @@ export default class KodaPlugin extends Plugin {
     this.settings = loaded.settings;
     // Das globale Modell-Feld ist weg: sein Wert ist einmal in die Zeilen gewandert, der
     // Schlüssel fliegt beim Speichern aus data.json (sonst liefe die Migration bei jedem Start).
-    if (loaded.changed) await this.saveData(this.settings);
+    // Mit verworfenen Endpunkt-Zeilen nicht von sich aus speichern: sie bleiben so in data.json, bis der Nutzer selbst etwas aendert.
+    if (loaded.changed && loaded.dropped.length === 0) await this.saveData(this.settings);
     // Der Manager kann jederzeit installiert, an- oder ausgeschaltet oder umkonfiguriert werden: dann neu aufloesen.
     this.register(onEndpointManagerChanged(this.app, () => {
       this.resolver.invalidate();
@@ -840,6 +841,7 @@ export default class KodaPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => { this.onKodaFileChange(file.path); this.onKodaFileChange(oldPath); }));
     this.registerEvent(this.app.metadataCache.on("changed", (file) => { this.onKodaFileChange(file.path); }));
     this.applyLanguage();
+    if (loaded.dropped.length > 0) new Notice(t("settings.endpoints.dropped", loaded.dropped.length));
 
     const dir = normalizePath(`${this.manifest.dir ?? ""}/sessions`);
     const adapter = this.app.vault.adapter;

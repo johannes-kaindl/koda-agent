@@ -313,6 +313,12 @@ A task is a note in `<Koda folder>/Arbeiten/`; see [Work in tasks](tasks.md). A 
 
 ## Settings and tools
 
+### "Endpoint entries in the saved settings that could not be read and are ignored: …"
+
+**Cause:** The endpoint list in the plugin's `data.json` has entries of the wrong shape, usually after editing the file by hand or a sync conflict. The other entries work.
+
+**Fix:** To rescue them, copy `data.json` from the plugin folder before you change any setting; saving the settings writes only the readable entries. Then add the missing endpoint again under **Settings → Koda**.
+
 ### "The endpoint returns no model list — type the name."
 
 **Cause:** Some servers do not list their models.
