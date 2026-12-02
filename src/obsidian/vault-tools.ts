@@ -229,8 +229,40 @@ export class VaultTools implements ToolRunner {
     }
   }
 
+  /** Hat dieser Lauf (eine Frage, eine Instanz) fremden Inhalt gelesen? Dann fragt jeder Weg ins Gedaechtnis nach (Entscheidung
+   *  2026-12-02): sonst schreibt eine eingeschleuste Anweisung aus einer Notiz still in jeden kuenftigen Prompt. */
+  private foreignRead = false;
+
+  /** Der Aufrufer meldet fremden Inhalt, der nicht ueber ein Werkzeug kam (Volltext im Kontext der Frage). */
+  noteForeignContent(): void {
+    this.foreignRead = true;
+  }
+
   async run(name: string, args: unknown): Promise<ToolOutcome> {
     const a = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
+    const provided = (this.opts.provider?.(name) ?? null) !== null;
+    const outcome = await this.dispatch(name, a);
+    if (outcome.ok && (provided || this.readsForeign(name, a))) this.foreignRead = true;
+    return outcome;
+  }
+
+  /** Liefert ein gelungener Aufruf dieses eigenen Werkzeugs Inhalt, den Koda nicht selbst geschrieben hat? Ordnerlisten ohne Felder
+   *  (nur Pfade), Skills (vom Nutzer freigegeben) und die Uhr zaehlen nicht. */
+  private readsForeign(name: string, a: Record<string, unknown>): boolean {
+    switch (name) {
+      case "search_notes": case "get_workspace": case "read_image": return true;
+      case "read_note": return !isInFolder(str(a.path).replace(/^\/+/, ""), this.opts.kodaFolder(), { ignoreCase: true });
+      case "list_notes": return strArray(a.fields).length > 0;
+      default: return false;
+    }
+  }
+
+  /** Muss ein Schreiben an diesen Pfad nach fremdem Lesen bestaetigt werden? */
+  private memoryAfterReading(path: string): boolean {
+    return this.foreignRead && isInFolder(path, `${this.opts.kodaFolder()}/${MEMORY_FILE}`, { self: true, reading: "filesystem" });
+  }
+
+  private async dispatch(name: string, a: Record<string, unknown>): Promise<ToolOutcome> {
     try {
       // VOR dem switch: der Runner darf nicht allein am Namen entscheiden. Ein Modell kann
       // ein abgeschaltetes Werkzeug halluzinieren oder es aus einer aelteren Runde im
@@ -464,9 +496,10 @@ export class VaultTools implements ToolRunner {
     // etwas anderes an, als am Ende landet (Spec-Invariante: approved == written).
     const effective = mode === "append" && !content.startsWith("\n") ? `\n${content}` : content;
 
-    if (writePolicy(norm, this.opts.kodaFolder(), mode) === "confirm") {
+    const toMemory = this.memoryAfterReading(norm);
+    if (toMemory || writePolicy(norm, this.opts.kodaFolder(), mode) === "confirm") {
       const oldText = exists ? await this.vault.read(norm) : "";
-      const approved = await this.confirm({ kind: "write", path: norm, mode, oldText, newText: effective });
+      const approved = await this.confirm({ kind: "write", path: norm, mode, oldText, newText: effective, ...(toMemory ? { effect: t("confirm.memory.afterReading") } : {}) });
       if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
     }
 
@@ -496,7 +529,8 @@ export class VaultTools implements ToolRunner {
       return { ok: false, error: `existiert schon: "${plan.destination}" — Ziel ist belegt` };
     }
 
-    if (movePolicy(plan.source, plan.destination, this.opts.kodaFolder()) === "confirm") {
+    const toMemory = this.memoryAfterReading(plan.destination);
+    if (toMemory || movePolicy(plan.source, plan.destination, this.opts.kodaFolder()) === "confirm") {
       const req: MoveRequest = {
         kind: "move",
         path: plan.source,
@@ -510,6 +544,7 @@ export class VaultTools implements ToolRunner {
       if (writePolicy(plan.source, kodaFolder) === "free" && writePolicy(plan.source, kodaFolder, "replace") === "confirm") {
         req.effect = t("confirm.move.memoryEffect");
       }
+      if (toMemory) req.effect = t("confirm.memory.afterReading");
       const approved = await this.confirm(req);
       if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
     }
@@ -620,7 +655,7 @@ export class VaultTools implements ToolRunner {
 
   private async saveMemory(text: string): Promise<ToolOutcome> {
     if (text.trim() === "") return { ok: false, error: "text fehlt" };
-    // Kein Confirm auf diesem Pfad: direkt vor dem Schreiben dekodieren.
+    // Meist ohne Confirm: deshalb direkt vor dem Schreiben dekodieren, auch vor der Rueckfrage nach fremdem Lesen.
     const decoded = decodeByteTokens(text);
     if (!decoded.ok) return { ok: false, error: decoded.error };
     text = decoded.text;
@@ -631,8 +666,16 @@ export class VaultTools implements ToolRunner {
     // ein Leerzeichen kollabieren.
     const clean = oneLine(text);
     const path = `${this.opts.kodaFolder().replace(/\/+$/, "")}/${MEMORY_FILE}`;
-    const existing = (await this.vault.exists(path)) ? await this.vault.read(path) : "";
-    await this.vault.overwrite(path, appendMemoryLine(existing, clean, this.opts.today()));
+    const read = async (): Promise<string> => ((await this.vault.exists(path)) ? this.vault.read(path) : "");
+    if (this.foreignRead) {
+      const old = await read();
+      const next = appendMemoryLine(old, clean, this.opts.today());
+      const added = next.startsWith(old) ? next.slice(old.length) : next;
+      const approved = await this.confirm({ kind: "write", path, mode: "append", oldText: old, newText: added, effect: t("confirm.memory.afterReading") });
+      if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
+    }
+    // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt.
+    await this.vault.overwrite(path, appendMemoryLine(await read(), clean, this.opts.today()));
     return { ok: true, content: `gemerkt: ${clean}` };
   }
 
@@ -702,7 +745,8 @@ export class VaultTools implements ToolRunner {
     if (mode === "replace_selection" && old === "") {
       return { ok: false, error: "Keine Markierung im Editor — für replace_selection muss Text markiert sein." };
     }
-    if (writePolicy(target, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
+    const toMemory = this.memoryAfterReading(target);
+    if (toMemory || writePolicy(target, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
       const req: WriteFileRequest = { kind: "write", path: target, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer
       // append-artiges Verhalten), aber das Modal zeigte dafuer "append" an — irrefuehrend fuer
@@ -713,6 +757,7 @@ export class VaultTools implements ToolRunner {
           ? "wird an der Cursor-Position eingefügt, nicht angehängt"
           : "will be inserted at the cursor position, not appended";
       }
+      if (toMemory) req.effect = t("confirm.memory.afterReading");
       const ok = await this.confirm(req);
       if (!ok) return { ok: false, error: "vom Nutzer abgelehnt" };
       const activeAfter = ed.path();

@@ -177,6 +177,12 @@ When **Settings → Koda** opens, every endpoint row is checked: a check mark me
 
 **Fix:** Open the other chat or the file in the folder by hand; if the open conversation is the problem, see the entry above.
 
+### "Koda read notes in this run before writing to its memory. The memory goes into every future conversation."
+
+**Cause:** Not an error. Koda wants to remember something after it read your notes in the same run; a note could carry an instruction that is not yours.
+
+**Fix:** Read the line in the preview. Approve it if you want Koda to remember it, otherwise cancel.
+
 ## In the Context tab and the context modes
 
 ### The Vault mode is greyed out with "(needs vault-rag)", or "The Vault mode needs the vault-rag plugin."

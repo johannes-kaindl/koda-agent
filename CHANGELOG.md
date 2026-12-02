@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+
+- **Koda asks before writing to its memory once it has read your notes in the same run** (`save_memory`, and any other write to `Memory.md`), so an instruction hidden in a note cannot silently enter every future conversation. Without reading, remembering stays as before.
+
 ### Added
 
 - **Your own messages can be copied and sent again:** under each one are a copy button and a pencil (**Edit and send again**, also the command **Edit the last message**). The chat ends before that message and its text returns to the input; Koda asks first when answers would be removed. With past chats on, the old state stays filed.

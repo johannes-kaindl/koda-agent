@@ -87,6 +87,7 @@ import { buildPanelViewModel, type PanelViewModel } from "./core/context/panel-v
 import { addPaths, removePath } from "./core/context/manual";
 import { pickFolder, pickNote } from "./vendor/kit-obsidian/pick-note";
 import { rewindBefore } from "./core/chat/rewind";
+import { carriesForeignText } from "./core/context/foreign";
 import { createNote } from "./vendor/kit-obsidian/create-note";
 import { watchFolder, type FolderChange } from "./vendor/kit-obsidian/watch-folder";
 import { arbeitNameValid } from "./obsidian/arbeiten";
@@ -1608,6 +1609,7 @@ export default class KodaPlugin extends Plugin {
       };
 
       const tools = this.buildTools();
+      if (carriesForeignText(userMsg.context, s.kodaFolder)) tools.noteForeignContent();
       let failure: string | null = null;
 
       const appended = await runAgent(
