@@ -6,7 +6,8 @@
      Dieselbe Zeile steht aus demselben Grund in vault-rag/styles.css. */
   user-select: text;
 }
-.koda-msg { margin-bottom: var(--size-4-2); padding: var(--size-4-2); border-radius: var(--radius-m); }
+/* Frage und Antwort in derselben Schrift wie das Kit-Chat-Fenster (`.okit-chat-text`, `.okit-stream-body`); ohne sie erben die Blasen die Textgroesse der Ansicht und stehen etwa doppelt so gross neben Hinweisen und Werkzeugzeilen. */
+.koda-msg { margin-bottom: var(--size-4-2); padding: var(--size-4-2); border-radius: var(--radius-m); font-size: var(--font-ui-small); line-height: var(--line-height-normal); }
 /* pre-wrap gilt nur fuer die Plaintext-Blasen. Kodas fertige Antworten laufen durch
    MarkdownRenderer und bringen echte Block-Elemente mit — dort wuerde pre-wrap die
    Quelltext-Umbrueche ZUSAETZLICH zu den Absaetzen anzeigen (doppelte Leerzeilen). */
@@ -15,10 +16,24 @@
 .koda-assistant > :first-child { margin-top: 0; }
 .koda-assistant > :last-child { margin-bottom: 0; }
 .koda-assistant ul, .koda-assistant ol { margin: var(--size-4-1) 0; padding-inline-start: var(--size-4-4); }
+/* Das gerenderte Markdown liegt nicht in `.markdown-rendered`: ohne eigene Regeln gelten die Browser-Masse (h1 = 2em, grosse Abstaende). Ueberschriften bleiben nah an der Blasenschrift. */
+.koda-assistant p, .koda-assistant pre, .koda-assistant table, .koda-assistant blockquote { margin-block: var(--size-4-2); }
+.koda-assistant h1, .koda-assistant h2 { font-size: 1.15em; }
+.koda-assistant h3, .koda-assistant h4, .koda-assistant h5, .koda-assistant h6 { font-size: 1em; }
+.koda-assistant h1, .koda-assistant h2, .koda-assistant h3, .koda-assistant h4, .koda-assistant h5, .koda-assistant h6 { line-height: var(--line-height-tight); margin-block: var(--size-4-3) var(--size-4-1); }
 .koda-user { background: var(--background-secondary); }
 /* Zeile unter einer fertigen Antwort (view.ts `answerCopyButton`): der Kopier-Knopf selbst kommt aus dem Kit (`.okit-copy-button`, COPY_BUTTON_CSS unten); `.koda-copy` bleibt nur als Griff an ihm. */
 .koda-has-actions > :nth-last-child(2) { margin-bottom: 0; }
 .koda-msg-actions { display: flex; justify-content: flex-end; margin-top: var(--size-2-1); }
+/* Die Knoepfe unter der eigenen Nachricht stehen neben der Blase und ruecken an sie heran. */
+.koda-question-actions { gap: var(--size-2-1); margin-top: calc(-1 * var(--size-4-1)); margin-bottom: var(--size-4-2); }
+.koda-edit { color: var(--text-faint); height: auto; padding: var(--size-2-1) var(--size-2-2); }
+.koda-edit .svg-icon { width: var(--icon-xs); height: var(--icon-xs); }
+.koda-edit:disabled { opacity: 0.4; cursor: default; }
+/* Am Handy wie `.okit-copy-button`: 44 px Tippflaeche; der Abstand haelt die zwei Flaechen nebeneinander. */
+.is-mobile .koda-question-actions { gap: var(--size-4-6); margin-top: 0; margin-bottom: var(--size-4-4); }
+.is-mobile .koda-edit { position: relative; }
+.is-mobile .koda-edit::after { content: ""; position: absolute; top: 50%; left: 50%; width: calc(var(--size-4-10) + var(--size-4-1)); height: calc(var(--size-4-10) + var(--size-4-1)); transform: translate(-50%, -50%); }
 .koda-assistant { background: var(--background-primary-alt); }
 /* Ein gekappter Link (der Wächter hat das href entfernt, Klasse und Pfeil-Icon blieben) sieht auch im fertigen Antworttext wie Text aus. Das Kit (STREAM_AREA_CSS, 0.72.0) deckt nur
    `.okit-stream-body` ab; der Verlauf (`renderLog`) steht in `.koda-assistant`. Dieselben zwei Regeln für ihn; ohne !important, nur gekappte Links (Punkt 106 misst es im Renderer). */

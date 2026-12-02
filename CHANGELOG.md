@@ -6,10 +6,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- **Your own messages can be copied and sent again:** under each one are a copy button and a pencil (**Edit and send again**, also the command **Edit the last message**). The chat ends before that message and its text returns to the input; Koda asks first when answers would be removed. With past chats on, the old state stays filed.
 - Commands for actions that so far only had a button: **Reset the context selection**, **Save changes to the task**, **Save as a new task…** and **Use the Base view as context**.
 
 ### Fixed
 
+- **Questions and answers are in the same size as the rest of the sidebar** (the small interface font of the shared chat window); headings and paragraph spacing inside answers are tightened.
+- After the sidebar moves (phone: drawer to tab), the context preview follows the unsent text again.
 - **Unreadable endpoint entries in the saved settings are reported** instead of disappearing without a word, and Koda no longer saves the settings on its own while such entries are present.
 - **Damaged entries of a stored conversation are no longer dropped silently:** Koda loads the rest and says how many entries it skipped, at start and when a past conversation is opened. A write cut off mid-line no longer takes the next message with it.
 

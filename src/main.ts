@@ -40,7 +40,7 @@ import { requestUrlTransport, xhrSseTransport } from "./vendor/kit-obsidian/chat
 import { createAnthropicChatTransport, createAnthropicState } from "./vendor/kit-obsidian/anthropic-transport";
 import { findEndpointManager, onEndpointManagerChanged } from "./vendor/kit-obsidian/endpoint-source";
 import { runAgent, type LoopLlm, type CompactionDeps } from "./core/agent/loop";
-import { type ChatMessage, type ErrorRecord, type LogEntry, type SessionStateRecord } from "./core/agent/types";
+import { isChatMessage, type ChatMessage, type ErrorRecord, type LogEntry, type SessionStateRecord } from "./core/agent/types";
 import { HOST_TOOL_NAMES, toolSet, toWireTools, type ToolDef, type ToolSet } from "./core/tools/defs";
 import { findProvider, readOffers } from "./obsidian/providers";
 import type { ProviderOffer } from "./vendor/kit/tool-provider";
@@ -86,6 +86,7 @@ import type { ContextSource } from "./core/context/types";
 import { buildPanelViewModel, type PanelViewModel } from "./core/context/panel-vm";
 import { addPaths, removePath } from "./core/context/manual";
 import { pickFolder, pickNote } from "./vendor/kit-obsidian/pick-note";
+import { rewindBefore } from "./core/chat/rewind";
 import { createNote } from "./vendor/kit-obsidian/create-note";
 import { watchFolder, type FolderChange } from "./vendor/kit-obsidian/watch-folder";
 import { arbeitNameValid } from "./obsidian/arbeiten";
@@ -933,6 +934,15 @@ export default class KodaPlugin extends Plugin {
       callback: () => void this.addContextFolder(),
     });
     this.addCommand({
+      id: "edit-last-message", name: t("cmd.editLast"),
+      checkCallback: (checking) => {
+        const last = this.lastQuestion();
+        if (this.busy || last === null) return false;
+        if (!checking) void this.runInView((v) => v.editMessage(last));
+        return true;
+      },
+    });
+    this.addCommand({
       id: "context-reset", name: t("cmd.contextReset"),
       checkCallback: (checking) => {
         if (!this.hasContextChoices()) return false;
@@ -1401,6 +1411,42 @@ export default class KodaPlugin extends Plugin {
         console.warn(`Koda: ${out.detail} — Aufrufe werden nicht aufgezeichnet.`);
       }
     } catch { /* Telemetrie darf einen Chat nie mitreissen — auch nicht, wenn der Aufbau der Felder wirft. */ }
+  }
+
+  /** Eine eigene Nachricht zurueck in die Eingabe: das Gespraech endet vor ihr, die Antworten danach gehen aus ihm heraus.
+   *  Bei eingeschaltetem Verlauf wird der alte Stand zuerst abgelegt und das gekuerzte Gespraech bekommt eine neue Datei (so bleibt
+   *  beides lesbar); scheitert das Ablegen, bleibt alles stehen. Liefert den Text der Nachricht, sonst `null`. */
+  async rewindChat(entry: LogEntry): Promise<string | null> {
+    if (this.busy) return null;
+    if (this.archiveOn() && this.convo.needsSave(this.chatLog) && !(await this.persistConvo())) { new Notice(t("view.edit.archiveFailed")); return null; }
+    // Nach dem Warten neu lesen: ein Lauf aus einer anderen Ansicht darf nicht unter dem Kuerzen weiterlaufen.
+    if (this.busy) return null;
+    const rewound = rewindBefore(this.chatLog, entry);
+    if (rewound === null) return null;
+    this.busy = true;
+    try {
+      await this.store.replace(rewound.head);
+    } catch (e) {
+      new Notice(t("err.generic", e instanceof Error ? e.message : "unknown error"));
+      return null;
+    } finally {
+      this.busy = false;
+    }
+    this.convo.reset();
+    this.chatLog = rewound.head;
+    this.lastNotice = null;
+    this.syncAll();
+    for (const v of this.views()) v.renderLog();
+    return rewound.text;
+  }
+
+  /** Die letzte eigene Nachricht im laufenden Gespraech, fuer den Befehl „Bearbeiten“. */
+  lastQuestion(): LogEntry | null {
+    for (let i = this.chatLog.length - 1; i >= 0; i--) {
+      const e = this.chatLog[i];
+      if (e !== undefined && isChatMessage(e) && e.role === "user") return e;
+    }
+    return null;
   }
 
   async ask(question: string): Promise<void> {

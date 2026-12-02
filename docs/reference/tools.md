@@ -55,6 +55,7 @@ All commands appear in the command palette with the prefix **Koda:**. None has a
 | Ask about the selection | Opens the sidebar with the cursor in the input; switches the mode from Off to Workspace so the selection goes along. Also in the editor's right-click menu as **Ask Koda**, when text is selected. |
 | Show Chat tab / Show Context tab / Show Abilities tab | Switches the sidebar tab. |
 | Add the active note to the context / Add a note to the context… / Add a folder to the context… | Adds notes to the context by hand (see [Choose what goes along with a question](../how-to/working-context.md)). |
+| Edit the last message | Like the pencil under your last message: the chat ends before it and its text goes back into the input. Only while a message of yours is in the chat and nothing is running. |
 | Reset the context selection | Brings back everything you left out and clears what you added by hand, like **Reset selection** in the Context tab. Only when there is something to reset. |
 | Save changes to the task | Writes the current state into the picked task, like **Save** in the Abilities tab. Only while a task is picked. |
 | Save as a new task… | Opens the sidebar if needed and asks for the name of a new task. |

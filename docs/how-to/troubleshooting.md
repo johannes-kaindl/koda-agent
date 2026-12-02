@@ -165,6 +165,12 @@ When **Settings → Koda** opens, every endpoint row is checked: a check mark me
 
 **Fix:** Check **Settings → Past chats → Folder**. Choose **Cancel** to keep the conversation, or **Discard** to start a new one anyway.
 
+### "The chat could not be saved to past chats, so nothing was changed."
+
+**Cause:** You edited an earlier message while **Past chats** is on, and filing the chat as it was failed (folder invalid, vault read-only, disk full). The reason comes as a message of its own just before.
+
+**Fix:** Repair the cause, then edit again. Nothing was removed.
+
 ### "That chat could not be opened"
 
 **Cause:** The file in the chat folder is damaged, or the conversation that is open could not be filed first. A damaged file is counted as *N files not readable* in the list and never deleted.

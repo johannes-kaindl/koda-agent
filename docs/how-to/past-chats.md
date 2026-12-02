@@ -17,6 +17,10 @@ From now on the clock icon next to *New chat* appears under the input.
 - An opened conversation continues in its own file. The one you had open is filed first.
 - Lowering **Keep** deletes the oldest conversations above the number at the next save, without asking. **0** turns the history off and never deletes anything.
 
+## Copy or rework your own message
+
+Under each message of yours are two buttons: **copy** and the pencil, **Edit and send again**. Editing ends the chat before that message and puts its text back into the input; Koda asks first when answers would be removed or other text in the input would be replaced. With **Past chats** on, the chat as it was stays filed and the shortened one starts a new file; with it off, the removed answers are gone.
+
 ## Good to know
 
 - The files are ordinary files in your vault, so Obsidian Sync and git see them. Whether Sync carries `.json` files is not measured.

@@ -8,10 +8,11 @@ import { debounced } from "../vendor/kit/debounce";
 import { buildModelBar, type ModelBar } from "../vendor/kit-obsidian/model-bar";
 import type { SessionState } from "../core/abilities/types";
 import { describeStateChange } from "../core/abilities/session";
-import { isChatMessage, isCompactionRecord, isErrorRecord, isSessionStateRecord, type CompactionRecord } from "../core/agent/types";
+import { isChatMessage, isCompactionRecord, isErrorRecord, isSessionStateRecord, type CompactionRecord, type LogEntry } from "../core/agent/types";
 import { nextActivity, IDLE, type Activity, type ActivityEvent } from "../core/chat/activity";
 import { buildReasoningBlock, buildStreamArea, type StreamArea } from "../vendor/kit-obsidian/stream-area";
 import { createCopyButton, type CopyButton } from "../vendor/kit-obsidian/copy-button";
+import { rewindBefore } from "../core/chat/rewind";
 import { createStableWriter, type StableMarkdownWriter } from "../vendor/kit-obsidian/stable-writer";
 import { renderMarkdownGuarded, type DomGuardOptions } from "../vendor/kit-obsidian/dom-guard";
 import { isSafeHref } from "../vendor/kit/link-guard";
@@ -271,6 +272,8 @@ export class KodaView extends ItemView {
     // Ein ungesendeter Text liegt im Feld dieser Ansicht; wandert das Blatt (Handy: Schublade → Tab), stirbt die Ansicht mit ihm. `onClose` legt ihn im Plugin ab, die nächste Ansicht nimmt ihn hier wieder auf.
     this.inputEl.value = this.plugin.draft;
     this.plugin.draft = "";
+    // Mit dem uebernommenen Entwurf zieht die Vorschau im Kontext-Tab nach, sonst haengt sie bis zum naechsten Tastendruck am alten Stand.
+    if (this.inputEl.value !== "") this.queryDebounce.schedule();
     this.inputEl.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); }
     });
@@ -438,6 +441,39 @@ export class KodaView extends ItemView {
     this.copyButtons.push(createCopyButton(row, { label: t("view.answerCopy"), text: markdown, cls: "koda-copy", copiedMessage: t("view.answerCopied") }));
   }
 
+  /** Die Knoepfe unter einer eigenen Nachricht, NEBEN der Blase (ihr `textContent` bleibt der Fragetext): Kopieren und „Bearbeiten und neu senden“. */
+  private questionActions(entry: LogEntry & { content: string }): void {
+    const row = this.logEl.createDiv({ cls: "koda-msg-actions koda-question-actions" });
+    this.copyButtons.push(createCopyButton(row, { label: t("view.messageCopy"), text: entry.content, cls: "koda-copy-own", copiedMessage: t("view.messageCopied") }));
+    const edit = row.createEl("button", { cls: "clickable-icon koda-edit", attr: { type: "button", "aria-label": t("view.edit") } });
+    setIcon(edit, "pencil");
+    edit.disabled = this.plugin.busy;
+    edit.addEventListener("click", () => void this.editMessage(entry));
+  }
+
+  /** Fragt nur, wenn etwas verloren geht: Antworten hinter der Nachricht oder ein anderer Text in der Eingabe. */
+  async editMessage(entry: LogEntry): Promise<void> {
+    if (this.plugin.busy) return;
+    const rewound = rewindBefore(this.plugin.chatLog, entry);
+    if (rewound === null) return;
+    const draft = this.inputEl.value.trim();
+    const losesAnswers = rewound.dropped > 0;
+    const replacesDraft = draft !== "" && draft !== rewound.text.trim();
+    if ((losesAnswers || replacesDraft) && !(await this.confirmEdit({ losesAnswers, replacesDraft }))) return;
+    const text = await this.plugin.rewindChat(entry);
+    if (text === null) return;
+    this.inputEl.value = text;
+    this.queryDebounce.schedule();
+    this.inputEl.focus();
+  }
+
+  private confirmEdit(what: { losesAnswers: boolean; replacesDraft: boolean }): Promise<boolean> {
+    const lines: string[] = [];
+    if (what.losesAnswers) lines.push(t("view.edit.confirm.answers"), ...(this.plugin.archiveOn() ? [t("view.edit.confirm.kept")] : []));
+    if (what.replacesDraft) lines.push(t("view.edit.confirm.draft"));
+    return confirmAction(this.app, { title: t("view.edit.confirm"), message: lines.join(" "), confirmLabel: t("view.edit.confirm.ok"), cancelLabel: t("confirm.cancel") });
+  }
+
   private disposeCopyButtons(): void {
     for (const b of this.copyButtons) b.dispose();
     this.copyButtons = [];
@@ -535,6 +571,7 @@ export class KodaView extends ItemView {
       if (isErrorRecord(m)) { this.logEl.createDiv({ cls: "koda-msg koda-error", text: m.text }); continue; }
       if (m.role === "user") {
         this.logEl.createDiv({ cls: "koda-msg koda-user", text: m.content });
+        this.questionActions(m);
         // Unter der Blase, aufklappbar: was Koda zu dieser Frage vor sich hatte. Persistiert,
         // also auch nach einem Neustart nachlesbar (Spec E2, E6).
         if (m.context !== undefined) {
