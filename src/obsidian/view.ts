@@ -3,6 +3,8 @@ import { t, getLang } from "../vendor/kit/i18n";
 import { confirmAction } from "../vendor/kit-obsidian/confirm";
 import { buildHubInto, type HubController, type HubPanel } from "../vendor/kit-obsidian/hub";
 import { markChatHost } from "../vendor/kit-obsidian/chat-host";
+import { realClock } from "../vendor/kit-obsidian/clock";
+import { debounced } from "../vendor/kit/debounce";
 import { buildModelBar, type ModelBar } from "../vendor/kit-obsidian/model-bar";
 import type { SessionState } from "../core/abilities/types";
 import { describeStateChange } from "../core/abilities/session";
@@ -42,7 +44,8 @@ type SlashItem = { kind: "skill"; name: string } | { kind: "arbeit"; name: strin
 export class KodaView extends ItemView {
   private logEl!: HTMLElement;
   private inputEl!: HTMLTextAreaElement;
-  private queryTimer: number | null = null;
+  /** Die Vault-Vorschau im Kontext-Tab haengt am Entwurf (code-kit `debounced`). Beim Senden und Schliessen wird der offene Aufruf VERWORFEN, nicht nachgeholt: gespeichert ist nichts daran, der Text selbst liegt in `plugin.draft`. */
+  private readonly queryDebounce = debounced(() => { this.plugin.setContextQuery(this.inputEl.value); }, CONTEXT_QUERY_DEBOUNCE_MS, realClock);
   /** Lebensdauer-Anker fuer alles, was MarkdownRenderer im Log anlegt (Embeds, Hover-
    *  Handler). Wird bei jedem Voll-Redraw ausgetauscht, sonst wachsen die Kind-Komponenten
    *  mit jeder Antwort weiter an. */
@@ -172,7 +175,7 @@ export class KodaView extends ItemView {
     this.plugin.draft = this.inputEl?.value ?? "";
     this.suggest?.destroy();
     this.suggest = null;
-    if (this.queryTimer !== null) { window.clearTimeout(this.queryTimer); this.queryTimer = null; }
+    this.queryDebounce.cancel();
     this.bar?.destroy();
     this.bar = null;
     this.releaseHost?.();
@@ -284,13 +287,7 @@ export class KodaView extends ItemView {
     // Der Entwurf speist die Vault-Vorschau im Kontext-Tab — entprellt, damit nicht jeder
     // Tastendruck eine Embedding-Anfrage ausloest. Der Generationszaehler im Panel verwirft
     // eine verspaetete Antwort, falls die Anfragen sich ueberholen.
-    this.inputEl.addEventListener("input", () => {
-      if (this.queryTimer !== null) window.clearTimeout(this.queryTimer);
-      this.queryTimer = window.setTimeout(() => {
-        this.queryTimer = null;
-        this.plugin.setContextQuery(this.inputEl.value);
-      }, CONTEXT_QUERY_DEBOUNCE_MS);
-    });
+    this.inputEl.addEventListener("input", () => { this.queryDebounce.schedule(); });
     // Knopfreihe, direkte Kinder des Composers (wie im Kit: kein Wrapper, den die Anordnung mit `display: contents` aufloesen muesste):
     // links Neu (Symbol, gesperrt bei leerem Gespraech und im Lauf) und Verlauf (nur bei eingeschaltetem Verlauf), dann das Modus-Dropdown, rechts Senden, im Lauf stattdessen Stopp.
     const start = composer.createDiv({ cls: "koda-buttons-start" });
@@ -470,7 +467,7 @@ export class KodaView extends ItemView {
     const q = this.inputEl.value.trim();
     if (q === "" || this.plugin.busy) return;
     this.inputEl.value = "";
-    if (this.queryTimer !== null) { window.clearTimeout(this.queryTimer); this.queryTimer = null; }
+    this.queryDebounce.cancel();
     void this.plugin.ask(q);
     // Nach dem Start von ask(): der Block ist mit `q` gebaut, der Entwurf ist jetzt leer.
     this.plugin.setContextQuery("");
