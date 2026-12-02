@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.42.0] — 2026-12-02
+
 ### Security
 
 - **Koda asks before writing to its memory once it has read your notes in the same run** (`save_memory`, and any other write to `Memory.md`), so an instruction hidden in a note cannot silently enter every future conversation. Without reading, remembering stays as before.
