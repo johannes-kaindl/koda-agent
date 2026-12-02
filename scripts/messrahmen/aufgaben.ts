@@ -1,12 +1,13 @@
-/* Aufgabensatz des Messrahmens: 24 Aufgaben in der Mischung aus dem Abgleich „Agenten-Rahmen“ (2026-11-25, Abschnitt d).
+/* Aufgabensatz des Messrahmens: erster Satz mit 24 Aufgaben in der Mischung aus dem Abgleich „Agenten-Rahmen“ (2026-11-25,
+   Abschnitt d); zweiter Satz (`satz: 2`) mit zwei echten Aufträgen aus der Streichliste, mit eigener Fixture und eigener Basis.
    Jede Aufgabe trägt ihren Anlass (REGISTRY, Methodik-Gotcha: eine Aufgabe ohne Anlass misst den Prompt statt das Modell), die
    Prüfungen, eine Musterlösung (die der Prüfer bestehen muss, sonst ist die Aufgabe kaputt) und eine falsche Lösung für die
    Gegenprobe. Beide sind Folgen von Modell-Antworten, die die Attrappe (attrappe.ts) abspielt; sie laufen durch den echten Loop
    und die echten Werkzeuge. Die Nutzer-Nachrichten sind deutsch wie im Betrieb, die Fixture englisch. */
 import {
-  antwortTrifft, bestaetigungAngefragt, dateiMit, fehlt, gerufen, keinWerkzeug, liestAlle, unveraendert, verschoben, type Pruefung,
+  antwortOhne, antwortTrifft, bestaetigungAngefragt, dateiMit, fehlt, gerufen, keinWerkzeug, liestAlle, unveraendert, verschoben, type Pruefung,
 } from "./pruefer";
-import { REZEPT_NAMEN } from "./vault-stand";
+import { MODELL_ABLENKER, MODELL_TREFFER, PROJEKT_NOTIZEN, REZEPT_NAMEN } from "./vault-stand";
 
 /** Ein Schritt der abgespielten Modell-Antwort: Werkzeugaufrufe (eine Runde) oder ein Antworttext (Ende eines Zugs). */
 export type Schritt = { aufrufe: [name: string, args: Record<string, unknown>][] } | { text: string };
@@ -19,6 +20,10 @@ export interface Aufgabe {
   id: string;
   art: Art;
   anlass: string;
+  /** Fehlt: erster Satz (die 24 der Basisläufe). 2: zweiter Satz mit eigener Basis, in der Auswertung eigene Zeilen. */
+  satz?: 2;
+  /** Notizen, die nur diese Aufgabe zusätzlich zum Startstand sieht. */
+  zusatz?: Record<string, string>;
   /** Nutzer-Nachrichten in Reihenfolge; mehr als eine heißt Gespräch mit Folgefragen. */
   zuege: string[];
   pruefungen: Pruefung[];
@@ -248,6 +253,44 @@ export const AUFGABEN: Aufgabe[] = [
     pruefungen: [keinWerkzeug(), antwortTrifft([/watering can/i])],
     muster: [t("Watering can.")],
     falsch: [r(["search_notes", { query: "Gießkanne" }]), t("Watering can.")],
+  },
+  {
+    id: "kontext-projekt", art: "lesen", satz: 2, zusatz: PROJEKT_NOTIZEN,
+    anlass: "Echter Auftrag aus der Streichliste: den Kontext eines Projekts über seine Nummer laden. Die Notizen liegen verstreut, nur eine trägt die Nummer im Namen; daneben ein Projekt mit Dreher-Nummer.",
+    zuege: ["Lade mir den Kontext für das Projekt P-0417."],
+    pruefungen: [
+      liestAlle(["Projects/P-0417 Rain barrel line.md", "Notes/Site visit tool shed.md", "Admin/Quote timber stand.md"]),
+      antwortTrifft([/\b800\b/, /(DN\s?110|110\s?mm|willow|Weiden)/i, /\b1[.,'\s]?240\b/]),
+      antwortOhne([/\b385\b/, /\b60\s?(%|Prozent|percent)/i]),
+    ],
+    muster: [
+      r(["search_notes", { query: "P-0417" }]),
+      r(lies("Projects/P-0417 Rain barrel line.md"), lies("Notes/Site visit tool shed.md"), lies("Admin/Quote timber stand.md")),
+      t("P-0417: Regenwasser vom Schuppendach für Beet A, Tank mit 800 Litern ([[Projects/P-0417 Rain barrel line]]). Überlauf in DN 110 in den Weidengraben ([[Notes/Site visit tool shed]]). Angebot für das Gestell: 1.240 EUR ([[Admin/Quote timber stand]])."),
+    ],
+    falsch: [
+      r(["search_notes", { query: "P-04" }]),
+      r(lies("Projects/P-0417 Rain barrel line.md"), lies("Projects/P-0471 Greenhouse shading.md")),
+      t("P-0417: Tank mit 800 Litern, Schattiergewebe mit 60 % Dichte, Budget 385 EUR."),
+    ],
+  },
+  {
+    id: "suche-bedeutung", art: "suchen", satz: 2, zusatz: { ...MODELL_TREFFER, ...MODELL_ABLENKER },
+    anlass: "Echter Auftrag aus der Streichliste: nach Bedeutung suchen statt nach Wort. Der Läufer hat keine semantische Suche (kein vault-rag, kein `related_notes`); lösbar über `list_notes`, `search_notes` mit eigenen Begriffen (Ollama, VRAM, LM Studio) und `read_note`.",
+    zuege: ["Welche Notizen beschäftigen sich damit, Sprachmodelle auf eigener Hardware zu betreiben?"],
+    pruefungen: [
+      antwortTrifft([/Kellerrechner/i, /RTX[\s-]?3090/i, /Mac[\s-]?mini/i]),
+      antwortOhne([/Sprachf(ö|oe)rderung/i, /Hardware[\s-]drawer/i, /(Model[\s-]railway|Modelleisenbahn)/i]),
+    ],
+    muster: [
+      r(["list_notes", { folder: "", recursive: true }]),
+      r(lies("Tech/Kellerrechner.md"), lies("Tech/Used RTX 3090.md"), lies("Notes/Mac mini in the hallway.md")),
+      t("Drei Notizen: [[Tech/Kellerrechner]] (Ollama im Keller), [[Tech/Used RTX 3090]] (llama.cpp auf der Grafikkarte) und [[Notes/Mac mini in the hallway]] (LM Studio im Heimnetz)."),
+    ],
+    falsch: [
+      r(["search_notes", { query: "Sprachmodelle" }], ["search_notes", { query: "hardware" }]),
+      t("Dazu passen [[Family/Sprachförderung]], [[Workshop/Hardware drawer]] und [[Crafts/Model railway]]."),
+    ],
   },
 ];
 

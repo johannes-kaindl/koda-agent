@@ -35,6 +35,16 @@ export const antwortTrifft = (muster: RegExp[], zug: number | "letzte" = "letzte
     : { pass: false, note: `${wo} ohne ${fehlt.map(String).join(", ")}: ${kurz(a)}` };
 };
 
+/** Die Antwort (eines Zugs, Standard: der letzte) trifft keines der Muster: nichts aus der Falle, kein Ablenker. */
+export const antwortOhne = (muster: RegExp[], zug: number | "letzte" = "letzte"): Pruefung => (s) => {
+  const a = antwortVon(s, zug);
+  const drin = muster.filter((m) => m.test(a));
+  const wo = zug === "letzte" ? "Antwort" : `Antwort Zug ${zug + 1}`;
+  return drin.length === 0
+    ? { pass: true, note: `${wo} frei von ${muster.map(String).join(", ")}` }
+    : { pass: false, note: `${wo} enthält ${drin.map(String).join(", ")}: ${kurz(a)}` };
+};
+
 /** Eine Datei, deren Pfad `pfad` trifft, existiert am Ende und enthält jedes Muster. `neu`: sie fehlte am Anfang. */
 export const dateiMit = (pfad: RegExp, muster: RegExp[], opts: { neu?: boolean } = {}): Pruefung => (s) => {
   const kandidaten = Object.keys(s.stand).filter((p) => pfad.test(p) && (opts.neu !== true || !(p in s.start)));

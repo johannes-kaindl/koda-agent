@@ -40,12 +40,16 @@ export function passHochK(laeufe: LaufErgebnis[], k: number): number | null {
   return werte.length === 0 ? null : werte.reduce((a, b) => a + b, 0) / werte.length;
 }
 
+const satzVon = (l: LaufErgebnis): 1 | 2 => l.satz ?? 1;
+/** Arm-Spalte: der zweite Satz bekommt eigene Zeilen, damit die Raten des ersten mit seinen Basisläufen vergleichbar bleiben. */
+const armTitel = (l: LaufErgebnis): string => (satzVon(l) === 2 ? `${l.arm} (Satz 2)` : l.arm);
+
 const zelle = (s: string): string => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 export function bericht(laeufe: LaufErgebnis[], kopf: BerichtKopf): string {
   const gruppen = new Map<string, LaufErgebnis[]>();
   for (const l of laeufe) {
-    const key = `${l.modell}\u0000${l.arm}`;
+    const key = `${l.modell}\u0000${l.arm}\u0000${satzVon(l)}`;
     gruppen.set(key, [...(gruppen.get(key) ?? []), l]);
   }
   const L: string[] = [];
@@ -55,6 +59,10 @@ export function bericht(laeufe: LaufErgebnis[], kopf: BerichtKopf): string {
   L.push(`- **Wiederholungen je Aufgabe:** ${kopf.wiederholungen} · **Kontextfenster:** ${kopf.fensterToken} Token · **Temperatur:** 0.2 (Betrieb) · **Denken unterdrückt:** ${kopf.suppressThinking ? "ja" : "nein"}`);
   L.push(`- **Läufe:** ${laeufe.length}`);
   if (kopf.hinweis !== undefined) L.push("", `> ${kopf.hinweis}`);
+  const zweiter = [...new Set(laeufe.filter((l) => satzVon(l) === 2).map((l) => l.aufgabe))].sort();
+  if (zweiter.length > 0) {
+    L.push("", `> Satz 2 ist ein zweiter Satz mit eigener Basis (${zweiter.map((id) => `\`${id}\``).join(", ")}): eigene Zeilen, nicht mit den Raten des ersten Satzes zusammenziehen.`);
+  }
   L.push("", "## Erfolg und Maße je Modell und Arm", "");
   L.push("| Modell | Arm | Läufe | Erfolg | pass^3 | Runden (Median) | Aufrufe (Mittel) | Fehler | ident. Wdh. | Verdichtungen | Überlauf | Rundenlimit | Bestätigungen | Prompt-Token (Median) | Cache-Token (Median) | erstes Token (Median) | Gesamt (Median) | Ladezeit |");
   L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
@@ -63,9 +71,9 @@ export function bericht(laeufe: LaufErgebnis[], kopf: BerichtKopf): string {
     const p3 = passHochK(ls, 3);
     const nz = (f: (l: LaufErgebnis) => number | null): number[] => ls.map(f).filter((x): x is number => x !== null);
     const summe = (f: (l: LaufErgebnis) => number): number => ls.reduce((a, l) => a + f(l), 0);
-    L.push(`| \`${ls[0].modell}\` | ${ls[0].arm} | ${ls.length} | ${ok}/${ls.length} (${prozent(ok / ls.length)}) | ${p3 === null ? "–" : prozent(p3)} | ${zahl(median(ls.map((l) => l.runden)))} | ${(summe((l) => l.aufrufe) / ls.length).toFixed(1)} | ${summe((l) => l.fehler)} | ${summe((l) => l.identischeWiederholungen)} | ${summe((l) => l.verdichtungen)} | ${summe((l) => l.ueberlaufWiederholungen)} | ${summe((l) => l.rundenlimit)} | ${summe((l) => l.bestaetigungen)} | ${zahl(median(nz((l) => l.promptToken)))} | ${zahl(median(nz((l) => l.cacheToken)))} | ${sek(median(nz((l) => l.ttftMs)))} | ${sek(median(ls.map((l) => l.gesamtMs)))} | ${sek(kopf.ladezeitMs[ls[0].modell] ?? null)} |`);
+    L.push(`| \`${ls[0].modell}\` | ${armTitel(ls[0])} | ${ls.length} | ${ok}/${ls.length} (${prozent(ok / ls.length)}) | ${p3 === null ? "–" : prozent(p3)} | ${zahl(median(ls.map((l) => l.runden)))} | ${(summe((l) => l.aufrufe) / ls.length).toFixed(1)} | ${summe((l) => l.fehler)} | ${summe((l) => l.identischeWiederholungen)} | ${summe((l) => l.verdichtungen)} | ${summe((l) => l.ueberlaufWiederholungen)} | ${summe((l) => l.rundenlimit)} | ${summe((l) => l.bestaetigungen)} | ${zahl(median(nz((l) => l.promptToken)))} | ${zahl(median(nz((l) => l.cacheToken)))} | ${sek(median(nz((l) => l.ttftMs)))} | ${sek(median(ls.map((l) => l.gesamtMs)))} | ${sek(kopf.ladezeitMs[ls[0].modell] ?? null)} |`);
   }
-  const spalten = [...gruppen.values()].map((ls) => ({ titel: `${ls[0].modell} · ${ls[0].arm}`, ls }));
+  const spalten = [...gruppen.values()].map((ls) => ({ titel: `${ls[0].modell} · ${armTitel(ls[0])}`, ls }));
   const aufgaben = [...new Set(laeufe.map((l) => l.aufgabe))];
   L.push("", "## Erfolg je Aufgabe", "");
   L.push(`| Aufgabe | ${spalten.map((s) => `\`${s.titel}\``).join(" | ")} |`);

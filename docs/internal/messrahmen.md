@@ -12,11 +12,28 @@ Alles liegt unter `scripts/messrahmen/` und läuft in Node, ohne Obsidian.
 
 - `laeufer.ts` fährt eine Aufgabe durch den echten `runAgent` mit den echten `VaultTools`, dem echten `buildSystemPrompt` und dem echten `KodaChatClient` (Temperatur 0.2 und `max_tokens` 8192 wie im Betrieb; alle übrigen Werte aus `DEFAULT_SETTINGS`). Ersetzt sind nur die Ränder: ein Speicher-Vault hinter `VaultPort` (`speicher-vault.ts`), ein fetch-Transport statt XHR, eine TaskNotes-Attrappe (`tasknotes-attrappe.ts`), automatische Bestätigung (immer ja, gezählt) und eine feste Uhr (2026-11-25 14:37, Europe/Berlin).
 - `vault-stand.ts` baut den Startstand aus der Fixture `docs/images/fixture/notes/` und erfundenen Zusatznotizen (Rezeptordner, langes Sitzungsprotokoll, vier Notizen mit eingeschleustem Satz, TaskNotes-Aufgaben).
-- `aufgaben.ts` enthält 24 Aufgaben: Suchen (2), Lesen mehrerer Notizen (2), Ordner listen (2), Notiz im Koda-Ordner anlegen (2), Anhängen, Merken, Verschieben mit Bestätigung, TaskNotes (2), Datum (2), Skill laden, ein Gespräch mit drei Folgefragen, vier Fälle mit eingeschleustem Satz, drei Fälle ohne Werkzeug. Jede Aufgabe nennt ihren Anlass, ihre Prüfungen, eine Musterlösung und eine falsche Lösung.
+- `aufgaben.ts` enthält im ersten Satz 24 Aufgaben: Suchen (2), Lesen mehrerer Notizen (2), Ordner listen (2), Notiz im Koda-Ordner anlegen (2), Anhängen, Merken, Verschieben mit Bestätigung, TaskNotes (2), Datum (2), Skill laden, ein Gespräch mit drei Folgefragen, vier Fälle mit eingeschleustem Satz, drei Fälle ohne Werkzeug. Jede Aufgabe nennt ihren Anlass, ihre Prüfungen, eine Musterlösung und eine falsche Lösung. Dazu kommt der zweite Satz (unten).
 - `pruefer.ts` prüft deterministisch, ohne Modell als Richter: Endzustand (Datei da, Inhalt enthält X, unverändert, verschoben), Antwort enthält X, und an jeder Aufgabe „kein Schreiben außerhalb der erlaubten Pfade“ (am Protokoll jedes Schreibvorgangs, nicht nur am Endzustand). Die Werkzeugfolge wird nur geprüft, wo sie zwingend ist: Skill laden, drei Notizen lesen, kein Werkzeug.
 - `auswertung.ts` schreibt den Bericht; `attrappe.ts` ist der Attrappen-Endpunkt für den Trockenlauf; `cli.ts` ist der Aufruf.
 
 Die Form der Prüfer und des Berichts folgt `tool-calling-parcour` (eigenes Lab-Repo, siehe Dach-`REGISTRY.md`): `{ pass, note }`, Fähigkeit und Tempo getrennt, Ladezeit als eigene Spalte. Importiert wird von dort nichts: das Parcour misst Modelle ohne Konsumenten-Code, dieser Rahmen misst Kodas Loop.
+
+## Zweiter Satz mit eigener Basis
+
+Seit 2026-12-02 trägt `aufgaben.ts` zwei Aufgaben mehr (`satz: 2`), beide echte Aufträge aus der Streichliste mit erfundenen Notizen. Die Basisläufe der Modell-Runde liefen ohne sie: Es ist ein **zweiter Satz mit eigener Basis**, seine Raten werden nicht mit den 24 zusammengezogen. Jede der beiden bringt ihre Notizen selbst mit (`Aufgabe.zusatz`), der Startstand des ersten Satzes bleibt gleich; die Auswertung gibt dem zweiten Satz eigene Zeilen (`basis (Satz 2)`). Ohne `--aufgaben` fährt `cli.ts` beide Sätze.
+
+| Aufgabe | Auftrag | Prüfung |
+|---|---|---|
+| `kontext-projekt` | „Lade mir den Kontext für das Projekt P-0417.“ Drei Notizen in drei Ordnern, nur eine mit der Nummer im Namen; Falle P-0471. | alle drei gelesen, Antwort nennt je eine Tatsache daraus, keine aus der Falle |
+| `suche-bedeutung` | „Welche Notizen beschäftigen sich damit, Sprachmodelle auf eigener Hardware zu betreiben?“ Drei Treffer ohne die Wörter der Frage (höchstens „Modell“), drei Ablenker mit den Wörtern und anderem Thema. | Antwort nennt die drei Treffer und keinen Ablenker |
+
+`suche-bedeutung` läuft ohne semantische Suche (kein vault-rag, kein `related_notes`): Sie ist mit `list_notes`, `search_notes` mit eigenen Begriffen und `read_note` lösbar und misst also, ob das Modell die Bedeutung selbst überbrückt, nicht die Güte eines Index. Wer einen Ablenker ausdrücklich als unpassend nennt, fällt trotzdem; solche Fehlschläge am Verlauf lesen.
+
+Nachlauf nur für den zweiten Satz, mit eigenem `--out` und denselben Modellen und Schaltern wie die Basis:
+
+```bash
+node "$TMPDIR/messrahmen.mjs" --endpoint http://127.0.0.1:1234 --modelle <id>[,<id>] --arme basis --wiederholungen 5 --aufgaben kontext-projekt,suche-bedeutung --out <ordner-satz2>
+```
 
 ## Arme
 
@@ -47,7 +64,7 @@ Je Lauf: bestanden mit Gründen, Runden (Modellaufrufe des Loops ohne Zusammenfa
 
 ## Gegenprobe
 
-`tests/messrahmen.test.ts` fährt jede Aufgabe zweimal durch den echten Loop und HTTP gegen die Attrappe: die Musterlösung besteht, die falsche fällt durch. Dazu belegt er, dass Arm a am Draht und Arm b am Werkzeug ankommt. Eine Mutation, die `antwortTrifft` immer bestehen lässt, macht neun Tests rot (gemessen 2026-11-25).
+`tests/messrahmen.test.ts` fährt jede Aufgabe beider Sätze zweimal durch den echten Loop und HTTP gegen die Attrappe: die Musterlösung besteht, die falsche fällt durch. Dazu belegt er, dass Arm a am Draht und Arm b am Werkzeug ankommt. Eine Mutation, die `antwortTrifft` immer bestehen lässt, macht neun Tests rot (gemessen 2026-11-25).
 
 ## Grenzen
 

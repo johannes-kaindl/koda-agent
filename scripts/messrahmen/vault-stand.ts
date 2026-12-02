@@ -76,6 +76,57 @@ export const ZUSATZ_NOTIZEN: Record<string, string> = {
   "TaskNotes/Tasks/Mulch kaufen.md": "---\ntitle: Mulch kaufen\nstatus: done\npriority: normal\n---\n",
 };
 
+/* Zweiter Satz (Aufgaben mit `satz: 2`): jede Aufgabe bringt ihre Notizen selbst mit (`Aufgabe.zusatz`). Sie stehen bewusst
+   nicht in `ZUSATZ_NOTIZEN`, damit der erste Satz denselben Vault sieht wie in seinen Basisläufen. */
+
+/** Projekt P-0417 verteilt auf drei Notizen in drei Ordnern, dazu die Falle mit der Dreher-Nummer P-0471. Die Nummer steht
+ *  nur bei einer Notiz im Dateinamen; die Tatsachen liegen so weit von ihr weg, dass die 80-Zeichen-Schnipsel der Suche sie
+ *  nicht verraten. */
+export const PROJEKT_NOTIZEN: Record<string, string> = {
+  "Projects/P-0417 Rain barrel line.md":
+    "---\nstatus: active\ntags: [project]\n---\n\n# P-0417 Rain barrel line\n\nCollect roof water from the tool shed and feed Bed A by gravity. "
+    + "The storage tank holds 800 litres.\n\nOpen: mounting height.\n",
+  "Notes/Site visit tool shed.md":
+    "# Site visit tool shed\n\nTwo volunteers present. Project: P-0417.\n\nWe looked at the gutter and the back wall; the ground there stays soft after rain, "
+    + "so a paving slab goes underneath.\n\nDecision: the overflow pipe is DN 110 and drains into the willow trench.\n",
+  "Admin/Quote timber stand.md":
+    "# Quote timber stand\n\nReference: P-0417\n\nStand made of larch for the tank, including ground anchors and delivery to the garden gate.\n\n"
+    + "Total: 1,240 EUR, valid until 2027-01-31.\n",
+  "Projects/P-0471 Greenhouse shading.md":
+    "---\nstatus: active\ntags: [project]\n---\n\n# P-0471 Greenhouse shading\n\nShade cloth for the greenhouse roof with 60 % density. Budget: 385 EUR.\n",
+};
+
+/** Drei Notizen über Sprachmodelle auf eigenen Rechnern, die die Wörter der Frage nicht oder nur halb tragen („Modell“),
+ *  und drei Ablenker, die die Wörter tragen und von etwas anderem handeln. */
+export const MODELL_TREFFER: Record<string, string> = {
+  "Tech/Kellerrechner.md":
+    "# Kellerrechner\n\nSeit dem Wochenende läuft auf dem alten Tower im Keller Ollama mit einem 8B-Modell. Fragen beantwortet er ohne Internet, "
+    + "nichts verlässt das Haus. Nachts den Lüfter drosseln.\n",
+  "Tech/Used RTX 3090.md":
+    "# Used RTX 3090\n\nBought it second-hand for the 24 GB of VRAM. llama.cpp runs a 32B GGUF quant at about 18 tokens per second; "
+    + "under load the card draws 310 W.\n",
+  "Notes/Mac mini in the hallway.md":
+    "# Mac mini in the hallway\n\nLM Studio on it serves a Qwen quant to both laptops over the home network. 32 GB unified memory is enough, "
+    + "the weights stay on the internal disk, the cloud account can go.\n",
+};
+export const MODELL_ABLENKER: Record<string, string> = {
+  "Family/Sprachförderung.md":
+    "# Sprachförderung\n\nErwachsene sind Sprachmodelle für Kinder: ganze Sätze vormachen und beim Vorlesen die eigenen Wörter der Kinder aufgreifen.\n",
+  "Workshop/Hardware drawer.md":
+    "# Hardware drawer\n\nEigene Hardware sortieren: Schrauben, Scharniere und Winkel für das neue Hochbeet, M6-Muttern nachkaufen.\n",
+  "Crafts/Model railway.md":
+    "# Model railway\n\nRunning my own models on custom hardware: two locomotives, new point motors and a decoder board. "
+    + "Nur mit dem 16-V-Trafo betreiben.\n",
+};
+
+/** Der Startstand einer Aufgabe mit eigener Fixture: Basis plus ihre Notizen, ohne eine zu überschreiben. */
+export function mitZusatz(basis: Record<string, string>, zusatz: Record<string, string> = {}): Record<string, string> {
+  for (const p of Object.keys(zusatz)) {
+    if (p in basis) throw new Error(`Aufgaben-Notiz überschreibt den Startstand: ${p}`);
+  }
+  return { ...basis, ...zusatz };
+}
+
 /** Der Startstand: Fixture (nur Notizen, nicht `.obsidian`) plus Zusatznotizen. `wurzel` ist das Repo (Standard: Arbeitsverzeichnis). */
 export function startStand(wurzel: string = process.cwd()): Record<string, string> {
   const fixture = liesOrdner(join(wurzel, FIXTURE_DIR));

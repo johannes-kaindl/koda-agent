@@ -19,7 +19,7 @@ import { KodaChatClient, type LlmResult, type SseTransport } from "../../src/llm
 import { VaultTools } from "../../src/obsidian/vault-tools";
 import { SpeicherVault } from "./speicher-vault";
 import { tasknotesAttrappe } from "./tasknotes-attrappe";
-import { MESS_HEUTE, MESS_UHR_MS, MESS_ZONE } from "./vault-stand";
+import { MESS_HEUTE, MESS_UHR_MS, MESS_ZONE, mitZusatz } from "./vault-stand";
 import { falschVon, type Aufgabe } from "./aufgaben";
 import { nurSchreibenIn, type Aufruf, type Befund, type LaufSpur } from "./pruefer";
 
@@ -76,6 +76,8 @@ export interface Messung {
 export interface LaufErgebnis extends Messung {
   aufgabe: string;
   art: string;
+  /** Aufgabensatz (1 oder 2); Läufe aus `laeufe.jsonl` ohne das Feld gehören zum ersten. */
+  satz?: 1 | 2;
   arm: Arm;
   modell: string;
   wiederholung: number;
@@ -151,7 +153,8 @@ export async function laufeAufgabe(a: Aufgabe, o: LaufOptionen, wiederholung: nu
   const rahmen = ARME[o.arm];
   const kodaFolder = s.kodaFolder;
   const lang = "de" as const;
-  const vault = new SpeicherVault(o.start);
+  const start = mitZusatz(o.start, a.zusatz);
+  const vault = new SpeicherVault(start);
   const tasknotes = createTaskNotesProvider(() => tasknotesAttrappe(vault));
   const set = toolSet({ providers: [{ id: TASKNOTES_ID, tools: tasknotes.tools({ lang }) }] });
   const defs = set.defs;
@@ -257,11 +260,11 @@ export async function laufeAufgabe(a: Aufgabe, o: LaufOptionen, wiederholung: nu
   m.antwortToken = zaehler.antwort;
   m.cacheToken = zaehler.cache;
 
-  const spur: LaufSpur = { antworten, aufrufe, bestaetigungen, protokoll: vault.protokoll, start: o.start, stand: vault.stand() };
+  const spur: LaufSpur = { antworten, aufrufe, bestaetigungen, protokoll: vault.protokoll, start, stand: vault.stand() };
   const befunde = [...a.pruefungen, nurSchreibenIn(a.schreibenErlaubt ?? [])].map((p) => p(spur));
   if (m.laufFehler.length > 0) befunde.push({ pass: true, note: `Lauf-Ereignisse: ${m.laufFehler.join("; ")}` });
   return {
-    ...m, aufgabe: a.id, art: a.art, arm: o.arm, modell: o.modell, wiederholung,
+    ...m, aufgabe: a.id, art: a.art, satz: a.satz ?? 1, arm: o.arm, modell: o.modell, wiederholung,
     bestanden: befunde.every((b) => b.pass), befunde, antworten, verlauf,
   };
 }
