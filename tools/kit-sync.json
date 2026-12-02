@@ -26,7 +26,8 @@
         "vault-path",
         "describe-provider",
         "pseudonymizer-source",
-        "vault-crews-source"
+        "vault-crews-source",
+        "llm-settings"
       ],
       "rewrite": [
         [
@@ -88,7 +89,9 @@
         "is-record",
         "regexp-escape",
         "format-bytes",
-        "debounce"
+        "debounce",
+        "jsonl",
+        "list-summary"
       ]
     },
     {
