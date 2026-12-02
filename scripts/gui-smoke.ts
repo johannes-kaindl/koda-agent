@@ -52,7 +52,7 @@
  * Punkt; es gibt keinen Quit und keinen Neustart einer fremden Instanz.
  *
  * Bilanz in vier Zustaenden (CORE-TEST-19, `createBilanz`): gruen · rot · uebersprungen · nichts gemessen.
- * Nenner ist `PUNKTE` (101 Punkte); ein nie aufgezeichneter Punkt zaehlt als „nichts gemessen“ (Exit 1),
+ * Nenner ist `PUNKTE` (143 Punkte); ein nie aufgezeichneter Punkt zaehlt als „nichts gemessen“ (Exit 1),
  * ein Abbruch ist Exit 2. „Uebersprungen“ heisst nur „in dieser Lage nicht anwendbar“ (Punkt 1b ohne
  * vault-rag); ein Punkt, dessen Gegenstand nicht erreicht wurde (fremder Eintrag im Weg, Einstellungsfenster
  * nicht gefunden, Ausnahme im Messpfad), ist „nichts gemessen“, nie gruen.
@@ -362,6 +362,7 @@ const PUNKTE = [
   "140. Gegenprobe Gruppen: derselbe Fake-Manager mit Opt-in aus — die Zeile ist eine flache Liste ohne optgroup (der Zweig „endpoints() leer“ trägt, die Gruppen aus 139 kamen also vom Manager)",
   "141. Modellzeile folgt der Einstellung (Selbst-Abo): die Wahl über saveSettings() (der Weg des Einstellungs-Tabs) zeichnet das Dropdown auf die neue Gruppe und das neue Modell, ohne dass jemand die Zeile anstößt",
   "142. read_image beschreibt (describeImage von image-to-markdown, Stub): das Text-Modell bekommt die Beschreibung mit Quelle statt des OCR-Texts; scheitert die Beschreibung, springt die Texterkennung ein",
+  "143. Befehl context-add-folder oeffnet den Ordner-Dialog des Kits (pickFolder): Abbrechen traegt nichts ein, die Wahl des Ordners Notes traegt genau dessen Notizen in den Kontext ein",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -4377,6 +4378,50 @@ async function main(): Promise<void> {
     } finally {
       await raeumeBildAuf();
       await removeOcrStub();
+    }
+
+    // --- 143. „Ordner zum Kontext hinzufuegen“ ueber den Befehl und den Ordner-Dialog des Kits (`pickFolder`) -------------------------
+    // Die Unit-Tests sehen den Dialog nicht: dass er sich oeffnet, die Ordner anbietet und die Wahl (Obsidian ruft `onClose` VOR
+    // `onChooseItem`) ankommt, zeigt nur das Fenster. Abbruch zuerst, als Gegenstueck: ohne Wahl darf nichts eingetragen werden.
+    // Gegenprobe: in `addContextFolder` (src/main.ts) `this.addContextPaths(pfade)` streichen → der Punkt wird rot.
+    {
+      const P143 = PUNKTE.find((n) => n.startsWith("143. "))!;
+      const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+      const oeffne = (): Promise<unknown> => cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(PLUGIN_ID + ":context-add-folder")}); return true;`);
+      const dialog = (): Promise<{ hinweis: string; eintraege: string[] } | null> => pollUntil<{ hinweis: string; eintraege: string[] }>(cdp, `
+        const i = document.querySelector(".prompt input.prompt-input");
+        const e = [...document.querySelectorAll(".prompt .suggestion-item")].map((x) => x.textContent.trim());
+        return i && e.length > 0 ? { hinweis: i.placeholder, eintraege: e } : null;`, 8_000).catch(() => null);
+      // Ein Fuzzy-Dialog ist `.prompt`, nicht `.modal` (`schliesseDialog` sieht ihn nicht): Escape ans Eingabefeld, dann warten, bis er weg ist.
+      const brichAb = async (): Promise<boolean> => {
+        await cdp.evaluate(`document.querySelector(".prompt input.prompt-input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true })); return true;`);
+        return await pollUntil<boolean>(cdp, `return document.querySelector(".prompt") === null ? true : null;`, 5_000).catch(() => null) === true;
+      };
+      try {
+        await cdp.evaluate(`${PL}.resetContextSelection(); return true;`);
+        await oeffne();
+        const erster = await dialog();
+        if (erster === null) throw new Error("kein Ordner-Dialog nach dem Befehl");
+        if (!await brichAb()) throw new Error("der Ordner-Dialog blieb nach Escape offen");
+        await new Promise((r) => setTimeout(r, 500));
+        const nachAbbruch = await cdp.evaluate<string[]>(`return [...${PL}.contextManual];`);
+        await oeffne();
+        if (await dialog() === null) throw new Error("kein Ordner-Dialog beim zweiten Aufruf");
+        await cdp.evaluate(`const i = document.querySelector(".prompt input.prompt-input"); i.value = "Notes"; i.dispatchEvent(new Event("input")); return true;`);
+        const zeile = `([...document.querySelectorAll(".prompt .suggestion-item")].find((x) => x.textContent.trim() === "Notes") ?? null)`;
+        if (await pollUntil<boolean>(cdp, `return ${zeile} !== null ? true : null;`, 8_000).catch(() => null) !== true) throw new Error("Eintrag „Notes“ nicht im Dialog");
+        if (!await clickReal(cdp, zeile)) throw new Error("Eintrag „Notes“ nicht klickbar");
+        const eingetragen = await pollUntil<string[]>(cdp, `const m = [...${PL}.contextManual]; return m.length > 0 ? m : null;`, 8_000).catch(() => null);
+        const soll = await cdp.evaluate<string[]>(`return app.vault.getMarkdownFiles().map((f) => f.path).filter((x) => x.startsWith("Notes/")).sort();`);
+        const ist = [...(eingetragen ?? [])].sort();
+        const ok = nachAbbruch.length === 0 && soll.length > 0 && JSON.stringify(ist) === JSON.stringify(soll);
+        record(P143, ok, `Platzhalter „${erster.hinweis}“ · ${erster.eintraege.length} Ordner angeboten · nach Abbruch ${nachAbbruch.length} Eintraege · nach Wahl [${ist.join(", ")}] · Soll [${soll.join(", ")}]`);
+      } catch (error) {
+        record(P143, false, `Abbruch: ${errorMessage(error)}`);
+      } finally {
+        await brichAb().catch(() => undefined);
+        await cdp.evaluate(`${PL}.resetContextSelection(); return true;`).catch(() => undefined);
+      }
     }
 
     // --- 59–62. Verbindungs-Bausteine des Kits (Welle 15, obsidian-kit 0.51.2) ----------------

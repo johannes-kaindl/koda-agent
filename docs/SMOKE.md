@@ -732,6 +732,11 @@ Zweitinstanz, `--exclusive all`, Staging-Vault aus dem Fixture, Lauf 1 und 2 mit
 - **Bilder selbst angesehen** (hell und dunkel): der Kopier-Knopf sitzt als Symbol unten rechts in der Antwortblase und ist in beiden Themes lesbar; im Redline-Dialog ist die Löschung durchgestrichen und die Einfügung unterstrichen, nicht nur farbig (zweiter Kanal), die Werte stehen oben (≥ 4,5).
 - **Grenzen:** die Gruppen sind nur gegen einen Fake-Manager im Fenster gemessen, nicht gegen den echten llm-endpoint-manager (im Staging-Vault nicht installiert); eine Mutationsprobe des Adapters im Fenster fehlt (Unit-Tests belegen sie); Kuro und Field Report sind für den Redline-Kontrast nicht gemessen; am iPhone ungemessen, kein Release vor der Messung des Masters.
 
+## Prüfpunkt 143 — Ordner-Dialog beim Befehl „Add a folder to the context…“ (noch nicht gefahren)
+
+Anlass: seit 0.41.0 öffnet der Befehl den gemeinsamen Ordner-Dialog des Kits (`pickFolder`), seit der Umstellung der Notiz-Auswahl teilt er den Kern mit `pickNote`. Der Punkt führt den Befehl aus, bricht den Dialog zuerst mit Escape ab (Soll: kein Eintrag), ruft ihn erneut, filtert nach `Notes`, klickt den Eintrag echt an und vergleicht `contextManual` mit den Markdown-Pfaden unter `Notes/` im Vault. Gegenprobe (eigener Build): in `addContextFolder` (`src/main.ts`) den Aufruf `this.addContextPaths(pfade)` streichen, Soll rot. Beides ist noch nicht gemessen; `PUNKTE` zählt den Punkt, ein Lauf ohne ihn ist „nichts gemessen“.
+
+
 ## Belegter Lauf: 2026-11-24, Welle 37 — read_image beschreibt vor der Texterkennung (142 Punkte)
 
 Zweitinstanz :9761, `--exclusive focus`, je Lauf ein frischer Prozess (`../tools/obsidian-cdp/messlauf.sh`), Staging-Vault aus dem Fixture, Kit-Pins obsidian-kit 0.106.0 und code-kit 0.87.0.
