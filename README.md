@@ -59,6 +59,55 @@ Download `main.js`, `manifest.json` and `styles.css` from the [latest release](h
 
 The [Getting started](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/getting-started.md) guide walks through this in detail.
 
+## Command line
+
+Koda adds a few commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and Koda needs 1.15.1 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. **No command writes into your vault**: what Koda asks you about before writing is not offered here, and neither is asking the model a question.
+
+A plugin command in a vault that is not the default vault is only reached with `vault=<name>` **in front of** the command; without it the CLI answers `Error: Command … not found`. The CLI's exit code is 0 even for an error: read `ok` in the `format=json` answer. [`obsidian-shell run`](https://github.com/johannes-kaindl/obsidian-shell) turns a failed call into exit code 20.
+
+| Command | Parameters | What it does |
+|---|---|---|
+| `koda-agent:status` | | Lists the commands and the switches and choices that apply: context mode, task, model name, Koda folder and the like. No endpoint address, no key |
+| `koda-agent:prompt` | | Reads: the instructions Koda would send with the next question, **including your memory note** and your skills. No model is called |
+| `koda-agent:list` | `folder=` or `all`; `fields=`, `where=`, `direct` | Reads: the notes of a folder and its subfolders with the frontmatter fields you ask for (the text of Koda's `list_notes` tool, which is German) |
+| `koda-agent:context-mode` | `mode=off`, `workspace`, `note`, `tabs` or `vault`; `dry-run` | Sets which context goes along with the next question of the current conversation |
+| `koda-agent:context-add` | `path=` or `file=`; `dry-run` | Adds one note to the context list of the current conversation |
+
+`folder=` names a folder from the vault root (`folder=/` or `all` is the whole vault). `direct` lists only the notes directly in the folder. `where=` takes JSON such as `[{"field":"status","op":"=","value":"done"}]`; `op` is `=`, `!=`, `contains`, `exists` or `missing`. `path=` is an exact path from the vault root, `file=` is resolved like a wikilink.
+
+```text
+$ obsidian koda-agent:list folder=shelf
+Listed folder shelf with its subfolders.
+3 von 3 Notizen in "shelf" (rekursiv)
+shelf/Garden.md
+shelf/Shed.md
+shelf/deep/Seeds.md
+```
+
+Switching the context mode, planned and done (answers shortened to the fields that carry the result):
+
+```text
+$ obsidian koda-agent:context-mode mode=tabs dry-run format=json
+{"ok":true,"effect":"none","dry_run":true,"planned":{"effect":"changed","paths":[]},"state_only":true,"data":{"mode":"tabs","previous":"workspace"}, …}
+
+$ obsidian koda-agent:context-mode mode=off
+Switched the context mode of this conversation from tabs to off.
+```
+
+Adding a note, and a name that fits two files:
+
+```text
+$ obsidian koda-agent:context-add file=Garden format=json
+{"ok":true,"effect":"changed","state_only":true,"data":{"note":"shelf/Garden.md","notes_in_list":1,"context_mode":"off","mode_sends_note_text":false}, …}
+
+$ obsidian koda-agent:context-add file=Twin format=json
+{"ok":false,"error":{"code":"usage","message":"\"Twin\" fits 2 files","hint":"A writing action needs exactly one: give it with path= (twin/a/Twin.md, twin/b/Twin.md)."}, …}
+```
+
+- `context-mode` and `context-add` change Koda's state only. Nothing is sent until you ask a question in Obsidian; the text of added notes goes along in the modes `note`, `tabs` and `vault`.
+- `context-mode mode=vault` is refused while Vault Retrieval is not available.
+- `list` is refused while the `list_notes` tool is switched off for Koda. The row limit of the settings applies; the first line of the listing says so when it cuts.
+
 ## Configuration
 
 Everything is under **Settings → Koda**: endpoints (each with its model), the Koda folder (default `Koda`), how many tool calls one answer may take, compaction, the working context and model control. The [settings reference](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/reference/settings.md) lists every setting with its default and range.

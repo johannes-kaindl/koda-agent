@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Commands at the Obsidian command line:** `koda-agent:status`, `koda-agent:prompt` (the instructions Koda would send), `koda-agent:list` (the notes of a folder with frontmatter fields), `koda-agent:context-mode` and `koda-agent:context-add` (both with `dry-run`). No command writes into the vault or asks a model; see [Command line](README.md#command-line).
+
 ## [0.42.0] — 2026-12-02
 
 ### Security

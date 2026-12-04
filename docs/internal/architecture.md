@@ -5,7 +5,7 @@ Wo was liegt und wie die Teile zusammenhängen. Das Warum steht in `docs/interna
 ## Schichten
 
 - `src/core/` — rein, kein Obsidian-Import (`npm run check:pure` erzwingt das). Alles Entscheiden: Agent-Loop, Werkzeug-Definitionen und -Regeln, Memory, Sessions, Diff, Prompt-Bau, Kontext, Fähigkeiten.
-- `src/obsidian/` — die Obsidian-Schicht: View, Vault-Werkzeuge, Bestätigungs-Dialog, Settings-Tab, Picker. Obsidian-Zugriffe gehen über Ports in den Kern.
+- `src/obsidian/` — die Obsidian-Schicht: View, Vault-Werkzeuge, Bestätigungs-Dialog, Settings-Tab, Picker. Obsidian-Zugriffe gehen über Ports in den Kern. `cli.ts` sind die Befehle am Obsidian-CLI (Kit `cli-actions`): dünne Übersetzer auf Methoden des Plugins, keine Aktion schreibt in den Vault.
 - `src/llm/` — `KodaChatClient`, der Streaming-Chat-Client (Transport XHR statt fetch, Anthropic-Messages-API über den Kit-Transport).
 - `src/i18n/strings.ts` — alle Nutzertexte, EN und DE.
 - `src/vendor/kit/` und `src/vendor/kit-obsidian/` — verbatim vendorter `obsidian-kit` und `code-kit`, `tests/vendor/kit/` der Obsidian-Mock. Pins in `tools/kit-sync.json`, Re-Sync über `tools/sync-kit.sh` (Wrapper um das zentrale `kit-sync` des Dachs); maßgeblich ist `VENDOR.json` im jeweiligen Ordner. Nie von Hand editieren.

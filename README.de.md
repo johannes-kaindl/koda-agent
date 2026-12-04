@@ -57,6 +57,55 @@ Mit [AnySource Sideloader](https://github.com/johannes-kaindl/anysource-sideload
 
 Die Anleitung [Getting started](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/getting-started.md) geht das Schritt für Schritt durch (auf Englisch).
 
+## Kommandozeile
+
+Koda ergänzt Obsidians Kommandozeile um einige Befehle (sie muss in Obsidians allgemeinen Einstellungen eingeschaltet sein; es gibt sie seit Obsidian 1.12.2, Koda braucht ohnehin 1.15.1). Sie laufen als `obsidian <befehl>`, arbeiten mit der laufenden Desktop-App und antworten auf Englisch. **Kein Befehl schreibt in deinen Vault**: Was Koda dich vor dem Schreiben fragt, gibt es hier nicht, und eine Frage ans Modell auch nicht.
+
+Ein Plugin-Befehl in einem Vault, der nicht der Standard-Vault ist, wird nur mit `vault=<Name>` **vor** dem Befehl erreicht; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0: Lies `ok` in der Antwort mit `format=json`. [`obsidian-shell run`](https://github.com/johannes-kaindl/obsidian-shell) macht aus einem gescheiterten Aufruf den Exit-Code 20.
+
+| Befehl | Parameter | Wirkung |
+|---|---|---|
+| `koda-agent:status` | | Nennt die Befehle und die geltenden Schalter und Wahlen: Kontext-Modus, Arbeit, Modellname, Koda-Ordner und Ähnliches. Keine Endpunkt-Adresse, kein Schlüssel |
+| `koda-agent:prompt` | | Liest: die Anweisung, die Koda mit der nächsten Frage senden würde, **samt deiner Memory-Notiz** und deinen Skills. Kein Modell wird gerufen |
+| `koda-agent:list` | `folder=` oder `all`; `fields=`, `where=`, `direct` | Liest: die Notizen eines Ordners samt Unterordnern mit den verlangten Frontmatter-Feldern (der Text von Kodas Werkzeug `list_notes`) |
+| `koda-agent:context-mode` | `mode=off`, `workspace`, `note`, `tabs` oder `vault`; `dry-run` | Setzt, welcher Kontext mit der nächsten Frage des laufenden Gesprächs mitgeht |
+| `koda-agent:context-add` | `path=` oder `file=`; `dry-run` | Fügt eine Notiz der Kontextliste des laufenden Gesprächs hinzu |
+
+`folder=` nennt einen Ordner ab der Vault-Wurzel (`folder=/` oder `all` ist der ganze Vault). `direct` listet nur die Notizen direkt im Ordner. `where=` nimmt JSON wie `[{"field":"status","op":"=","value":"done"}]`; `op` ist `=`, `!=`, `contains`, `exists` oder `missing`. `path=` ist ein genauer Pfad ab der Vault-Wurzel, `file=` wird wie ein Wikilink aufgelöst.
+
+```text
+$ obsidian koda-agent:list folder=shelf
+Listed folder shelf with its subfolders.
+3 von 3 Notizen in "shelf" (rekursiv)
+shelf/Garden.md
+shelf/Shed.md
+shelf/deep/Seeds.md
+```
+
+Den Kontext-Modus umschalten, geplant und ausgeführt (Antworten auf die tragenden Felder gekürzt):
+
+```text
+$ obsidian koda-agent:context-mode mode=tabs dry-run format=json
+{"ok":true,"effect":"none","dry_run":true,"planned":{"effect":"changed","paths":[]},"state_only":true,"data":{"mode":"tabs","previous":"workspace"}, …}
+
+$ obsidian koda-agent:context-mode mode=off
+Switched the context mode of this conversation from tabs to off.
+```
+
+Eine Notiz hinzufügen, und ein Name, der auf zwei Dateien passt:
+
+```text
+$ obsidian koda-agent:context-add file=Garden format=json
+{"ok":true,"effect":"changed","state_only":true,"data":{"note":"shelf/Garden.md","notes_in_list":1,"context_mode":"off","mode_sends_note_text":false}, …}
+
+$ obsidian koda-agent:context-add file=Twin format=json
+{"ok":false,"error":{"code":"usage","message":"\"Twin\" fits 2 files","hint":"A writing action needs exactly one: give it with path= (twin/a/Twin.md, twin/b/Twin.md)."}, …}
+```
+
+- `context-mode` und `context-add` ändern nur Kodas Zustand. Gesendet wird erst, wenn du in Obsidian eine Frage stellst; der Text hinzugefügter Notizen geht in den Modi `note`, `tabs` und `vault` mit.
+- `context-mode mode=vault` wird abgelehnt, solange Vault Retrieval nicht verfügbar ist.
+- `list` wird abgelehnt, solange das Werkzeug `list_notes` für Koda abgeschaltet ist. Die Zeilengrenze der Einstellungen gilt; die erste Zeile der Liste sagt, wenn sie kappt.
+
 ## Konfiguration
 
 Alles liegt unter **Einstellungen → Koda**: Endpunkte (jeder mit seinem Modell), der Koda-Ordner (Standard `Koda`), wie viele Werkzeugaufrufe eine Antwort nehmen darf, die Verdichtung, der Arbeitskontext und die Modell-Steuerung. Die [Einstellungs-Referenz](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/reference/settings.md) führt jede Einstellung mit Standard und Wertebereich (auf Englisch).
