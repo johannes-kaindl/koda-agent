@@ -94,6 +94,8 @@ import { arbeitNameValid } from "./obsidian/arbeiten";
 import { resolveFolderPath } from "./core/tools/path-guard";
 import type { CollapsibleStorage } from "./vendor/kit-obsidian/collapsible";
 import { errorMessage } from "./vendor/kit/error-message";
+import { cliState, kodaCliActions } from "./obsidian/cli";
+import { registerCliActions } from "./vendor/kit-obsidian/cli-actions";
 
 /** Eine Skill-Datei, die NICHT in die Auswahl kam — mit Ursache statt Sammelbegriff:
  *  "read-error" (Datei liess sich nicht lesen) und "no-description" (Frontmatter ohne
@@ -179,9 +181,14 @@ export default class KodaPlugin extends Plugin {
     return readRetrievalApi(this.app) !== null;
   }
 
+  /** Wuerde `setContextMode` den Modus gerade ablehnen? Eine Frage fuer Befehl, Dropdown und CLI (dessen Probelauf fragt, ohne umzuschalten). */
+  needsVaultRag(mode: ContextMode): boolean {
+    return mode === "vault" && !this.vaultAvailable();
+  }
+
   setContextMode(mode: ContextMode): void {
     if (!AVAILABLE_MODES.includes(mode)) return;
-    if (mode === "vault" && !this.vaultAvailable()) {
+    if (this.needsVaultRag(mode)) {
       // Befehl oder veraltetes Dropdown: nicht still ignorieren, sondern sagen, was fehlt.
       new Notice(t("context.vaultNeedsRag"));
       return;
@@ -974,6 +981,9 @@ export default class KodaPlugin extends Plugin {
       }),
     );
     this.addSettingTab(new KodaSettingsTab(this.app, this));
+
+    // Die Befehle am Obsidian-CLI (`koda-agent:status` und die Aktionen aus `obsidian/cli.ts`); auf einer App ohne diese API passiert nichts.
+    registerCliActions(this, kodaCliActions(this), { state: () => cliState(this) });
 
     if (this.settings.openOnStartup) {
       this.app.workspace.onLayoutReady(() => void this.activateView());
