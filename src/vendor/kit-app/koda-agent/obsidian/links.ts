@@ -1,6 +1,7 @@
 // vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/links.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import type { ContentPort, LinkPort } from "../core/context/ports";
+import { noteForModel } from "../core/context/note-for-model";
 
 /** `metadataCache.resolvedLinks` ist Quelle → Ziel → Anzahl. Ausgehende Links sind damit
  *  ein Lookup, Backlinks eine Iteration ueber alle Quellen — dieselbe Gegenrichtung wie
@@ -27,7 +28,8 @@ export function contentPort(app: App): ContentPort {
     read: async (path) => {
       const file = app.vault.getFileByPath(path);
       if (file === null) return null;
-      return await app.vault.cachedRead(file).catch(() => null);
+      const text = await app.vault.cachedRead(file).catch(() => null);
+      return text === null ? null : noteForModel(path, text);
     },
   };
 }

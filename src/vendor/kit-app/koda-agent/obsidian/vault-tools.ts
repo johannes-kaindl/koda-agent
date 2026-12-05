@@ -1,6 +1,7 @@
 // vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
+import { noteForModel } from "../core/context/note-for-model";
 import { callProviderTool, outcomeFromProvider, type ProviderConfirmPreview, type ToolProviderApi } from "../../../kit/tool-provider";
 import { resolveFolderPath, resolveNotePath, READ_EXTENSIONS } from "../core/tools/path-guard";
 import { MEMORY_FILE, writePolicy } from "../core/tools/write-policy";
@@ -41,6 +42,10 @@ import type { ImageGenProviderApi, ImageGenProviderError } from "../../../kit/im
 import { imageGenErrorText } from "../../../kit/provider-error-texts";
 import { errorMessage } from "../../../kit/error-message";
 
+/** Wie ein Überschreiben geschrieben hat, wenn davon abhängt, was danach in der Datei steht: über den offenen Quell-Editor (LF ohne BOM), über den Vault in den Zeilenenden der Datei,
+ *  oder gar nicht (`none`: die Datei trug den Text schon). Ohne Angabe steht dort der übergebene Text. */
+export type OverwriteRoute = "editor" | "vault" | "none";
+
 export interface VaultPort {
   listMarkdownPaths(): string[];
   /** `.base`- und `.canvas`-Dateien: `read_note` liest sie, `listMarkdownPaths` kennt sie nicht.
@@ -57,7 +62,7 @@ export interface VaultPort {
   create(path: string, content: string): Promise<void>;
   append(path: string, content: string): Promise<void>;
   /** `expected`: geschrieben wird nur, wenn die Notiz im Zug des Schreibens noch diesen Text trägt (ohne BOM, `\r\n` als `\n`), sonst Wurf. */
-  overwrite(path: string, content: string, expected?: string): Promise<void>;
+  overwrite(path: string, content: string, expected?: string): Promise<OverwriteRoute | void>;
   /** Frontmatter aus Obsidians metadataCache — `null`, wenn die Notiz keins hat oder
    *  nicht im Cache steht. Bewusst synchron und ohne Dateizugriff: `list_notes` fragt
    *  sonst je Aufruf N Dateien an, und ein Werkzeug gegen teure Pruefschritte darf
@@ -427,7 +432,7 @@ export class VaultTools implements ToolRunner {
         hits.push({ path, snippet: "(Dateiname)" });
         continue;
       }
-      const text = await this.vault.read(path).catch(() => "");
+      const text = noteForModel(path, await this.vault.read(path).catch(() => ""));
       const at = text.toLowerCase().indexOf(q);
       if (at !== -1) {
         const from = Math.max(0, at - SNIPPET / 2);
@@ -451,7 +456,7 @@ export class VaultTools implements ToolRunner {
   private async read(path: string): Promise<ToolOutcome> {
     const norm = resolveNotePath(path, READ_EXTENSIONS);
     const text = await this.vault.read(norm).catch(() => null);
-    return text === null ? { ok: false, error: `Notiz nicht gefunden: "${path}"` } : { ok: true, content: kappeLesen(text, this.opts.rahmen ?? RAHMEN_STANDARD) };
+    return text === null ? { ok: false, error: `Notiz nicht gefunden: "${path}"` } : { ok: true, content: kappeLesen(noteForModel(norm, text), this.opts.rahmen ?? RAHMEN_STANDARD) };
   }
 
   /** Oeffnet, ohne zu schreiben und ohne Rueckfrage: der Schutz ist die Werkzeugbeschreibung
@@ -698,13 +703,13 @@ export class VaultTools implements ToolRunner {
     const available = async (): Promise<string> => {
       const names: string[] = [];
       for (const p of files) {
-        const r = parseSkill(nameOf(p), await this.vault.read(p).catch(() => ""));
+        const r = parseSkill(nameOf(p), noteForModel(p, await this.vault.read(p).catch(() => "")));
         if (r.ok && (this.opts.skillMode?.(r.skill.name) ?? (r.skill.enabled ? "beschreibung" : "aus")) !== "aus") names.push(r.skill.name);
       }
       return names.length === 0 ? "keine" : names.sort().join(", ");
     };
     if (hit === undefined) return { ok: false, error: `Skill nicht gefunden: "${ref}". Verfuegbar: ${await available()}` };
-    const parsed = parseSkill(nameOf(hit), await this.vault.read(hit));
+    const parsed = parseSkill(nameOf(hit), noteForModel(hit, await this.vault.read(hit)));
     if (!parsed.ok) return { ok: false, error: `Skill "${ref}" hat keine description im Frontmatter und ist damit nicht aktiv.` };
     // Der effektive Stand gewinnt ueber das Frontmatter: ein im Tab eingeschalteter Skill mit `enabled: false`
     // ist erreichbar, ein im Tab abgeschalteter nicht.
@@ -799,7 +804,8 @@ export class VaultTools implements ToolRunner {
     const active = ed.path();
     if (active === null) return { ok: false, error: "Keine aktive Notiz mit Editor im Hauptbereich — nichts geschrieben." };
     // Case-insensitiv wie writePolicy: ein vom Modell leicht anders grossgeschriebener Pfad
-    // ("notes/plan.md" gegen "Notes/Plan.md") ist dieselbe Notiz, kein Wechsel.
+    // ("notes/plan.md" gegen "Notes/Plan.md") ist dieselbe Notiz, kein Wechsel. Ab hier gilt der Pfad der aktiven Notiz, nicht die Schreibweise des Modells (Opus-Review B2):
+    // Speichern und Sichern vergleichen genau.
     if (active.toLowerCase() !== target.toLowerCase()) {
       return { ok: false, error: `Aktiv ist inzwischen ${active}, nicht ${target} — nichts geschrieben.` };
     }
@@ -811,11 +817,11 @@ export class VaultTools implements ToolRunner {
     // haengt an Tabelle oder Liste (gemessen 2026-12-02, 10 von 10 Laeufen). Vor der Rueckfrage, damit die Vorschau das Geschriebene zeigt.
     const rand = splitSelectionAffix(old);
     if (rand.lead !== "" || rand.trail !== "") text = rand.lead + splitSelectionAffix(text).core + rand.trail;
-    const toMemory = this.memoryAfterReading(target);
+    const toMemory = this.memoryAfterReading(active);
     let note = "";
-    if (toMemory || writePolicy(target, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
+    if (toMemory || writePolicy(active, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
       const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
-      const req: WriteFileRequest = { kind: "write", path: target, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...(scope === null ? {} : { scope }) };
+      const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...(scope === null ? {} : { scope }) };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer
       // append-artiges Verhalten), aber das Modal zeigte dafuer "append" an — irrefuehrend fuer
       // eine Einfuegung an der Cursor-Position. Die effect-Zeile steht ZUSAETZLICH ueber der
@@ -832,28 +838,28 @@ export class VaultTools implements ToolRunner {
       note = verdict.note;
     }
     // Der Stand vor dem Schreiben, VOR den letzten Prüfungen: das Sichern wartet, und danach darf zwischen Prüfen und Schreiben nichts mehr liegen.
-    let secured: { done(): Promise<void> } | undefined;
+    let secured: { done(written?: string | null): Promise<void> } | undefined;
     try {
-      secured = await ed.secure?.(target);
+      secured = await ed.secure?.(active);
     } catch (error) {
       return { ok: false, error: `Der Stand vor dem Schreiben konnte nicht gesichert werden — nichts geschrieben: ${errorMessage(error)}` };
     }
+    // Was Koda in den Editor geschrieben hat: `null` solange nichts, sonst der Editorstand direkt nach dem Schreiben (ohne `noteText` unbekannt, dann zählt die Platte).
+    let written: string | null | undefined = null;
     try {
       const activeNow = ed.path();
-      if (activeNow === null || activeNow.toLowerCase() !== target.toLowerCase()) {
-        return { ok: false, error: `Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${target} — nichts geschrieben.` };
+      if (activeNow !== active) {
+        return { ok: false, error: `Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${active} — nichts geschrieben.` };
       }
       if (mode === "replace_selection" && ed.selection() !== old) {
         return { ok: false, error: "Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen." };
       }
-      if (mode === "replace_selection") {
-        ed.replaceSelection(text);
-        return { ok: true, content: `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${target}${note}` };
-      }
-      ed.insertAtCursor(text);
-      return { ok: true, content: `${text.length} Zeichen am Cursor eingefügt in ${target}${note}` };
+      if (mode === "replace_selection") ed.replaceSelection(text);
+      else ed.insertAtCursor(text);
+      written = ed.noteText?.();
+      return { ok: true, content: mode === "replace_selection" ? `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${active}${note}` : `${text.length} Zeichen am Cursor eingefügt in ${active}${note}` };
     } finally {
-      await secured?.done();
+      await secured?.done(written);
     }
   }
 }

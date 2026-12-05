@@ -1,5 +1,6 @@
 // vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { FileView, MarkdownView, type App, type WorkspaceLeaf } from "obsidian";
+import { FileView, MarkdownView, type App, type Editor, type WorkspaceLeaf } from "obsidian";
+import { machineReadLines, machineReadRange, machineReadText } from "../../../kit/machine-read";
 import type { EditorPort, WorkspaceSnapshot } from "../core/context/ports";
 
 /** Der Leaf, in dem der Nutzer arbeitet. NICHT `activeEditor` und NICHT `getActiveViewOfType`:
@@ -19,6 +20,16 @@ function markdownView(app: App): MarkdownView | null {
   return view !== null && view.file !== null ? view : null;
 }
 
+/** Die Markierung, wie das Modell sie sehen darf: offene Änderungsvorschläge gelten als abgelehnt (Kit `machine-read`). Gelesen aus der ganzen Notiz, weil eine Markierung eine Marke
+ *  durchschneiden kann. Ohne offene Änderung bleibt es bei `getSelection`. */
+function selectionForModel(editor: Editor): string {
+  const selection = editor.getSelection();
+  if (selection === "") return "";
+  const text = editor.getValue();
+  if (machineReadText(text) === text) return selection;
+  return machineReadRange(text, editor.posToOffset(editor.getCursor("from")), editor.posToOffset(editor.getCursor("to")));
+}
+
 export function readWorkspace(app: App, ownViewType: string): WorkspaceSnapshot {
   const leaf = mainLeaf(app);
   const view = leaf?.view;
@@ -29,7 +40,7 @@ export function readWorkspace(app: App, ownViewType: string): WorkspaceSnapshot 
     active = {
       path: view.file.path,
       frontmatter: app.metadataCache.getFileCache(view.file)?.frontmatter ?? null,
-      selection: editor?.getSelection() ?? "",
+      selection: editor ? selectionForModel(editor) : "",
       cursorLine: editor ? editor.getCursor("head").line + 1 : null,
       lineCount: editor ? editor.lineCount() : null,
     };
@@ -60,9 +71,7 @@ export function linesAround(app: App, radius: number): { from: number; lines: st
   const line = editor.getCursor("head").line;
   const from = Math.max(0, line - radius);
   const to = Math.min(editor.lineCount() - 1, line + radius);
-  const lines: string[] = [];
-  for (let i = from; i <= to; i++) lines.push(editor.getLine(i));
-  return { from: from + 1, lines };
+  return { from: from + 1, lines: machineReadLines(editor.getValue(), from, to) };
 }
 
 /** Jede Methode liest den Editor FRISCH — `edit_active_note` prueft damit nach der
@@ -76,6 +85,7 @@ export function editorPort(app: App): EditorPort {
       const editor = markdownView(app)?.editor;
       if (editor !== undefined) editor.replaceRange(text, editor.getCursor("to"));
     },
+    noteText: () => markdownView(app)?.editor.getValue() ?? "",
     noteScope: () => {
       const editor = markdownView(app)?.editor;
       if (editor === undefined) return null;

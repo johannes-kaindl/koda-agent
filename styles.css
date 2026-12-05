@@ -1234,5 +1234,5 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-critic-ins[data-author="3"], .okit-critic-del[data-author="3"] { color: var(--color-cyan); }
 .okit-critic-ins[data-author="4"], .okit-critic-del[data-author="4"] { color: var(--color-yellow); }
 .okit-critic-ins[data-author="5"], .okit-critic-del[data-author="5"] { color: var(--color-pink); }
-/* Eingabe oben (Einstellung „Eingabe-Position“): die Trennlinie liegt unter dem Composer. */
-.koda-input-bar.koda-input-top { border-top: 0; border-bottom: var(--border-width) solid var(--background-modifier-border); }
+/* Eingabe oben (Einstellung „Eingabe-Position“): die Linie darunter zieht schon die Statuszeile, eine eigene ergäbe sie doppelt. */
+.koda-input-bar.koda-input-top { border-top: 0; }

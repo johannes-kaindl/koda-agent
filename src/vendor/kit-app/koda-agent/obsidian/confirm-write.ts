@@ -129,12 +129,13 @@ export function confirmWrite(app: App, req: WriteRequest): Promise<boolean> {
   });
 }
 
-/** Steuert diese Datei, was Koda tut (Koda-Ordner, Skills, Arbeiten, Gedächtnis)? Dann wird sie nie als Marken geschrieben: ungeprüfter Text wirkte im nächsten Gespräch sofort. Gelesen wie das strengste
- *  Dateisystem (`Skills `, `memory.md`); ohne Koda-Ordner gelten die drei Namen an der Vault-Wurzel. */
-export function steersKoda(path: string, kodaFolder: string): boolean {
+/** Steuert diese Datei, was Koda tut (Koda-Ordner, Skills, Arbeiten, Gedächtnis und jede Notiz oder jeder Ordner aus `kontext.notizen` einer Arbeit, `contextNotes`: sie laden von selbst)? Dann wird sie nie
+ *  als Marken geschrieben, sondern vor dem Schreiben geprüft: ein nicht angenommener Vorschlag darf nichts steuern. Gelesen wie das strengste Dateisystem (`Skills `, `memory.md`); ohne Koda-Ordner gelten
+ *  die drei Namen an der Vault-Wurzel. */
+export function steersKoda(path: string, kodaFolder: string, contextNotes: readonly string[] = []): boolean {
   const folder = kodaFolder.replace(/\/+$/, "");
   const prefix = folder === "" ? "" : `${folder}/`;
-  return [folder, `${prefix}${SKILLS_SUBFOLDER}`, `${prefix}${ARBEITEN_SUBFOLDER}`, `${prefix}${MEMORY_FILE}`]
+  return [folder, `${prefix}${SKILLS_SUBFOLDER}`, `${prefix}${ARBEITEN_SUBFOLDER}`, `${prefix}${MEMORY_FILE}`, ...contextNotes]
     .some((root) => root !== "" && isInFolder(path, root, { self: true, reading: "filesystem" }));
 }
 
@@ -143,6 +144,8 @@ export interface WriteConfirmOptions {
   mode: () => ChangeReviewMode;
   lang: () => "de" | "en";
   kodaFolder: () => string;
+  /** Die Einträge `kontext.notizen` ALLER Arbeiten (Notizen und Ordner mit `/` am Ende), zur Zeit des Schreibens gelesen; ihre Notizen steuern Koda ({@link steersKoda}). */
+  contextNotes: () => readonly string[];
   /** Der Schreibweg „In der Notiz“ (`createInNoteReview`); fehlt er, wird vor dem Schreiben geprüft. */
   inNote?: InNoteReview;
   /** `true` genau einmal für den Pfad, den der Nutzer aus der Prüfung in der Notiz zur Überarbeitung gegeben hat: dann ersetzt der neue Vorschlag die offenen Marken (`markRevision`). */
@@ -165,7 +168,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
   let marked = false;
   const inNote: InNoteReview = async (request) => {
     if (o.inNote === undefined) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposalUnsaved };
-    if (steersKoda(request.path, o.kodaFolder())) return { action: "fallback", reason: t("review.nothingInFolder") };
+    if (steersKoda(request.path, o.kodaFolder(), o.contextNotes())) return { action: "fallback", reason: t("review.nothingInFolder") };
     if (request.scope?.kind === "file" && o.takeRevision?.(request.path) === true) {
       const revision = markRevision({ note: request.before, revised: request.after, path: request.path });
       if (!revision.ok) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposal[revision.reason] };

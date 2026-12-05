@@ -31,8 +31,10 @@ export interface EditorPort {
   selection(): string;
   replaceSelection(text: string): void;
   insertAtCursor(text: string): void;
-  /** Sichert die Notiz vor einem Schreiben in den Editor; `done` danach. Wirft, wenn nicht gesichert werden kann. */
-  secure?(path: string): Promise<{ done(): Promise<void> }>;
+  /** Sichert die Notiz vor einem Schreiben in den Editor; `done` danach mit dem Stand direkt nach dem Schreiben (`null`: nichts geschrieben; ohne Angabe zählt die Platte). Wirft, wenn nicht gesichert werden kann. */
+  secure?(path: string): Promise<{ done(written?: string | null): Promise<void> }>;
+  /** Der Text der ganzen Notiz im Editor, frisch. */
+  noteText?(): string;
   /** Die Markierung als Stelle in der Notiz (Editorform, `\n`), für die Prüfung in der Notiz; `null` ohne Markierung. */
   noteScope?(): { kind: "selection"; note: string; from: number; to: number } | null;
 }

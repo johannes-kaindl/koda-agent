@@ -68,7 +68,7 @@ import { createImageUrlResolver } from "./image-urls";
 import { chooseImageMode, textResult, type ImageMode } from "../core/tools/images";
 import { guessFromName } from "../../../kit/capabilities";
 import { createWriteConfirm } from "./confirm-write";
-import { kodaRunLabel, secureEditorWrite, securedVaultPort } from "./runs";
+import { kodaRunLabel, NothingWritten, secureEditorWrite, securedVaultPort } from "./runs";
 import { registerCriticReview } from "../../../kit-obsidian/critic-review-view";
 import { createInNoteReview } from "../../../kit-obsidian/in-note-review";
 import { registerThinkingCommand } from "../../../kit-obsidian/model-bar";
@@ -88,6 +88,7 @@ import { buildFullContext } from "../core/context/build";
 import { fetchSemanticHits, type SemanticHits } from "../core/context/semantic";
 import type { WorkspaceSnapshot } from "../core/context/ports";
 import { contentPort, linkPort } from "./links";
+import { noteForModel } from "../core/context/note-for-model";
 import { editorPort, linesAround, readWorkspace } from "./workspace";
 import { applySelection, itemKey, type SelectionKey } from "../core/context/selection";
 import type { ContextSource } from "../core/context/types";
@@ -1149,6 +1150,7 @@ export class KodaApp {
       mode: () => this.settings.changeReview,
       lang: () => this.promptLang(),
       kodaFolder: () => this.settings.kodaFolder,
+      contextNotes: () => readArbeiten(this.app, this.settings.kodaFolder).arbeiten.flatMap((a) => a.arbeit.kontext.notizen ?? []),
       inNote: createInNoteReview({ strings: () => ({ lang: this.promptLang() }) }),
       takeRevision: (path) => {
         if (this.revising !== path) return false;
@@ -1207,9 +1209,12 @@ export class KodaApp {
         if (expected !== undefined) {
           // Nach einer Prüfung: nur über genau den gezeigten Stand, im offenen Editor als ein Strg+Z.
           const r = await swapNote(obsidianWritePorts(this.app), p, expected, c);
-          if (r.kind === "stale") throw new Error("Die Notiz hat sich seit der Prüfung geändert — nichts geschrieben. Lies sie neu.");
-          if (r.kind === "error") throw r.error instanceof Error ? r.error : new Error(String(r.error));
-          return;
+          if (r.kind === "stale") throw new NothingWritten("Die Notiz hat sich seit der Prüfung geändert — nichts geschrieben. Lies sie neu.");
+          if (r.kind === "error") {
+            const error = r.error instanceof Error ? r.error : new Error(String(r.error));
+            throw r.reason === "not-found" ? new NothingWritten(error.message) : error;
+          }
+          return r.kind === "swapped" ? r.via : "none";
         }
         if (f === null) {
           await this.ensureParents(p);
@@ -1264,7 +1269,7 @@ export class KodaApp {
       },
     };
     // Jeder Schreibvorgang bekommt vorher einen Lauf (Kit `run-snapshot`): „Gesicherte Läufe“ und „Stände dieser Datei“ holen ihn zurück.
-    return new VaultTools(securedVaultPort(this.app, this.manifest.id, vaultPort), this.writeConfirm(), {
+    return new VaultTools(securedVaultPort(this.app, this.manifest.id, vaultPort, () => this.settings.kodaFolder), this.writeConfirm(), {
       kodaFolder: () => this.settings.kodaFolder,
       today: () => renderLocalDate(realClock.now()),
       now: () => realClock.now(),
@@ -1281,7 +1286,7 @@ export class KodaApp {
         snapshot: () => readWorkspace(this.app, VIEW_TYPE_KODA),
         linesAround: (r) => linesAround(this.app, r),
       },
-      editor: { ...editorPort(this.app), secure: (p) => secureEditorWrite(this.app, this.manifest.id, p) },
+      editor: { ...editorPort(this.app), secure: (p) => secureEditorWrite(this.app, this.manifest.id, p, () => this.settings.kodaFolder) },
       openNote: (linktext) => this.app.workspace.openLinkText(linktext, "", false),
       lang: () => this.promptLang(),
       contextFrontmatterChars: () => this.settings.contextFrontmatterChars,
@@ -1797,7 +1802,7 @@ export class KodaApp {
   private async readMemory(): Promise<string> {
     const path = `${this.settings.kodaFolder.replace(/\/+$/, "")}/${MEMORY_FILE}`;
     const f = this.app.vault.getFileByPath(path);
-    return f === null ? "" : this.app.vault.cachedRead(f);
+    return f === null ? "" : noteForModel(f.path, await this.app.vault.cachedRead(f));
   }
 
   /** Liest <Koda-Ordner>/Skills/*.md — flach, Unterordner werden ignoriert.
@@ -1819,7 +1824,7 @@ export class KodaApp {
       const name = f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
       const raw = await this.app.vault.cachedRead(f).catch(() => null);
       if (raw === null) { failed.push({ name, reason: "read-error" }); continue; }
-      const r = parseSkill(name, raw);
+      const r = parseSkill(name, noteForModel(f.path, raw));
       if (r.ok) skills.push(r.skill);
       else failed.push({ name: r.name, reason: "no-description" });
     }

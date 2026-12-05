@@ -1,7 +1,7 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "97fc91ccf4af1a5460b08c29dd4fa59f2d6db22b"
+      "ref": "9405b0960a5f5a8ff00fcf90eae1a0e404b41af4"
     },
     "code-kit": {
       "ref": "0.108.0"
@@ -14,6 +14,7 @@
       "from": "src/pure",
       "modules": [
         "frontmatter",
+        "machine-read",
         "explain-texts",
         "ocr-provider",
         "image-gen-provider",
