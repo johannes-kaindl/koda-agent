@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/providers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/obsidian/providers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ProviderOffer, ToolLang, ToolProviderApi } from "../../../kit/tool-provider";
 import { findToolProvider, readProviderOffers } from "../../../kit-obsidian/tool-providers";
 import { createTaskNotesProvider, isTaskNotesApi, TASKNOTES_ID, type TaskNotesApi } from "../core/tools/tasknotes";

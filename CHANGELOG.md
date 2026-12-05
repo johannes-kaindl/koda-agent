@@ -13,15 +13,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Security
 
-- **A proposal you have not accepted does not steer Koda:** note text with open change marks (CriticMarkup) reaches the model as if the changes were rejected, whether through a tool, the working context, a skill or the memory.
+- **A proposal you have not accepted does not steer Koda:** note text with open change marks (CriticMarkup) reaches the model as if the changes were rejected, whether through a tool, the working context, a skill or the memory. Versions 0.1.0 to 0.43.0 passed such text to the model as written.
+
+### Fixed
+
+- **Data loss:** if something else changed a note or skill while the dialog for replacing it was open (sync, another plugin, an external editor), accepting overwrote that change. Koda now refuses the write. Affects versions 0.1.0 to 0.43.0.
 
 ### Changed
 
 - **Toggle thinking** now comes from the shared library and announces the new level; the command ID stays, so keyboard shortcuts keep working.
 - Koda no longer moves, deletes or overwrites a note that is not valid UTF-8, because its previous state cannot be saved first.
-- A write is refused if the note changed while you were reviewing it.
 - Saved runs are thinned out over time (today's newest six, then one per day, week and month); the newest 20 deletions and the newest 30 runs on notes outside the Koda folder stay in any case. A write that changed nothing leaves no run.
-- Internal restructuring: the code of the plugin now lives in the shared library (obsidian-kit, code-kit) and is copied into the plugin.
+- Internal restructuring: the code of the plugin now lives in the shared library (obsidian-kit 0.131.0, code-kit 0.109.0) and is copied into the plugin.
 
 ## [0.43.0] — 2026-12-05
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/context/labels.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/context/labels.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isSemanticNotice } from "./semantic";
 import { AVAILABLE_MODES, type ContextAttachment, type ContextMode } from "./types";
 import { baseName, splitFileName } from "../../../../kit/rel-path";

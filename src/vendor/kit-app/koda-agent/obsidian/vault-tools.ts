@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";

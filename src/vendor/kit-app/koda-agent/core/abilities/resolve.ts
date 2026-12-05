@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/abilities/resolve.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/abilities/resolve.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Vorrang und Abbildung der drei Ebenen (Spec § 3): Overlay vor Arbeit vor Grundeinstellung.
  * Alles pure; die Obsidian-Schicht (`src/obsidian/arbeiten.ts`, `main.ts`) liest und schreibt nur. */
 import type { ContextMode } from "../context/types";

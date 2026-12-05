@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../../kit/is-record";
 import { appendJsonl, parseJsonl, serializeJsonlLine, type JsonlParseResult } from "../../../../kit/jsonl";
 import { isSessionState } from "../abilities/session";

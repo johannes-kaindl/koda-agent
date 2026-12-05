@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/agent/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/agent/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { SessionState } from "../abilities/types";
 import type { ContextAttachment } from "../context/types";
 

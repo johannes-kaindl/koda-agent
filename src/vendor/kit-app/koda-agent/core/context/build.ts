@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die einzige Stelle, an der ein Volltext-Block entsteht. Pure — alles Aeussere kommt
  * ueber Ports herein.
  *

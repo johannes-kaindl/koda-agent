@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/prompt/rules.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/prompt/rules.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { effectivePrompt, fillPromptPlaceholders, missingPromptPlaceholders, promptPlaceholder } from "../../../../kit/prompt-override";
 
 /** Der ausgelieferte Regelblock — Schicht 1 von dreien (Memory und Skills haengen in

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/prompt/now.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/prompt/now.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Zeile unter `## Now` im System-Prompt und die Antwort von `get_datetime` — eine Quelle.
  *  Koda kennt sonst kein Datum und erfindet eines (Session-Logs `2026-10-01-*` am 29.09.).
  *

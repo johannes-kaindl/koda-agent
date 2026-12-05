@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "9405b0960a5f5a8ff00fcf90eae1a0e404b41af4"
+      "ref": "0.131.0"
     },
     "code-kit": {
-      "ref": "0.108.0"
+      "ref": "0.109.0"
     }
   },
   "targets": [
@@ -14,7 +14,6 @@
       "from": "src/pure",
       "modules": [
         "frontmatter",
-        "machine-read",
         "explain-texts",
         "ocr-provider",
         "image-gen-provider",
@@ -32,7 +31,8 @@
         "block-writer",
         "note-edit",
         "plugin-id",
-        "vault-write-guard"
+        "vault-write-guard",
+        "link-retarget"
       ],
       "rewrite": [
         [
@@ -115,7 +115,8 @@
         "sha256",
         "text-anchor",
         "text-window",
-        "word-diff"
+        "word-diff",
+        "machine-read"
       ]
     },
     {

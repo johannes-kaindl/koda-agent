@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/skill-segment.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/obsidian/skill-segment.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Drei-Stellungen-Schalter „aus · Beschreibung · ganz“ (Tab Fähigkeiten und Settings-Tab). Der Schalter selbst ist der Kit-Baustein
  * `buildSegmentedControl` (obsidian-kit 0.65.0: Radiogruppe, Roving-Tabindex, Pfeiltasten, Home/Ende, gewählter Knopf halbfett mit
  * Unterstrich — nie allein über die Farbe); hier bleibt nur, was das Kit nicht weiss: die drei Skill-Stellungen und ihre Texte. */

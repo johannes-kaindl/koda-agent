@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/agent/rahmen.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/agent/rahmen.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Interne Schalter des Agenten-Rahmens, gebaut für den Messrahmen (Welle 38, Abgleich „Agenten-Rahmen“ vom 2026-11-25,
  *  Empfehlung 2). Kein Settings-Feld und keine Oberfläche: das Plugin übergibt sie nie, nur der Läufer
  *  `scripts/messrahmen/` setzt sie, um jede Änderung einzeln gegen den Basisstand zu messen. `RAHMEN_STANDARD` ist genau

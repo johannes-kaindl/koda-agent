@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/abilities/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/abilities/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* ViewModel des Tabs „Fähigkeiten“ (UI-STANDARD §4: DOM ist eine Funktion des Zustands). Pure — das Panel
  * (`src/obsidian/abilities-panel.ts`) zeichnet nur, was hier steht. */
 import type { Skill } from "../skills/skill";
