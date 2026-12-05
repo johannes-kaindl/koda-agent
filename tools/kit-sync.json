@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.116.0"
+      "ref": "0.126.0"
     },
     "code-kit": {
-      "ref": "0.97.0"
+      "ref": "0.105.0"
     }
   },
   "targets": [
@@ -86,9 +86,9 @@
         "string-list",
         "ensure-dir",
         "prompt-override",
-        { "name": "is-record", "ref": "0.103.0" },
-        { "name": "cli-contract", "ref": "0.103.0" },
-        { "name": "split-list", "ref": "0.103.0" },
+        "is-record",
+        "cli-contract",
+        "split-list",
         "regexp-escape",
         "format-bytes",
         "debounce",
@@ -169,7 +169,7 @@
         "prompt-text",
         "sidebar-view",
         "watch-folder",
-        { "name": "cli-actions", "ref": "0.121.0" }
+        "cli-actions"
       ],
       "rewrite": [
         [
@@ -192,7 +192,7 @@
       "from": "src/testing",
       "modules": [
         "kit-css",
-        { "name": "obsidian-mock", "ref": "0.121.0" },
+        "obsidian-mock",
         "linear-probe",
         "dom-guard-probe"
       ]
