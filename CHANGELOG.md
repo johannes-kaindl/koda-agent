@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.44.0] — 2026-12-05
+
 ### Added
 
 - **Review changes one by one:** when Koda replaces a note, a skill or your selection, **Review changes** shows every change: accept some, reject or comment on others, or send the proposal back for revision. Creating, appending, moving and deleting still ask as a whole.
