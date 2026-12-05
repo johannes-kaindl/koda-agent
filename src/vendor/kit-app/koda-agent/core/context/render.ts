@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/context/render.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/context/render.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Volltext-Block: Ueberschrift je Notiz, Inhalt darunter, Kuerzung mit beiden Zahlen.
  * Form nach vault-rags `buildContext` (`## <pfad>` + Inhalt), erweitert um Herkunft und
  * Kuerzungs-Meldung. Text UND items entstehen in EINER Schleife aus DERSELBEN Liste —

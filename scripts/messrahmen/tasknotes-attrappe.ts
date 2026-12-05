@@ -1,4 +1,4 @@
-/* TaskNotes-Attrappe für den Messrahmen: die Teilmenge der In-App-API, die Kodas Adapter (src/core/tools/tasknotes.ts)
+/* TaskNotes-Attrappe für den Messrahmen: die Teilmenge der In-App-API, die Kodas Adapter (src/vendor/kit-app/koda-agent/core/tools/tasknotes.ts)
    ruft, über dem Speicher-Vault. Eine Aufgabe ist eine Notiz unter `TaskNotes/Tasks/` mit Frontmatter, wie TaskNotes sie
    anlegt; der Prüfer misst die Aufgabe deshalb am Vault, nicht an der Attrappe. Kein Nachbau von TaskNotes: Feld-Mapping,
    Dateinamen und Standardwerte des echten Plugins sind hier vereinfacht (Grenze in docs/internal/messrahmen.md). */

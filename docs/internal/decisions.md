@@ -1,6 +1,6 @@
 # Entscheidungen — warum koda-agent so gebaut ist
 
-Das Warum hinter dem Code, damit niemand eine Altentscheidung blind übernimmt oder blind kippt. Ein „bewusst so“ ist hier der Anlass nachzusehen, nicht der Grund: wer eine Zeile ändern will, prüft, ob ihr Grund noch trägt. Aufbau: `docs/internal/architecture.md`; Herleitung mit Arbeitskontext liegt im Coding-Cockpit (`_SDD`), nicht hier.
+Das Warum hinter dem Code, damit niemand eine Altentscheidung blind übernimmt oder blind kippt. Ein „bewusst so“ ist hier der Anlass nachzusehen, nicht der Grund: wer eine Zeile ändern will, prüft, ob ihr Grund noch trägt. Aufbau: `docs/internal/architecture.md`; Herleitung mit Arbeitskontext liegt im Coding-Cockpit (`_SDD`), nicht hier. Pfade unter `src/core/`, `src/obsidian/` und `main.ts` in den Einträgen unten stammen aus der Zeit vor Welle 42; der Code liegt seither als App `src/apps/koda-agent/` im obsidian-kit.
 
 ## Zuschnitt
 
@@ -61,7 +61,7 @@ Das Warum hinter dem Code, damit niemand eine Altentscheidung blind übernimmt o
 - **Ein fehlender Wert ist ein `NullValue`, dessen `toString()` „null“ ergibt;** eine unbekannte Formel liefert echtes `null`. Beides kommt leer an, das Wort „null“ steht nie in einem Block. Der Default der Übergabeform steht im Lesecode (`normalizeForm`), weil `config.get` den Default nicht einsetzt. Eine eingebettete Base bekommt von Obsidian keine Daten.
 - **Die Ansicht wird ohne Feature-Check registriert:** `minAppVersion` ist 1.11.4, die Bases-API gibt es ab 1.10 (Entscheidung Johannes, 2026-10-17).
 - **Eine Arbeit mit `base:` schließt den Tab, den Koda beim letzten Mal selbst geöffnet hat, und öffnet frisch:** ein schon offener Tab schickt kein `onDataUpdated`, die Übernahme bliebe aus (gemessen in Welle 25). Ein Tab, den der Nutzer selbst geöffnet hat, wird nie angefasst. `openLinkText("<Pfad>#<Ansicht>")` wählt die genannte Ansicht (gemessen, Obsidian 1.14.5); übernommen wird nur, wenn Pfad UND Ansichtsname passen.
-- **Der Kit-Mock kennt `BasesView` nicht.** Leere Hüllen in `tests/__mocks__/obsidian.ts` genügen, weil `main.ts` die Ansicht importiert; was die Ansicht mit Obsidians Daten tut, belegt nur der GUI-Smoke (Punkte 86–88).
+- **Die Bases-Hüllen stehen im Kit-Mock.** `BasesView` und `NullValue` sind seit Welle 42 leere Hüllen in `obsidian-kit:src/testing/obsidian-mock.ts`; was die Ansicht mit Obsidians Daten tut, belegt nur der GUI-Smoke (Punkte 86–88).
 
 ## Fähigkeiten und Arbeiten
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/llm/probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/llm/probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Erreichbarkeits-Probe für eine Endpunkt-Zeile — pure, HTTP injiziert.
 
    Die Klassifikation selbst kommt aus dem Kit (`classifyEndpointStatus`); hier lebt nur,

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/tools/where.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/tools/where.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // where.ts — Frontmatter-Filter für list_notes. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es das gibt: „alle offenen Aufgaben eines Projekts“ soll ein Aufruf sein, nicht

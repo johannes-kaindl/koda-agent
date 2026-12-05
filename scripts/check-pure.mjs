@@ -1,4 +1,4 @@
-// `src/core/` muss frei von obsidian-Importen bleiben — das ist die Zusicherung,
+// `src/vendor/kit-app/koda-agent/core/` muss frei von obsidian-Importen bleiben — das ist die Zusicherung,
 // dass die Rechenlogik ohne Obsidian testbar ist.
 //
 // Bewusst ein Script statt eines grep-Einzeilers in package.json: der Einzeiler
@@ -17,7 +17,7 @@ function walk(dir) {
   });
 }
 
-// src/core existiert im Scaffold-Stand (Task 1) noch nicht — kommt erst mit der
+// src/vendor/kit-app/koda-agent/core existiert im Scaffold-Stand (Task 1) noch nicht — kommt erst mit der
 // core/obsidian-Trennung in einem spaeteren Task. Bis dahin ist "nichts zu pruefen"
 // das korrekte gruene Ergebnis, kein Fehler.
 if (!existsSync(ROOT)) {

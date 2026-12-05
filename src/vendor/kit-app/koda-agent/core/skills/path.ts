@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/skills/path.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/skills/path.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { SKILLS_SUBFOLDER } from "../tools/write-policy";
 
 // Pfadtrenner plus die von Obsidian in Dateinamen verbotenen Zeichen.

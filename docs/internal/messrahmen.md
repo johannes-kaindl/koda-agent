@@ -37,7 +37,7 @@ node "$TMPDIR/messrahmen.mjs" --endpoint http://127.0.0.1:1234 --modelle <id>[,<
 
 ## Arme
 
-Die drei Arme sind interne Schalter (`src/core/agent/rahmen.ts`), kein Settings-Feld und keine Oberfläche; nur der Läufer setzt sie. Der Standard ist das Verhalten davor, `tests/rahmen_schalter.test.ts` belegt das je Schalter.
+Die drei Arme sind interne Schalter (`src/vendor/kit-app/koda-agent/core/agent/rahmen.ts`), kein Settings-Feld und keine Oberfläche; nur der Läufer setzt sie. Der Standard ist das Verhalten davor, `obsidian-kit:tests/apps/koda-agent/rahmen_schalter.test.ts` belegt das je Schalter.
 
 | Arm | Schalter | Wirkung |
 |---|---|---|

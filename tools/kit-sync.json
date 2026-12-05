@@ -1,7 +1,7 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "573f163f"
+      "ref": "5ef2927e"
     },
     "code-kit": {
       "ref": "0.106.1"
@@ -192,9 +192,7 @@
       "from": "src/testing",
       "modules": [
         "kit-css",
-        "obsidian-mock",
-        "linear-probe",
-        "dom-guard-probe"
+        "obsidian-mock"
       ]
     },
     {

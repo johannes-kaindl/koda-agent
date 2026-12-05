@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/context/selection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/context/selection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Welche Teile des Arbeitsplatzes der Nutzer abgewählt hat. Pure — der Zustand lebt im
  * Plugin, hier steht nur, was er bedeutet.
  *

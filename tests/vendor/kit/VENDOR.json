@@ -1,8 +1,8 @@
 {
   "source": "obsidian-kit",
-  "version": "0.127.1",
-  "sha": "573f163",
-  "vendored": "kit-css.ts, obsidian-mock.ts, linear-probe.ts, dom-guard-probe.ts, filename-sanitizer-source.types.test.ts",
+  "version": "0.128.0",
+  "sha": "5ef2927",
+  "vendored": "kit-css.ts, obsidian-mock.ts, filename-sanitizer-source.types.test.ts",
   "note": "Verbatim snapshot. Never hand-edit. Re-vendor via tools/sync-kit.sh.",
   "license": "AGPL-3.0-or-later"
 }

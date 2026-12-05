@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/obsidian/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/obsidian/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { RetrievalApi } from "../core/tools/retrieval";
 
 /** Version, gegen die Koda gebaut ist. Meldet vault-rag eine andere, wird die API

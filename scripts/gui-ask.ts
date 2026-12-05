@@ -78,7 +78,7 @@ import { errorMessage } from "../src/vendor/kit/error-message";
 
 const PLUGIN_ID = "koda-agent";
 
-/** Kodas interne Nachrichtenform (`src/core/agent/types.ts`), soweit hier gebraucht. */
+/** Kodas interne Nachrichtenform (`src/vendor/kit-app/koda-agent/core/agent/types.ts`), soweit hier gebraucht. */
 interface ToolCall { id: string; name: string; arguments: string }
 interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -90,7 +90,7 @@ interface ChatMessage {
   context?: { mode: string; items: { source: string; path: string }[]; text: string };
 }
 
-/** Verdichtungs-Marke (`CompactionRecord` in `src/core/agent/types.ts`) — der zweite Shape
+/** Verdichtungs-Marke (`CompactionRecord` in `src/vendor/kit-app/koda-agent/core/agent/types.ts`) — der zweite Shape
  *  im `chatLog` neben `ChatMessage`. Referenziert nichts: ihre POSITION im Verlauf sagt,
  *  was verdichtet wurde. Hier gespiegelt statt importiert, wie `ChatMessage` darueber. */
 interface CompactionRecord {

@@ -1,9 +1,9 @@
 ---
 paths:
-  - "src/obsidian/view.ts"
-  - "src/obsidian/abilities-panel.ts"
-  - "src/obsidian/mode-select.ts"
-  - "src/obsidian/skill-segment.ts"
+  - "src/vendor/kit-app/koda-agent/obsidian/view.ts"
+  - "src/vendor/kit-app/koda-agent/obsidian/abilities-panel.ts"
+  - "src/vendor/kit-app/koda-agent/obsidian/mode-select.ts"
+  - "src/vendor/kit-app/koda-agent/obsidian/skill-segment.ts"
   - "styles.css"
 ---
 
@@ -17,4 +17,4 @@ Gotchas zur Sidebar-View (Hub-Tabs Chat · Kontext · Fähigkeiten) und zu `styl
 - **Der Verlauf-Neurender (`renderLog`) braucht den Linkschutz selbst:** `renderMarkdownInto` ruft `renderMarkdownGuarded`, nur der Writer des Kits (Strom) bewacht sich selbst (`guarded: false`). Gemessen 2026-10-25: ohne das blieben `file:`-, `obsidian:`- und `app:`-Links nach dem Ende der Antwort klickbar. `onLogClick` öffnet nur Ziele, die `isSafeHref(…, { internal: true })` zulässt (`[[javascript:…]]`).
 - **Kit-CSS steht verbatim in `styles.css`** (Blöcke mit Herkunftsstempel; `tests/kit_css.test.ts`). Den Block ersetzen, nicht ändern; eigene Regeln gehören daneben.
 - **Der Denkblock einer fertigen Antwort ist `buildReasoningBlock` des Kits** (Klasse `koda-thinking` für Tests und Treiber), der Strom `buildStreamArea`. Der Denktext ist ein Anzeige-Feld und geht nie an den Draht.
-- **Texte stehen in `src/i18n/strings.ts`, und jede geänderte Meldung zieht `docs/how-to/troubleshooting.md` mit** — dort steht jeder Text wörtlich, damit Nutzer ihn per Suche finden.
+- **Texte stehen in `src/vendor/kit-app/koda-agent/strings.ts`, und jede geänderte Meldung zieht `docs/how-to/troubleshooting.md` mit** — dort steht jeder Text wörtlich, damit Nutzer ihn per Suche finden.

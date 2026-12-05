@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Failover über die Endpunkt-Liste — pure.
 
    Der Kit macht bewusst nur EINEN Durchlauf (`resolveActiveEndpointConfig`) und überlässt

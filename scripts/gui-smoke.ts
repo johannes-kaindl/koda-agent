@@ -488,7 +488,7 @@ async function pollEither<T>(
  *
  * Plugin-Einstellungen schreibt `--setup` bewusst KEINE: `buildVault` entfernt `data.json`,
  * und die Auslieferungs-Defaults bringen den Endpunkt `http://127.0.0.1:1234` bereits mit
- * (`DEFAULT_SETTINGS` in src/core/settings-types.ts). Der Lauf misst damit den Zustand einer
+ * (`DEFAULT_SETTINGS` in src/vendor/kit-app/koda-agent/core/settings-types.ts). Der Lauf misst damit den Zustand einer
  * frischen Installation und nicht den einer nachgepflegten Konfiguration.
  */
 function setup(): void {
@@ -631,7 +631,7 @@ async function main(): Promise<void> {
         keys: Object.keys(api).sort(),
         indexed: st.indexed,
         noteCount: st.noteCount,
-        // Genau die Pruefung aus src/obsidian/retrieval.ts — Version UND Form.
+        // Genau die Pruefung aus src/vendor/kit-app/koda-agent/obsidian/retrieval.ts — Version UND Form.
         usable: api.apiVersion === 1
           && typeof api.status === "function"
           && typeof api.search === "function"
@@ -1075,7 +1075,7 @@ async function main(): Promise<void> {
     // --- 7. Verdichtungs-Marken werden gerendert ----------------------------
     // Records nur im Speicher anhaengen, rendern, pruefen, wieder entfernen — current.jsonl
     // bleibt unberuehrt. Kein Modell noetig: geprueft wird der dritte Render-Zweig
-    // (renderCompaction in src/obsidian/view.ts), nicht die Verdichtungslogik selbst.
+    // (renderCompaction in src/vendor/kit-app/koda-agent/obsidian/view.ts), nicht die Verdichtungslogik selbst.
     const marks = await cdp.evaluate<{ stage1: number; stage2: number; forced: number; summaryText: string }>(`
       const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
       const n = p.chatLog.length;
@@ -2878,7 +2878,7 @@ async function main(): Promise<void> {
     } catch (error) {
       detail29 = `Abbruch: ${errorMessage(error)}`;
     }
-    // Gegenprobe: in `src/obsidian/view.ts` in `buildHubInto(..., [chatPanel, this.ctxPanel], ...)`
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/obsidian/view.ts` in `buildHubInto(..., [chatPanel, this.ctxPanel], ...)`
     // das `this.ctxPanel` aus dem Panel-Array streichen, neu bauen/deployen. Erwartung: die
     // Hub-Leiste hat nur noch einen Tab, `pollUntil` findet nie zwei Buttons und laeuft in
     // den 15s-Timeout, der Punkt wird rot mit „Hub-Tabs nach dem Oeffnen-Befehl nicht
@@ -2923,7 +2923,7 @@ async function main(): Promise<void> {
     let detail31 = "";
     try {
       // Fix-Runde 1, Finding 3: `sectionStorage().setCollapsed` speichert selbst,
-      // fire-and-forget (`void this.saveSettings()`, src/main.ts) — das ist der echte Weg,
+      // fire-and-forget (`void this.saveSettings()`, src/vendor/kit-app/koda-agent/obsidian/app.ts) — das ist der echte Weg,
       // ueber den ein Klick in der Hub-UI persistiert. Der Punkt ruft deshalb bewusst KEIN
       // eigenes saveSettings() mehr: ein expliziter Aufruf haette den zu pruefenden Effekt
       // selbst herbeigefuehrt, und die im Brief vorgesehene Gegenprobe (den internen Save-
@@ -2966,7 +2966,7 @@ async function main(): Promise<void> {
         return true;
       `).catch(() => undefined);
     }
-    // Gegenprobe: in `sectionStorage().setCollapsed` (src/main.ts) das
+    // Gegenprobe: in `sectionStorage().setCollapsed` (src/vendor/kit-app/koda-agent/obsidian/app.ts) das
     // `void this.saveSettings();` entfernen, neu bauen/deployen. Erwartung: pollUntil
     // laeuft in den 5s-Timeout, „nachReload" bleibt null, detail zeigt
     // "in data.json: null" statt "true" — der Punkt wird rot.
@@ -3024,7 +3024,7 @@ async function main(): Promise<void> {
     // ---- 33: Modus Notiz nimmt die aktive Notiz und ihre Nachbarn im Volltext mit
     // Kulisse: dieselbe `SCENE_JS` wie 20/23 (es gibt keinen eigenen Helfer `oeffneNotiz` —
     // eine erste Fassung dieser Task nahm das an; der Treiber hat nur SCENE_JS).
-    // Gegenprobe: in `src/core/context/candidates.ts` die Breitensuche (die beiden
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/core/context/candidates.ts` die Breitensuche (die beiden
     // `for`-Schleifen ueber `input.links.outgoing`/`.backlinks`) auskommentieren, neu
     // bauen/deployen. Erwartung: `nachbarn` ist 0 und der Punkt wird rot — der Volltext der
     // aktiven Notiz allein reicht nicht.
@@ -3074,7 +3074,7 @@ async function main(): Promise<void> {
     // sind zusammen rund 820 Zeichen gross (`wc -c` auf die drei Dateien, gemessen, nicht
     // angenommen). Bei 2000 haette der Punkt seinen Gegenstand nie beruehrt und waere still
     // an der ersten Ausnahme unten gescheitert. 300 kuerzt zuverlaessig alle drei Eintraege.
-    // Gegenprobe: in `src/core/context/render.ts` die `meldung`-Zeile auf `""` setzen, neu
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/core/context/render.ts` die `meldung`-Zeile auf `""` setzen, neu
     // bauen/deployen. Erwartung: `hatMeldung` ist false, der Punkt wird rot, obwohl der
     // Block weiterhin gekuerzt ist — genau der stille Verlust, gegen den er steht.
     // ⚠️ Ist auch 33 rot, zuerst 33 beheben — ohne Nachbarn im Modus Notiz gibt es nichts zu
@@ -3119,7 +3119,7 @@ async function main(): Promise<void> {
     record("34. Die Budget-Kappung meldet sich im Block, statt still zu kuerzen", ok34, detail34);
 
     // ---- 35: Manuell hinzugefuegte Notiz geht mit und laesst sich wieder entfernen
-    // Gegenprobe: in `src/core/context/candidates.ts` die `manual`-Schleife
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/core/context/candidates.ts` die `manual`-Schleife
     // (`for (const p of input.manual) nimm(...)`) entfernen, neu bauen/deployen. Erwartung:
     // `mitManuell` enthaelt den Pfad nie, der Punkt wird rot.
     let ok35 = false;
@@ -3152,7 +3152,7 @@ async function main(): Promise<void> {
     record("35. Eine von Hand hinzugefuegte Notiz geht mit und laesst sich wieder entfernen", ok35, detail35);
 
     // ---- 36: read_note liest eine .base
-    // Gegenprobe: in `src/obsidian/vault-tools.ts` das zweite Argument von
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/obsidian/vault-tools.ts` das zweite Argument von
     // `resolveNotePath(path, READ_EXTENSIONS)` in `read` entfernen, neu bauen/deployen.
     // Erwartung: `ok` ist false, die Fehlermeldung nennt `.md`, der Punkt wird rot.
     let ok36 = false;
@@ -3178,7 +3178,7 @@ async function main(): Promise<void> {
     // Der Punkt setzt einen kuenstlichen Verlauf, weil der Smoke bewusst ohne Modell laeuft.
     // Gemessen wird der RENDERER, und der ist die einzige Stelle, an der aus dem
     // persistierten `context.items` sichtbare Chips werden.
-    // Gegenprobe: in `src/core/context/labels.ts` in `sourceChips` den `kind`-Filter
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/core/context/labels.ts` in `sourceChips` den `kind`-Filter
     // entfernen. Erwartung: der Zeiger-Eintrag erscheint als dritter Chip, `chips` ist 3
     // statt 2, der Punkt wird rot.
     let ok37 = false;
@@ -3235,7 +3235,7 @@ async function main(): Promise<void> {
     // erreicht das, weil es an der Kante zum Host haengt (Promise-Rejection ueber den
     // View-Kanal). Gemessen wird der Zustand, nicht der Code: `contextViewModel` wird
     // durch eine ablehnende Fassung ersetzt, dann neu gerendert.
-    // Gegenprobe: in `src/obsidian/context-panel.ts` das `.catch(...)` an `render()`
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/obsidian/context-panel.ts` das `.catch(...)` an `render()`
     // entfernen. Erwartung: die Ablehnung landet unbehandelt (Konsole), `.koda-ctx-summary`
     // bekommt nie `is-error`, `pollUntil` laeuft in den Timeout, der Punkt wird rot.
     let ok38 = false;
@@ -3290,7 +3290,7 @@ async function main(): Promise<void> {
     // einen roten Punkt, wenn der Duplikat-Nachbau tatsaechlich abweicht. `-notiz`/`-ordner`
     // oeffnen je ein Modal und sind fuer einen automatisierten Klick nicht geeignet; nur die
     // aktive-Notiz-Variante ist ohne Modal pruefbar.
-    // Gegenprobe: in `src/obsidian/context-panel.ts` den "+ Aktive Notiz"-Knopf auf
+    // Gegenprobe: in `src/vendor/kit-app/koda-agent/obsidian/context-panel.ts` den "+ Aktive Notiz"-Knopf auf
     // `this.host.addActive()` durch einen eigenen Aufbau ersetzen, der einen ANDEREN Pfad
     // eintraegt (z. B. fest "Notes/Tools.md" statt der aktiven Notiz). Erwartung:
     // `nachKlick` enthaelt "Notes/Tools.md" statt des Pfads der aktiven Notiz, `ok39` wird
@@ -4383,7 +4383,7 @@ async function main(): Promise<void> {
     // --- 143. „Ordner zum Kontext hinzufuegen“ ueber den Befehl und den Ordner-Dialog des Kits (`pickFolder`) -------------------------
     // Die Unit-Tests sehen den Dialog nicht: dass er sich oeffnet, die Ordner anbietet und die Wahl (Obsidian ruft `onClose` VOR
     // `onChooseItem`) ankommt, zeigt nur das Fenster. Abbruch zuerst, als Gegenstueck: ohne Wahl darf nichts eingetragen werden.
-    // Gegenprobe: in `addContextFolder` (src/main.ts) `this.addContextPaths(pfade)` streichen → der Punkt wird rot.
+    // Gegenprobe: in `addContextFolder` (src/vendor/kit-app/koda-agent/obsidian/app.ts) `this.addContextPaths(pfade)` streichen → der Punkt wird rot.
     {
       const P143 = PUNKTE.find((n) => n.startsWith("143. "))!;
       const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;

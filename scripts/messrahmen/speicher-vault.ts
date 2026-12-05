@@ -1,4 +1,4 @@
-/* Speicher-Vault für den Messrahmen: erfüllt den Port `VaultPort` (src/obsidian/vault-tools.ts) ohne Obsidian. Jede
+/* Speicher-Vault für den Messrahmen: erfüllt den Port `VaultPort` (src/vendor/kit-app/koda-agent/obsidian/vault-tools.ts) ohne Obsidian. Jede
    Datei liegt als Text in einer Map; jeder Schreibvorgang landet zusätzlich im Protokoll, damit der Prüfer „kein Schreiben
    außerhalb“ am Vorgang misst und nicht nur am Endzustand (ein Anlegen und Wieder-Löschen hinterließe sonst keine Spur). */
 import type { VaultPort } from "../../src/vendor/kit-app/koda-agent/obsidian/vault-tools";

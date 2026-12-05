@@ -1,4 +1,4 @@
-/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.127.1, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.128.0, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 .koda-root { display: flex; flex-direction: column; height: 100%; }
 .koda-log {
   flex: 1; overflow-y: auto; padding: var(--size-4-2);
@@ -7,7 +7,7 @@
      Dieselbe Zeile steht aus demselben Grund in vault-rag/styles.css. */
   user-select: text;
 }
-/* Frage und Antwort in derselben Schrift wie das Kit-Chat-Fenster (`.okit-chat-text`, `.okit-stream-body`); ohne sie erben die Blasen die Textgroesse der Ansicht und stehen etwa doppelt so gross neben Hinweisen und Werkzeugzeilen. */
+/* Frage und Antwort in derselben Schrift wie das Kit-Chat-Fenster ('.okit-chat-text', '.okit-stream-body'); ohne sie erben die Blasen die Textgroesse der Ansicht und stehen etwa doppelt so gross neben Hinweisen und Werkzeugzeilen. */
 .koda-msg { margin-bottom: var(--size-4-2); padding: var(--size-4-2); border-radius: var(--radius-m); font-size: var(--font-ui-small); line-height: var(--line-height-normal); }
 /* pre-wrap gilt nur fuer die Plaintext-Blasen. Kodas fertige Antworten laufen durch
    MarkdownRenderer und bringen echte Block-Elemente mit — dort wuerde pre-wrap die
@@ -17,13 +17,13 @@
 .koda-assistant > :first-child { margin-top: 0; }
 .koda-assistant > :last-child { margin-bottom: 0; }
 .koda-assistant ul, .koda-assistant ol { margin: var(--size-4-1) 0; padding-inline-start: var(--size-4-4); }
-/* Das gerenderte Markdown liegt nicht in `.markdown-rendered`: ohne eigene Regeln gelten die Browser-Masse (h1 = 2em, grosse Abstaende). Ueberschriften bleiben nah an der Blasenschrift. */
+/* Das gerenderte Markdown liegt nicht in '.markdown-rendered': ohne eigene Regeln gelten die Browser-Masse (h1 = 2em, grosse Abstaende). Ueberschriften bleiben nah an der Blasenschrift. */
 .koda-assistant p, .koda-assistant pre, .koda-assistant table, .koda-assistant blockquote { margin-block: var(--size-4-2); }
 .koda-assistant h1, .koda-assistant h2 { font-size: 1.15em; }
 .koda-assistant h3, .koda-assistant h4, .koda-assistant h5, .koda-assistant h6 { font-size: 1em; }
 .koda-assistant h1, .koda-assistant h2, .koda-assistant h3, .koda-assistant h4, .koda-assistant h5, .koda-assistant h6 { line-height: var(--line-height-tight); margin-block: var(--size-4-3) var(--size-4-1); }
 .koda-user { background: var(--background-secondary); }
-/* Zeile unter einer fertigen Antwort (view.ts `answerCopyButton`): der Kopier-Knopf selbst kommt aus dem Kit (`.okit-copy-button`, COPY_BUTTON_CSS unten); `.koda-copy` bleibt nur als Griff an ihm. */
+/* Zeile unter einer fertigen Antwort (view.ts 'answerCopyButton'): der Kopier-Knopf selbst kommt aus dem Kit ('.okit-copy-button', COPY_BUTTON_CSS unten); '.koda-copy' bleibt nur als Griff an ihm. */
 .koda-has-actions > :nth-last-child(2) { margin-bottom: 0; }
 .koda-msg-actions { display: flex; justify-content: flex-end; margin-top: var(--size-2-1); }
 /* Die Knoepfe unter der eigenen Nachricht stehen neben der Blase und ruecken an sie heran. */
@@ -31,13 +31,13 @@
 .koda-edit { color: var(--text-faint); height: auto; padding: var(--size-2-1) var(--size-2-2); }
 .koda-edit .svg-icon { width: var(--icon-xs); height: var(--icon-xs); }
 .koda-edit:disabled { opacity: 0.4; cursor: default; }
-/* Am Handy wie `.okit-copy-button`: 44 px Tippflaeche; der Abstand haelt die zwei Flaechen nebeneinander. */
+/* Am Handy wie '.okit-copy-button': 44 px Tippflaeche; der Abstand haelt die zwei Flaechen nebeneinander. */
 .is-mobile .koda-question-actions { gap: var(--size-4-6); margin-top: 0; margin-bottom: var(--size-4-4); }
 .is-mobile .koda-edit { position: relative; }
 .is-mobile .koda-edit::after { content: ""; position: absolute; top: 50%; left: 50%; width: calc(var(--size-4-10) + var(--size-4-1)); height: calc(var(--size-4-10) + var(--size-4-1)); transform: translate(-50%, -50%); }
 .koda-assistant { background: var(--background-primary-alt); }
 /* Ein gekappter Link (der Wächter hat das href entfernt, Klasse und Pfeil-Icon blieben) sieht auch im fertigen Antworttext wie Text aus. Das Kit (STREAM_AREA_CSS, 0.72.0) deckt nur
-   `.okit-stream-body` ab; der Verlauf (`renderLog`) steht in `.koda-assistant`. Dieselben zwei Regeln für ihn; ohne !important, nur gekappte Links (Punkt 106 misst es im Renderer). */
+   '.okit-stream-body' ab; der Verlauf ('renderLog') steht in '.koda-assistant'. Dieselben zwei Regeln für ihn; ohne !important, nur gekappte Links (Punkt 106 misst es im Renderer). */
 .koda-assistant a:not([href]) { color: inherit; text-decoration: none; cursor: inherit; }
 .koda-assistant a.external-link:not([href]) { background-image: none; padding-right: 0; }
 .koda-error { color: var(--text-error); }
@@ -51,9 +51,9 @@
 .koda-placeholder { color: var(--text-muted); font-style: italic; }
 .koda-tool { margin-bottom: var(--size-4-1); font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .koda-tool pre { white-space: pre-wrap; margin: var(--size-4-1) 0 0 0; }
-/* Streaming-Antwortbereich aus obsidian-kit (UI-STANDARD §8, `buildStreamArea` +
-   `createStableWriter`, Stand 0.80.3) — Kit-Vertrag: das Kit injiziert kein CSS, die
-   Regeln gehoeren verbatim in die Consumer-`styles.css`. Nicht von Hand aendern, sondern
+/* Streaming-Antwortbereich aus obsidian-kit (UI-STANDARD §8, 'buildStreamArea' +
+   'createStableWriter', Stand 0.80.3) — Kit-Vertrag: das Kit injiziert kein CSS, die
+   Regeln gehoeren verbatim in die Consumer-'styles.css'. Nicht von Hand aendern, sondern
    den Block bei einem Re-Vendor ersetzen (Herkunft: obsidian-kit/src/obsidian/stream-area.ts). */
 .okit-stream { display: flex; flex-direction: column; min-height: 0; gap: var(--size-4-2); }
 .okit-stream-body {
@@ -120,21 +120,21 @@
   .koda-status.is-checking .koda-status-icon svg { animation: none; }
 }
 
-/* Composer: Modellzeile, Eingabe, Knopfreihe. Die Anordnung des Kit-Chatfensters (obsidian-kit 0.74.0, `CHAT_WINDOW_CSS`), von Hand fuer Koda gebaut: ein Grid mit direkten Kindern, kein
-   `display: contents` (Store-Warnung „partially supported“), kein `:has()` (verbietet der Store-Lint). Standard: Modellzeile, Eingabe, darunter Neu/Verlauf links, Modus, Senden (im Lauf Stopp) rechts.
-   Wer dem Grid ein Kind zufuegt, gibt ihm hier eine Spalte und eine `order`. */
+/* Composer: Modellzeile, Eingabe, Knopfreihe. Die Anordnung des Kit-Chatfensters (obsidian-kit 0.74.0, 'CHAT_WINDOW_CSS'), von Hand fuer Koda gebaut: ein Grid mit direkten Kindern, kein
+   'display: contents' (Store-Warnung „partially supported“), kein ':has()' (verbietet der Store-Lint). Standard: Modellzeile, Eingabe, darunter Neu/Verlauf links, Modus, Senden (im Lauf Stopp) rechts.
+   Wer dem Grid ein Kind zufuegt, gibt ihm hier eine Spalte und eine 'order'. */
 .koda-input-bar { border-top: 1px solid var(--background-modifier-border); padding: var(--size-4-2); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--size-4-2); }
 .koda-input-bar > * { grid-column: 1 / -1; min-width: 0; order: 1; }
 .koda-input-bar > .okit-model-bar { order: -1; }
 .koda-input { width: 100%; resize: vertical; }
 .koda-buttons-start { grid-column: 1; order: 2; display: flex; align-items: center; gap: var(--size-2-2); }
-/* Modus-Dropdown: Obsidians `dropdown`-Optik, nimmt nur so viel Platz wie sein Label. */
+/* Modus-Dropdown: Obsidians 'dropdown'-Optik, nimmt nur so viel Platz wie sein Label. */
 .koda-mode { grid-column: 2; order: 2; justify-self: end; max-width: 100%; }
 .koda-send, .koda-stop { grid-column: 3; order: 2; }
 .koda-hidden { display: none; }
 .koda-new svg, .koda-archive svg { width: var(--icon-s); height: var(--icon-s); }
 .koda-new:disabled, .koda-archive:disabled { opacity: 0.4; cursor: not-allowed; }
-/* Tippflaechen auf Mobil: 44 x 44 px, das Symbol bleibt gleich gross (wie `CHAT_WINDOW_CSS`). */
+/* Tippflaechen auf Mobil: 44 x 44 px, das Symbol bleibt gleich gross (wie 'CHAT_WINDOW_CSS'). */
 .is-mobile button.clickable-icon.koda-new, .is-mobile button.clickable-icon.koda-archive { min-width: calc(var(--size-4-10) + var(--size-4-1)); min-height: calc(var(--size-4-10) + var(--size-4-1)); display: flex; align-items: center; justify-content: center; }
 /* Kompakter Composer (Kit 0.74.0): unter 640 px Fensterhoehe und ab 20 em Breite des Chats steht Zeile eins mit Eingabe und Senden (im Lauf Stopp), Zeile zwei mit Neu, Verlauf und der Modellzeile;
    Senden steht nie neben Neu (Fehlklick). Die Hoehe fragt ein @media (ein Container braucht eine feste Hoehe, die der Chat nicht hat), die Breite ein benannter Container auf der Wurzel.
@@ -168,7 +168,7 @@
 /* Freigabe-Modal fuer move_note/delete_note. Kein Diff und keine Textvorschau — beim
    Verschieben aendert sich der Inhalt nicht, sondern der Ort. Die Pfade stehen deshalb
    monospaced und umbruchfaehig: ein Pfad, den man pruefen soll, darf nicht abgeschnitten
-   werden, und `word-break` an beliebiger Stelle waere schlechter lesbar als am Trenner. */
+   werden, und 'word-break' an beliebiger Stelle waere schlechter lesbar als am Trenner. */
 .koda-move-paths { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); padding: var(--size-4-2); margin-bottom: var(--size-4-2); }
 .koda-move-row { display: flex; gap: var(--size-4-1); align-items: baseline; }
 .koda-move-row + .koda-move-row { margin-top: var(--size-4-1); }
@@ -323,8 +323,8 @@
 .koda-tool-controls { border-top: none; padding-top: 0; }
 .koda-tool-controls > .setting-item-info { display: none; }
 .koda-tool-controls > .setting-item-control { flex: 1 1 auto; justify-content: flex-start; }
-/* Die Hoehe folgt dem Inhalt (mindestens drei Zeilen): ein festes `rows` liess eine vierte Zeile zur Haelfte in den unteren Innenabstand ragen.
-   `lh` ist die Zeilenhoehe des Feldes, 10px sind Innenabstand und Rahmen. */
+/* Die Hoehe folgt dem Inhalt (mindestens drei Zeilen): ein festes 'rows' liess eine vierte Zeile zur Haelfte in den unteren Innenabstand ragen.
+   'lh' ist die Zeilenhoehe des Feldes, 10px sind Innenabstand und Rahmen. */
 .koda-tool-controls textarea { flex: 1 1 auto; width: 100%; min-width: 0; field-sizing: content; min-height: calc(3lh + 10px); }
 .koda-modal-sub { color: var(--text-muted); font-size: var(--font-ui-smaller); margin-bottom: var(--size-4-2); }
 .koda-prompt-preview {
@@ -336,19 +336,19 @@
 /* .koda-hub (der Container aus view.ts, traegt zusaetzlich .okit-hub-root aus buildHubInto)
    hatte bis zum Review 2026-09-05 keine eigene Regel (Befund 5). Ohne sie ist der Chat-Tab
    ein BLOCK-Container (.okit-hub-panel: height:100%; overflow:auto aus der vendorten
-   HUB_CSS unten) — `.koda-log { flex: 1 }` ist dort wirkungslos, die Eingabezeile klebt am
+   HUB_CSS unten) — '.koda-log { flex: 1 }' ist dort wirkungslos, die Eingabezeile klebt am
    Ende des Verlaufs statt am unteren Rand, und es scrollt das ganze Panel statt nur der
    Verlauf (Befund 1). Fix ist Spalten-Flex NUR fuer den Chat-Tab, als Nachfahren-Selektor
-   unter der plugin-eigenen Klasse: die vendorte `.okit-hub-panel`-Regel bleibt unangetastet
+   unter der plugin-eigenen Klasse: die vendorte '.okit-hub-panel'-Regel bleibt unangetastet
    (Namensraum wird von zwei Kit-Consumern im selben Vault geteilt) und der Kontext-Tab
-   behaelt sein normales Block-Scrollverhalten (dafuer reicht `.okit-hub-panel` allein).
-   `overflow: hidden` hier + `overflow-y: auto` an `.koda-log` zusammen: das Panel selbst
+   behaelt sein normales Block-Scrollverhalten (dafuer reicht '.okit-hub-panel' allein).
+   'overflow: hidden' hier + 'overflow-y: auto' an '.koda-log' zusammen: das Panel selbst
    scrollt nicht mehr (kein zweiter Scrollbalken, keine doppelte Scroll-Flaeche), und weil
-   `.koda-status`/`.koda-input-bar` als Flex-Kinder mit `flex: 0 0 auto` ihre Inhaltshoehe
-   behalten, bleibt fuer `.koda-log` (flex: 1) genau der Rest — der Verlauf scrollt, die
+   '.koda-status'/'.koda-input-bar' als Flex-Kinder mit 'flex: 0 0 auto' ihre Inhaltshoehe
+   behalten, bleibt fuer '.koda-log' (flex: 1) genau der Rest — der Verlauf scrollt, die
    Eingabe steht am unteren Rand. */
 .koda-hub .okit-hub-panel[data-tab="chat"] { display: flex; flex-direction: column; overflow: hidden; }
-/* Spezifitaet: die Regel oben (0,3,0) schlug `.okit-hub-panel.is-hidden` (0,2,0) — der Chat blieb im
+/* Spezifitaet: die Regel oben (0,3,0) schlug '.okit-hub-panel.is-hidden' (0,2,0) — der Chat blieb im
  * Kontext-Tab stehen und schob das Kontext-Panel 801 px nach unten, aus dem Bild (gemessen
  * 2026-09-25, Screenshot Etappe 3a; seit 0.13.0 so). */
 .koda-hub .okit-hub-panel.is-hidden { display: none; }
@@ -452,8 +452,8 @@ button.okit-hub-more.is-hidden { display: none; }
 .okit-collapsible-body { padding-top: var(--size-4-2); }
 .okit-collapsible-body.is-collapsed { display: none; }
 
-/* Kontext-Tab. Chip-Form nach dem vault-rag-Muster (`.vault-rag-ctx-chip`), Zustand hier
-   `is-off` statt `is-pinned`: bei vault-rag ist Angeheftetsein die Ausnahme, hier ist es
+/* Kontext-Tab. Chip-Form nach dem vault-rag-Muster ('.vault-rag-ctx-chip'), Zustand hier
+   'is-off' statt 'is-pinned': bei vault-rag ist Angeheftetsein die Ausnahme, hier ist es
    das Weglassen. */
 .koda-ctx-head { display: flex; align-items: center; gap: var(--size-4-2); padding: var(--size-4-2); }
 .koda-ctx-summary { display: flex; align-items: center; gap: var(--size-4-1); font-size: var(--font-ui-smaller); color: var(--text-muted); margin-left: auto; } /* -label und -icon erben Größe und Farbe von hier. */
@@ -501,7 +501,7 @@ button.okit-hub-more.is-hidden { display: none; }
 .koda-ab-footer { margin-top: var(--size-4-2); font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .koda-ab-footer.is-warning { color: var(--text-warning); }
 
-/* „/“-Menue im Eingabefeld (obsidian-kit `textarea-suggest`, Stand 0.80.3) — Kit-Vertrag wie oben: verbatim kopiert,
+/* „/“-Menue im Eingabefeld (obsidian-kit 'textarea-suggest', Stand 0.80.3) — Kit-Vertrag wie oben: verbatim kopiert,
    bei einem Re-Vendor ersetzen (Herkunft: obsidian-kit/src/obsidian/textarea-suggest.ts). */
 .okit-suggest-host { position: relative; }
 .okit-suggest:not(.is-open) { display: none; }
@@ -525,7 +525,7 @@ button.okit-hub-more.is-hidden { display: none; }
 .koda-bases-meta, .koda-bases-more { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .koda-bases-row { font-size: var(--font-ui-small); padding: var(--size-2-1) 0; border-bottom: 1px solid var(--background-modifier-border); }
 
-/* Segment-Schalter aus obsidian-kit 0.126.0 (`buildSegmentedControl`, SEGMENTED_CONTROL_CSS) — Kit-Vertrag: verbatim kopiert, bei einem Re-Vendor ersetzen
+/* Segment-Schalter aus obsidian-kit 0.126.0 ('buildSegmentedControl', SEGMENTED_CONTROL_CSS) — Kit-Vertrag: verbatim kopiert, bei einem Re-Vendor ersetzen
    (Herkunft: obsidian-kit/src/obsidian/segmented-control.ts). */
 .okit-segmented {
   display: inline-flex; flex-wrap: nowrap; align-items: stretch;
@@ -570,7 +570,7 @@ button.okit-hub-more.is-hidden { display: none; }
   body:not(.is-mobile) .setting-item .setting-item-control .okit-segmented[role="radiogroup"] button.okit-segmented-btn { min-height: var(--input-height); }
 }
 
-/* Redline aus obsidian-kit 0.89.0 (`renderRedline`, REDLINE_CSS) — Kit-Vertrag wie oben (Herkunft: obsidian-kit/src/obsidian/redline.ts). */
+/* Redline aus obsidian-kit 0.89.0 ('renderRedline', REDLINE_CSS) — Kit-Vertrag wie oben (Herkunft: obsidian-kit/src/obsidian/redline.ts). */
 .okit-redline {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -694,7 +694,7 @@ button.okit-hub-more.is-hidden { display: none; }
 /* Auf Mobil sind die Symbole mindestens 44 px hoch und breit (Zielgröße): 4 × 12 = 48 px. Die Stufe --size-4-11 gibt es in Obsidian nicht (Pilot 2026-10-27: Zielgröße blieb bei 30 × 26 px); die Zeile wächst mit. */
 .is-mobile .okit-chat-archive-actions .clickable-icon { min-width: var(--size-4-12); min-height: var(--size-4-12); display: flex; align-items: center; justify-content: center; }
 
-/* Kopier-Knopf aus obsidian-kit 0.89.0 (`createCopyButton`, COPY_BUTTON_CSS) — Kit-Vertrag wie oben (Herkunft: obsidian-kit/src/obsidian/copy-button.ts). */
+/* Kopier-Knopf aus obsidian-kit 0.89.0 ('createCopyButton', COPY_BUTTON_CSS) — Kit-Vertrag wie oben (Herkunft: obsidian-kit/src/obsidian/copy-button.ts). */
 .okit-copy-button { color: var(--text-faint); height: auto; padding: var(--size-2-1) var(--size-2-2); }
 .okit-copy-button.is-copied { color: var(--text-success); }
 .okit-copy-button .svg-icon { width: var(--icon-xs); height: var(--icon-xs); }

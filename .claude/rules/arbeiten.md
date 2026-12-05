@@ -1,10 +1,9 @@
 ---
 paths:
-  - "src/core/abilities/**"
-  - "src/obsidian/arbeiten.ts"
-  - "src/obsidian/skill-defaults.ts"
-  - "src/main.ts"
-  - "tests/abilities_*.test.ts"
+  - "src/vendor/kit-app/koda-agent/core/abilities/**"
+  - "src/vendor/kit-app/koda-agent/obsidian/arbeiten.ts"
+  - "src/vendor/kit-app/koda-agent/obsidian/skill-defaults.ts"
+  - "src/vendor/kit-app/koda-agent/obsidian/app.ts"
 ---
 
 # Fähigkeiten, Arbeiten und Sitzungszustand — Gotchas

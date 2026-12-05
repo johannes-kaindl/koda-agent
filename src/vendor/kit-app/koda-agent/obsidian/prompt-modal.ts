@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/obsidian/prompt-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/obsidian/prompt-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { App, Modal } from "obsidian";
 import { t } from "../../../kit/i18n";
 import { copyToClipboard } from "../../../kit-obsidian/clipboard";

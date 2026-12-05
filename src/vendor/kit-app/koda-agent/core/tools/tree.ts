@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/core/tools/tree.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/tools/tree.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // tree.ts — Ordnerbaum fuer `list_notes` mit `depth`. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es das gibt: Koda fragte am 2026-09-26 nach einer „Landkarte" des Vaults — ob jeder

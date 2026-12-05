@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Internal restructuring: the code of the plugin now lives in the shared library (obsidian-kit 0.128.0, code-kit 0.106.1) and is copied into the plugin. Nothing changes in commands, settings, the chat or the actions at the Obsidian command line.
+
 ## [0.43.0] — 2026-12-05
 
 ### Added

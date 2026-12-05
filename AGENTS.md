@@ -14,12 +14,13 @@ Bewusste Grenzen (Warum: `docs/internal/decisions.md`):
 
 ## Architecture principles
 
-- `src/core/` ist rein: kein Obsidian-Import, `npm run check:pure` erzwingt das. Obsidian-Zugriffe liegen in `src/obsidian/` und werden über Ports in den Kern gereicht.
-- `src/llm/` enthält den Streaming-Chat-Client, `src/i18n/strings.ts` alle Nutzertexte (EN und DE).
+- **Der Code liegt seit Welle 42 im obsidian-kit, nicht hier:** App `src/apps/koda-agent/` samt Fachtests (`tests/apps/koda-agent/`), vendort nach `src/vendor/kit-app/koda-agent/`. Eigen sind `src/main.ts` (montiert die App), `styles.css` als Kopie (`npm run styles`), GUI-Smoke, README-Aufnahme, Messrahmen und Verdrahtungstests. Verhalten ändert man im Kit, dann Pin heben und neu vendorn.
+- `src/vendor/kit-app/koda-agent/core/` ist rein: kein Obsidian-Import, `npm run check:pure` erzwingt das. Obsidian-Zugriffe liegen in `src/vendor/kit-app/koda-agent/obsidian/` und werden über Ports in den Kern gereicht.
+- `obsidian/KodaChatClient.ts` der App ist der Streaming-Chat-Client, `strings.ts` der App trägt alle Nutzertexte (EN und DE).
 - Die Kopplung an vault-rag und andere Plugins ist weich: fehlt das Plugin, verhält sich Koda wie ohne. APIs anderer Plugins werden defensiv aus `app.plugins` gelesen.
-- Werkzeuge fremder Plugins montiert `toolSet()` (`src/core/tools/defs.ts`); der Wirt gewinnt jede Namenskollision.
+- Werkzeuge fremder Plugins montiert `toolSet()` (`src/vendor/kit-app/koda-agent/core/tools/defs.ts`); der Wirt gewinnt jede Namenskollision.
 - Der Sitzungszustand (Arbeit, Overlay, Notizen, Bases) liegt in einem Objekt, `plugin.session`, und kommt mit dem Gespräch als Marke im JSONL zurück.
-- `src/vendor/kit`, `src/vendor/kit-obsidian/` und `tests/vendor/kit/` sind verbatim vendorter Kit. Nie von Hand editieren, sondern über `tools/sync-kit.sh` (Pins in `tools/kit-sync.json`, feste Refs, nicht der Arbeitsstand des Nachbar-Repos); maßgeblich ist die `VENDOR.json` im Ordner. Das Kit-CSS steht verbatim in `styles.css`: den Block ersetzen, nicht ändern.
+- `src/vendor/` und `tests/vendor/kit/` sind verbatim vendorter Kit. Nie von Hand editieren, sondern über `tools/sync-kit.sh` (Pins in `tools/kit-sync.json`, feste Refs, nicht der Arbeitsstand des Nachbar-Repos); maßgeblich ist die `VENDOR.json` im Ordner. Das Kit-CSS steht verbatim in `styles.css`: den Block ersetzen, nicht ändern.
 
 Aufbau im Einzelnen: `docs/internal/architecture.md`.
 
@@ -43,31 +44,31 @@ Aufbau im Einzelnen: `docs/internal/architecture.md`.
 - Workspace-weite Standards: `~/Projects/jkaindl/workspace/_docs/CONVENTIONS.md`.
 - Conventional Commits, Trailer laut Session-Vorgabe. Nur berührte Dateien per Pathspec stagen, nie `git add -A`.
 - Push nur nach `origin`.
-- TDD (Skill `obsidian-plugin-test-pattern`: vitest mit dem Obsidian-Mock des Kits); ein Test, der nicht nachweislich fehlschlagen kann, ist keine Absicherung (CORE-TEST-01), also die Gegenprobe mitfahren. Jeder neue GUI-Smoke-Punkt bekommt eine Gegenprobe und einen Eintrag in `docs/SMOKE.md`.
-- Nutzer-Doku liegt unter `docs/` (Index `docs/README.md`), Standard CORE-META-04. Wer eine Meldung in `src/i18n/strings.ts` ändert, zieht `docs/how-to/troubleshooting.md` mit, weil dort jeder Text wörtlich steht.
+- TDD im Kit, hier nur Verdrahtungstests (Skill `obsidian-plugin-test-pattern`: vitest mit dem Obsidian-Mock des Kits); ein Test, der nicht nachweislich fehlschlagen kann, ist keine Absicherung (CORE-TEST-01), also die Gegenprobe mitfahren. Jeder neue GUI-Smoke-Punkt bekommt eine Gegenprobe und einen Eintrag in `docs/SMOKE.md`.
+- Nutzer-Doku liegt unter `docs/` (Index `docs/README.md`), Standard CORE-META-04. Wer eine Meldung in `src/vendor/kit-app/koda-agent/strings.ts` ändert, zieht `docs/how-to/troubleshooting.md` mit, weil dort jeder Text wörtlich steht.
 - Specs und Pläne liegen im Coding-Cockpit unter `_SDD` (CORE-META-14), interne Befunde unter `_Intern`; Messprotokolle des GUI-Smokes in `docs/SMOKE.md`; Warum und Aufbau in `docs/internal/`.
 
 ## Gotchas
 
 - Ein lokaler LLM-Server braucht CORS (LM Studio „Enable CORS“, `lms server start --cors`): der Chat streamt als XHR aus dem Renderer, die Testen-Probe läuft über `requestUrl`. „Probe grün, Chat rot“ heißt meist fehlendes CORS, nicht ein Plugin-Defekt.
-- Ein Test, der `src/main.ts` lädt, zieht `src/obsidian/bases-view.ts` mit; der Kit-Mock hat dafür nur leere Hüllen (`tests/__mocks__/obsidian.ts`).
+- Die Einstellung `noUncheckedIndexedAccess` steht nur in `tsconfig.build.json` (die Skripte wären sonst rot).
 - Alles Weitere zu Kontext, Sidebar, Werkzeugen, Kit und Smoke steht als Pfadregel unter `.claude/rules/` (siehe Index) und lädt, sobald eine passende Datei gelesen wird. Nach einem `/compact` oder einer Suche per Glob/`grep -r` lädt sie nicht von selbst: dann den Index unten befolgen.
 
 ## Context index
 
-- Bevor du Dateien unter `src/core/context/`, die Bases-Ansicht, das Kontext-Panel oder `src/obsidian/workspace.ts` liest oder änderst: `.claude/rules/kontext.md` (Kandidaten-Sammlung, Chip-Schlüssel, Budget, Bases-Fallen).
-- Bevor du `src/obsidian/view.ts`, den Tab „Fähigkeiten“ oder `styles.css` änderst: `.claude/rules/sidebar.md` (unsichtbare View-Kopf-Aktionen, Flex-Eltern, Kit-CSS).
-- Bevor du `src/core/tools/`, `src/obsidian/vault-tools.ts`, den Bestätigungs-Dialog oder den Agent-Loop änderst: `.claude/rules/werkzeuge.md` (Route statt Name, Schreibregel, Byte-Token-Guard).
-- Bevor du etwas unter `src/vendor/`, `tests/vendor/`, `tests/__mocks__/` oder `tools/kit-sync.json` anfasst, oder einen Kit-Pin hebst: `.claude/rules/kit-vendor.md`.
+- Bevor du Dateien unter `src/vendor/kit-app/koda-agent/core/context/`, die Bases-Ansicht, das Kontext-Panel oder `src/vendor/kit-app/koda-agent/obsidian/workspace.ts` liest oder änderst: `.claude/rules/kontext.md` (Kandidaten-Sammlung, Chip-Schlüssel, Budget, Bases-Fallen).
+- Bevor du `src/vendor/kit-app/koda-agent/obsidian/view.ts`, den Tab „Fähigkeiten“ oder `styles.css` änderst: `.claude/rules/sidebar.md` (unsichtbare View-Kopf-Aktionen, Flex-Eltern, Kit-CSS).
+- Bevor du `src/vendor/kit-app/koda-agent/core/tools/`, `src/vendor/kit-app/koda-agent/obsidian/vault-tools.ts`, den Bestätigungs-Dialog oder den Agent-Loop änderst: `.claude/rules/werkzeuge.md` (Route statt Name, Schreibregel, Byte-Token-Guard).
+- Bevor du etwas unter `src/vendor/`, `tests/vendor/` oder `tools/kit-sync.json` anfasst, oder einen Kit-Pin hebst: `.claude/rules/kit-vendor.md`.
 - Bevor du den GUI-Smoke, `gui:ask`, die README-Bilder oder die Fixture änderst oder fährst: `.claude/rules/smoke.md`; dazu im Dach `obsidian-plugins:.claude/rules/obsidian-instanz.md`, `obsidian-plugins:.claude/rules/cdp-lock.md`, `obsidian-plugins:.claude/rules/staging-vaults.md`, `obsidian-plugins:.claude/rules/gui-smoke-treiber.md` und `obsidian-plugins:.claude/rules/readme-shots.md`.
 - Bevor du die Zuständigkeiten, die Schreibregel, das Budget, die Bases-Übernahme oder eine Altentscheidung übernimmst: `docs/internal/decisions.md`.
-- Bevor du die Arbeiten, den Sitzungszustand, die Base einer Arbeit oder `src/main.ts` änderst: `.claude/rules/arbeiten.md`.
+- Bevor du die Arbeiten, den Sitzungszustand, die Base einer Arbeit oder `src/vendor/kit-app/koda-agent/obsidian/app.ts` änderst: `.claude/rules/arbeiten.md`.
 - Vor Änderungen an der Modulstruktur oder bevor du ein neues Modul anlegst: `docs/internal/architecture.md`.
 - Vor einem Release, einer Store-Einreichung oder einem Rescan: `obsidian-plugins:.claude/rules/release-und-store.md`, Skills `plugin-release-setup` und `store-rescan`.
 - Vor UI-Arbeit: `obsidian-plugins:.claude/rules/ui-bausteine.md` und `obsidian-plugins:UI-STANDARD.md`.
 - Beim Ändern von Nutzer-Doku oder Meldungen: `docs/README.md` (Diátaxis-Index), `docs/how-to/troubleshooting.md`.
 - Katalog und Belege der Prüfpunkte des GUI-Smokes: `docs/SMOKE.md`.
-- Bevor du den Messrahmen (`scripts/messrahmen/`) oder die Mess-Schalter in `src/core/agent/rahmen.ts` fährst oder änderst: `docs/internal/messrahmen.md`.
+- Bevor du den Messrahmen (`scripts/messrahmen/`) oder die Mess-Schalter in `src/vendor/kit-app/koda-agent/core/agent/rahmen.ts` fährst oder änderst: `docs/internal/messrahmen.md`.
 
 ## Memory
 
