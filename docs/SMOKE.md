@@ -755,3 +755,16 @@ Zweitinstanz :9824, `--exclusive focus`, Obsidian 1.15.1 (die kopierte `.asar`),
 - **Verbraucher eines `tool-provider`-Anbieters (eigener Probe-Treiber, :9825, vault-crews 0.34.0 im Staging-Vault):** Vertrag `version` 1 und `apiVersion` 1, Koda montiert `list_crews` und `run_crew`, `list_crews` läuft über `buildTools().run` und nennt die Beispiel-Crews; Gegenprobe mit abgeschaltetem vault-crews: keine Crew-Werkzeuge. `run_crew` nicht gemessen (Modell).
 - **Sichtprobe Wächter (derselbe Lauf, hell und dunkel angesehen):** Antwort aus dem Stub mit Callout, Web-Link, internem Link, `obsidian:`-Link und entferntem Bild: Callout gerendert, `obsidian:`-Ziel entfernt, kein `img`, das Bild steht als Link da.
 - **Grenzen:** Desktop, Standard-Theme; keine echte Modell-Antwort; am iPhone nicht gemessen.
+
+## Prüfpunkte 144–148 — Änderungen prüfen, gesicherte Läufe, Eingabe (Welle 42)
+
+- **144** `write_note` mit `replace` öffnet „Review changes“ mit zwei Karten; mit der zweiten abgelehnt wird genau die erste geschrieben, „Restore a run“ holt den Stand davor zurück.
+- **145** Stellung „In the note“: kein Dialog, die Notiz trägt Marken, im Live Preview ist nur der alte Text durchgestrichen.
+- **146** `delete_note` sichert den Stand; „Restore a run“ legt die Notiz wieder an.
+- **147** Mit „Enter sends“ aus sendet erst Shift+Enter; „Input position: top“ stellt das Eingabefeld über den Verlauf.
+- **148** Bei fokussierter Koda-Seitenleiste: „Versions of this file“ öffnet die Notiz des Hauptbereichs, „Restore a run“ ist verfügbar, „Add the active note to the context“ trägt sie ein.
+- **23 und 59** bestätigen das Ersetzen einer Markierung seit Welle 42 in „Review changes“.
+
+Gegenprobe (selber Tag, vier Mutationen zugleich: Lauf-Sicherung umgangen, „Versions of this file“ nicht registriert, „Enter sends“ ignoriert, Stil gegen die Durchstreichung entfernt): 141 grün · 3 rot (145, 147, 148) · 2 übersprungen · 2 nichts gemessen (144, 146: kein Lauf zum Zurückholen), von 148.
+
+Belegter Lauf 2026-12-05 (Obsidian 1.15.1, Zweitinstanz): 146 grün · 0 rot · 2 übersprungen · 0 nichts gemessen, von 148; davor am Stand `cfa2570` 141 · 0 · 2 · 0 von 143. Vault-Name über `SMOKE_VAULT` wählbar. Nicht gemessen: iPhone, Windows, echte Modelle, die Koda-Flächen mobil emuliert.
