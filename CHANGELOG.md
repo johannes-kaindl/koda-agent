@@ -7,15 +7,20 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - **Review changes one by one:** when Koda replaces a note, a skill or your selection, **Review changes** shows every change: accept some, reject or comment on others, or send the proposal back for revision. Creating, appending, moving and deleting still ask as a whole.
-- **Review in the note:** the setting **Review changes** offers *Before writing* (default) or *In the note*. In the note, Koda writes its proposal as change marks that you accept or reject there; files that steer Koda (skills, tasks, memory) are always reviewed before writing.
+- **Review in the note:** the setting **Review changes** offers *Before writing* (default) or *In the note*. In the note, Koda writes its proposal as change marks that you accept or reject there; files that steer Koda (skills, tasks, memory and the notes a task takes along as context) are always reviewed before writing.
 - **Saved runs:** before every write Koda keeps the previous state, also for writes inside its own folder. **Restore a run** (and the button in the chat) undoes a write, **Versions of this file** shows earlier states of the active note.
 - **Input settings:** **Input position** (bottom or top) and **Enter sends**. The defaults keep the previous behaviour.
+
+### Security
+
+- **A proposal you have not accepted does not steer Koda:** note text with open change marks (CriticMarkup) reaches the model as if the changes were rejected, whether through a tool, the working context, a skill or the memory.
 
 ### Changed
 
 - **Toggle thinking** now comes from the shared library and announces the new level; the command ID stays, so keyboard shortcuts keep working.
 - Koda no longer moves, deletes or overwrites a note that is not valid UTF-8, because its previous state cannot be saved first.
 - A write is refused if the note changed while you were reviewing it.
+- Saved runs are thinned out over time (today's newest six, then one per day, week and month); the newest 20 deletions and the newest 30 runs on notes outside the Koda folder stay in any case. A write that changed nothing leaves no run.
 - Internal restructuring: the code of the plugin now lives in the shared library (obsidian-kit, code-kit) and is copied into the plugin.
 
 ## [0.43.0] — 2026-12-05

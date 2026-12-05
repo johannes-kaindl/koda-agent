@@ -8,6 +8,8 @@ A question starts a loop. Koda sends your message, the working context and a sys
 
 The system prompt is rebuilt for every conversation from three parts: Koda's rule block (replaceable under **Model control**), your memory note `<Koda folder>/Memory.md`, and your skills in `<Koda folder>/Skills/` (pinned ones in full, all others as a name and description that Koda expands with `load_skill`). All of it is plain text you can open. **Show active instructions** in the settings shows the exact result. There is no hidden state: conversations are stored as JSONL in the plugin folder and restored after a restart.
 
+Only what you have accepted counts. A note with open change marks, such as a proposal waiting for your decision, is read as if the changes were rejected, wherever its text goes to the model; see [Change marks Koda reads](../reference/tools.md#change-marks-koda-reads).
+
 ## The write rule
 
 Koda writes freely in one place: the **Koda folder**. That is where its memory and its drafts live, so writing there cannot change anything you wrote. Everything outside asks first: a dialog shows the new text (create, append) or a line diff (replace), and only the confirming button lets it through. If you cancel, the file stays untouched and Koda is told the write was declined, so it does not pretend otherwise.
