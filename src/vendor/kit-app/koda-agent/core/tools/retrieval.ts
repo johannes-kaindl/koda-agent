@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/tools/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/tools/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // uebernommen aus vault-rag/src/plugin_api.ts, 2026-08-13
 // Bewusst KOPIERT statt importiert: koda-agent und vault-rag sind eigenstaendige Repos
 // (PROF-OBS-09), ein Import waere ein Build-Coupling. Aendert vault-rag den Vertrag,

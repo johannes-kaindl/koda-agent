@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/model-control.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/model-control.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Setting, setIcon, type SettingGroup, type TextAreaComponent, type ToggleComponent } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";
 import { DEFAULT_RULES, PLACEHOLDER_NAMES, type RuleWarning } from "../core/prompt/rules";

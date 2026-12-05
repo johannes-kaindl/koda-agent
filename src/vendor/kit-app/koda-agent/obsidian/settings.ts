@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -28,6 +28,8 @@ import { githubHelpUrls, helpSettingDefinition } from "../../../kit-obsidian/hel
 import { chatArchiveSettingDefinitions, type ChatArchiveSettingKey } from "../../../kit-obsidian/chat-archive-settings";
 import { resolveChatArchiveStrings } from "../../../kit/chat-archive-strings";
 import { linkSettingDefinitions, resolveLinkSettingsStrings, type LinkSettingKey } from "../../../kit-obsidian/link-settings";
+import { changeReviewSettingDefinition } from "../../../kit-obsidian/change-review";
+import { chatInputSettingDefinitions } from "../../../kit-obsidian/chat-input-settings";
 import { modeLabel } from "../core/context/labels";
 import { AVAILABLE_MODES } from "../core/context/types";
 import { settingBodyHost, refreshSettingsTab } from "../../../kit-obsidian/settings_walker";
@@ -121,6 +123,15 @@ export class KodaSettingsTab extends PluginSettingTab {
         desc: t("settings.endpoints.desc"),
         render: (setting) => this.renderEndpointSource(setting),
       },
+      // „Änderungen prüfen“ (Kit `change-review`): wie ein Ersetzen geprüft wird. Der Stand davor wird immer gesichert („Gesicherte Läufe“).
+      changeReviewSettingDefinition({
+        value: this.koda.settings.changeReview,
+        strings: { lang: getLang() === "de" ? "de" : "en" },
+        inNoteAvailable: true,
+        onChange: async (mode) => { this.koda.settings.changeReview = mode; await this.koda.saveSettings(); },
+      }),
+      // Eingabe des Chats (Kit `chat-input-settings`): Position und „Enter sendet“.
+      ...chatInputSettingDefinitions({ keys: { inputPosition: "chatInputPosition" as const, enterSends: "enterSends" as const }, strings: { lang: getLang() === "de" ? "de" : "en" } }),
       {
         name: t("settings.suppress"),
         // "Chat" ist Loanword-Stil (Kit-Vorlage: "{feature}-Call" statt "{feature}-Aufruf")

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/agent/lab-trace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/agent/lab-trace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Pure Bausteine fuer die llm-lab-Anbindung (Task „llm-lab als Konsument anschliessen").
    Das Zusammensetzen des Log-Aufrufs selbst (Turn-Id, Fetch der API) bleibt in main.ts —
    es braucht Obsidian (app.plugins) und ist deshalb nicht Teil von core. */

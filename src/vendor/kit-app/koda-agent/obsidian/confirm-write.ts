@@ -1,10 +1,18 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { ButtonComponent, Modal, type App } from "obsidian";
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { ButtonComponent, Modal, Notice, type App } from "obsidian";
+import "../strings";
+import { changeFeedbackText, createChangeReviewHook, openChangeReview, type ChangeReviewHookOptions, type ChangeReviewMode, type InNoteReview } from "../../../kit-obsidian/change-review";
+import { resolveCriticReviewStrings } from "../../../kit-obsidian/critic-review-strings";
 import { applyDestructive } from "../../../kit-obsidian/confirm";
+import { compareTexts } from "../../../kit/change-review";
+import { markRevision } from "../../../kit/critic-proposal";
+import { isInFolder } from "../../../kit/folder-scope";
+import { ARBEITEN_SUBFOLDER } from "../core/abilities/types";
+import { MEMORY_FILE, SKILLS_SUBFOLDER } from "../core/tools/write-policy";
 import { diffLines } from "../../../kit/diff";
 import { renderRedline, type RedlineSegment } from "../../../kit-obsidian/redline";
 import { t } from "../../../kit/i18n";
-import type { DeleteRequest, MoveRequest, WriteFileRequest, WriteRequest } from "./vault-tools";
+import type { ConfirmWritePort, DeleteRequest, MoveRequest, WriteFileRequest, WriteRequest, WriteVerdict } from "./vault-tools";
 
 /** Wie viele Notizen hierher verlinken, als Satz. Getrennt nach Vorgang, weil die Zahl
  *  Verschiedenes bedeutet: beim Verschieben werden die Links MITGEZOGEN (eine Zusage),
@@ -119,4 +127,80 @@ export function confirmWrite(app: App, req: WriteRequest): Promise<boolean> {
     })(app);
     modal.open();
   });
+}
+
+/** Steuert diese Datei, was Koda tut (Koda-Ordner, Skills, Arbeiten, Gedächtnis)? Dann wird sie nie als Marken geschrieben: ungeprüfter Text wirkte im nächsten Gespräch sofort. Gelesen wie das strengste
+ *  Dateisystem (`Skills `, `memory.md`); ohne Koda-Ordner gelten die drei Namen an der Vault-Wurzel. */
+export function steersKoda(path: string, kodaFolder: string): boolean {
+  const folder = kodaFolder.replace(/\/+$/, "");
+  const prefix = folder === "" ? "" : `${folder}/`;
+  return [folder, `${prefix}${SKILLS_SUBFOLDER}`, `${prefix}${ARBEITEN_SUBFOLDER}`, `${prefix}${MEMORY_FILE}`]
+    .some((root) => root !== "" && isInFolder(path, root, { self: true, reading: "filesystem" }));
+}
+
+export interface WriteConfirmOptions {
+  /** Die Einstellung „Änderungen prüfen“, zur Zeit des Schreibens gelesen. */
+  mode: () => ChangeReviewMode;
+  lang: () => "de" | "en";
+  kodaFolder: () => string;
+  /** Der Schreibweg „In der Notiz“ (`createInNoteReview`); fehlt er, wird vor dem Schreiben geprüft. */
+  inNote?: InNoteReview;
+  /** `true` genau einmal für den Pfad, den der Nutzer aus der Prüfung in der Notiz zur Überarbeitung gegeben hat: dann ersetzt der neue Vorschlag die offenen Marken (`markRevision`). */
+  takeRevision?: (path: string) => boolean;
+  /** Ersetzt den Prüfdialog (Tests). */
+  open?: ChangeReviewHookOptions["open"];
+  /** Ersetzt den Ganz-oder-gar-nicht-Dialog (Tests). */
+  dialog?: (req: WriteRequest) => Promise<boolean>;
+}
+
+const MARKED = "als Änderungsmarken in die Notiz geschrieben, noch nicht angenommen: der Nutzer entscheidet jede Änderung dort";
+const PARTIAL = "nicht alle Änderungen angenommen, geschrieben wurde der geprüfte Stand";
+
+/** Die Freigabe des Agenten. Ersetzen (Notiz, Skill, Markierung) wird je Änderung geprüft (Kit `change-review`, Stellung „Vor dem Schreiben“ oder „In der Notiz“); Anlegen, Anhängen, Verschieben und
+ *  Löschen sind ganz oder gar nicht ({@link confirmWrite}), dort gibt es keine alte Fassung, aus der sich auswählen ließe. */
+export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWritePort {
+  const plain = o.dialog ?? ((req: WriteRequest) => confirmWrite(app, req));
+  // Die Folge-Zeile der laufenden Anfrage steht über den Karten; Anfragen laufen nacheinander (ein Werkzeug zur Zeit).
+  let effect: string | undefined;
+  let marked = false;
+  const inNote: InNoteReview = async (request) => {
+    if (o.inNote === undefined) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposalUnsaved };
+    if (steersKoda(request.path, o.kodaFolder())) return { action: "fallback", reason: t("review.nothingInFolder") };
+    if (request.scope?.kind === "file" && o.takeRevision?.(request.path) === true) {
+      const revision = markRevision({ note: request.before, revised: request.after, path: request.path });
+      if (!revision.ok) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposal[revision.reason] };
+      marked = true;
+      return { action: "apply", text: revision.text, feedback: [] };
+    }
+    const verdict = await o.inNote(request);
+    marked = verdict.action === "apply";
+    return verdict;
+  };
+  const open = o.open ?? openChangeReview;
+  const hook = createChangeReviewHook(app, {
+    mode: () => o.mode(),
+    inNote,
+    open: (opts) => {
+      const notice = [effect === undefined || effect === "" ? undefined : `${t("confirm.effect")} ${effect}`, opts.notice].filter((x) => x !== undefined).join(" · ");
+      return open({ ...opts, strings: { lang: o.lang() }, ...(notice === "" ? {} : { notice }) });
+    },
+  });
+  return async (req): Promise<WriteVerdict> => {
+    // Nur Zeilenenden oder BOM verschieden: die Prüfung hätte nichts zu zeigen und gäbe ohne Rückfrage frei.
+    if (req.kind !== "write" || req.mode !== "replace" || compareTexts(req.oldText, req.newText).sections.length === 0) return plain(req);
+    effect = req.effect;
+    marked = false;
+    const verdict = await hook({
+      before: req.oldText, after: req.newText, path: req.path, label: req.path, savesBefore: true,
+      ...(req.scope === undefined ? {} : { scope: req.scope }),
+      check: (text) => req.check?.(text) ?? null,
+    });
+    const feedback = changeFeedbackText(verdict.feedback, { lang: o.lang() });
+    if (verdict.action !== "apply") return { ok: false, ...(verdict.action === "revise" ? { revise: true } : {}), feedback };
+    if (marked) {
+      new Notice(resolveCriticReviewStrings({ lang: o.lang() }).writtenAsMarks(req.path));
+      return { ok: true, text: verdict.text, message: MARKED, feedback };
+    }
+    return { ok: true, text: verdict.text, ...(verdict.text === req.newText ? {} : { message: PARTIAL }), feedback };
+  };
 }

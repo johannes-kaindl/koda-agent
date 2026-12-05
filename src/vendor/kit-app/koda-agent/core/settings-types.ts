@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import {
   validateSettings,
   clampIntField,
@@ -143,6 +143,11 @@ export interface KodaSettings {
   /** Verlauf vergangener Chats (Kit `chat-archive`): Ordner im Vault (leer = `<Plugin-Name>/Chats`) und Aufbewahrung (0 bis 500, 0 = kein Verlauf). Vorgabe aus: ein Gespräch, das Neu verwirft, ist danach weg. */
   chatFolder: string;
   chatKeep: number;
+  /** „Änderungen prüfen“ (Kit `change-review`): beim Ersetzen vor dem Schreiben im Dialog (Vorgabe) oder als Marken in der Notiz. Der Stand davor wird in beiden Stellungen gesichert. */
+  changeReview: "before-write" | "in-note";
+  /** Eingabe des Chats (Kit `chat-input-settings`): unten oder oben; „Enter sendet“ an: Enter sendet, Shift+Enter neue Zeile, aus: umgekehrt. */
+  chatInputPosition: "bottom" | "top";
+  enterSends: boolean;
   contextWindowTokens: number;
   compactAtPercent: number;
   keepToolResults: number;
@@ -198,6 +203,9 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   allowLocalImages: false,
   chatFolder: "",
   chatKeep: 0,
+  changeReview: "before-write",
+  chatInputPosition: "bottom",
+  enterSends: true,
   contextWindowTokens: 8192,
   compactAtPercent: 75,
   keepToolResults: 3,
@@ -262,6 +270,8 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   imageMaxKb: clampIntField(IMAGE_MAX_KB_MIN, IMAGE_MAX_KB_MAX),
   // Ohne Enum-Pruefung liesse die generische Pruefung jeden String durch (typeof passt) —
   // `applyLanguage()` bekaeme dann "klingonisch" bis in `setLang()` gereicht.
+  changeReview: oneOf(["before-write", "in-note"]),
+  chatInputPosition: oneOf(["bottom", "top"]),
   language: oneOf(["auto", "de", "en"]),
   contextWindowTokens: clampIntField(CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX),
   compactAtPercent: clampIntField(COMPACT_AT_MIN, COMPACT_AT_MAX),

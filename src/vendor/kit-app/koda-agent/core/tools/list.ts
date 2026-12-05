@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // list.ts — deterministisches Ordner-Listing. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es dieses Werkzeug gibt: gemessen am 2026-08-13 liess Koda die teuren

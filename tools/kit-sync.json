@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.129.0"
+      "ref": "97fc91ccf4af1a5460b08c29dd4fa59f2d6db22b"
     },
     "code-kit": {
-      "ref": "0.107.0"
+      "ref": "0.108.0"
     }
   },
   "targets": [
@@ -27,7 +27,11 @@
         "describe-provider",
         "pseudonymizer-source",
         "vault-crews-source",
-        "llm-settings"
+        "llm-settings",
+        "block-writer",
+        "note-edit",
+        "plugin-id",
+        "vault-write-guard"
       ],
       "rewrite": [
         [
@@ -94,7 +98,23 @@
         "debounce",
         "jsonl",
         "list-summary",
-        "editor-span"
+        "editor-span",
+        "bytes-equal",
+        "change-review",
+        "clip-context",
+        "code-spans",
+        "critic-compare",
+        "critic-markup",
+        "critic-proposal",
+        "critic-review",
+        "fnv1a",
+        "marker-zone",
+        "rotation",
+        "run-manifest",
+        "sha256",
+        "text-anchor",
+        "text-window",
+        "word-diff"
       ]
     },
     {
@@ -169,7 +189,24 @@
         "prompt-text",
         "sidebar-view",
         "watch-folder",
-        "cli-actions"
+        "cli-actions",
+        "change-review-strings",
+        "change-review",
+        "chat-input-settings",
+        "critic-editor",
+        "critic-review-panel",
+        "critic-review-strings",
+        "critic-review-view",
+        "file-snapshot",
+        "in-note-review",
+        "main-markdown-view",
+        "review-list",
+        "run-restore-modal",
+        "run-snapshot",
+        "snapshot-browser",
+        "snapshot-strings",
+        "version-list",
+        "write-ports"
       ],
       "rewrite": [
         [

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Koda als App im Kit (Welle 42): die Chat-Sidebar, die Notizen sucht, liest und schreibt (mit Rückfrage vor jeder Änderung) und mit einem OpenAI-kompatiblen Modell des Nutzers spricht, samt Werkzeugen, Arbeitskontext,
  *  Fähigkeiten und Arbeiten, Bases-Übernahme, Chat-Verlauf, Einstellungs-Tab und Obsidian-CLI. Das Plugin trägt nur noch Manifest, `main.ts` (`extends Plugin`, ruft `mountKoda`), `styles.css` (Kopie von `KODA_AGENT_CSS` aus `./css`,
  *  nicht aus diesem Index), Doku, den GUI-Smoke und den Messrahmen; vendort wird `src/apps/koda-agent/` über `tools/kit-sync` nach `src/vendor/kit-app/koda-agent/`. Kein Export über das Haupt-Barrel.
@@ -25,7 +25,7 @@ export const SEAM = [
   "saveSettings", "modelBarKey", "runInView", "isMobileDevice", "activateView", "contextUsage", "currentToolDefs", "currentToolSet", "sentModel", "sentBackend", "noEndpointText", "imageMode",
   "currentToolNames", "buildTools", "previewSystemPrompt", "views", "stopRun", "chatArchive", "archiveOn", "syncChatArchive", "persistConvo", "archiveThenNew", "openPastChats", "loadArchived",
   "reportSkippedEntries", "newChat", "labFeature", "reportToLab", "rewindChat", "lastQuestion", "ask", "replayLiveStream", "recordFailure", "ensureParents", "readMemory", "readSkills",
-  "skillStatusText",
+  "skillStatusText", "reviseInChat", "openRuns",
 ] as const;
 
 /** Legt je Name aus {@link SEAM} eine Durchreiche ans Plugin-Objekt: Lesen liefert das Feld der App (eine Methode an die App gebunden), Schreiben setzt es dort. */

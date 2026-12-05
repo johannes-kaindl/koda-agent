@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/chat/context-usage.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/chat/context-usage.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Belegung des Kontextfensters als Prozentzahl fuer die Statuszeile.
  *
  * Gefuettert wird das aus `estimateTokens` — DERSELBEN Schaetzung, auf der die Verdichtung

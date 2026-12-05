@@ -4,7 +4,7 @@
 
 The model decides which tool to call while it answers; every call appears as a step in the chat. Each tool can be switched off or reworded under **Settings → Koda → Model control → Tools** (see [Tune Koda for a smaller model](../how-to/model-control.md)).
 
-"Asks first" means a dialog shows the change and nothing happens until you select the confirming button. The **Koda folder** (setting, default `Koda`) is where Koda may write without asking.
+"Asks first" means a dialog shows the change and nothing happens until you confirm. When text is replaced (a note, a skill, your selection), the dialog is **Review changes**: you accept, reject or comment on each change, and only what you accepted is written; with the setting **Review changes** on *In the note*, Koda writes the proposal into your note as change marks instead (never into skills, tasks or the memory). Creating, appending, moving and deleting are confirmed as a whole. The **Koda folder** (setting, default `Koda`) is where Koda may write without asking.
 
 | Tool | What it does | Asks first |
 |---|---|---|
@@ -17,7 +17,7 @@ The model decides which tool to call while it answers; every call appears as a s
 | `read_image` | Looks at one image in the vault (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`). A model that sees images gets the picture with the result; otherwise Koda reads the text in it through Image to Markdown. Only offered when one of the two is possible. Above **Largest image Koda reads** it reads the text instead, or says the image is too large. | never |
 | `generate_image` | Generates an image from a prompt through Local Image Generator and saves it in the vault (default `<Koda folder>/images`). Answers with an embed, so the image shows in the chat. Only offered while Local Image Generator is active. | outside the Koda folder, **before** generating |
 | `related_notes` | Notes similar to a given note, from Vault Retrieval's index. **Not Koda's own tool:** Vault Retrieval offers it (see *Tools from other plugins* below), so it is only present while Vault Retrieval is active, and it stands in that plugin's group in the settings. | never |
-| `write_note` | Creates, appends to or replaces a Markdown note. Replacing shows a line diff. Creating a note whose file name already exists in another folder is refused and names the existing path, so short links stay unambiguous. The name of a new note (and of a new folder in its path) goes through the file-name policy first (see *File names* below); the answer names the path that was written. | outside the Koda folder; replacing `<Koda folder>/Memory.md` (appending to it never asks) |
+| `write_note` | Creates, appends to or replaces a Markdown note. Replacing opens **Review changes**. Creating a note whose file name already exists in another folder is refused and names the existing path, so short links stay unambiguous. The name of a new note (and of a new folder in its path) goes through the file-name policy first (see *File names* below); the answer names the path that was written. | outside the Koda folder; replacing `<Koda folder>/Memory.md` (appending to it never asks) |
 | `edit_active_note` | Replaces the selection in the note you are working in, or inserts at the cursor. Fails if another note became active or the selection changed since the preview. | outside the Koda folder; replacing a selection in `<Koda folder>/Memory.md` |
 | `move_note` | Moves or renames a note; Obsidian updates the links pointing to it. Never overwrites. The new name goes through the file-name policy (see *File names* below). The dialog names both paths and how many notes link there; for `<Koda folder>/Memory.md` it also says that the memory is no longer read into the prompt. | outside the Koda folder; moving or renaming `<Koda folder>/Memory.md` |
 | `delete_note` | Moves a note to the vault's trash (as configured in Obsidian). The dialog warns how many links will break. | always |
@@ -26,6 +26,10 @@ The model decides which tool to call while it answers; every call appears as a s
 | `write_skill` | Creates or replaces a skill in `<Koda folder>/Skills/`. The skill name goes through the file-name policy (see *File names* below). | always |
 
 Only `.md` notes are written; `.base` and `.canvas` are read-only for Koda.
+
+## Saved runs
+
+Before every write Koda saves the previous state, with or without a question, inside and outside the Koda folder. **Restore a run** (command, or the button in the chat) lists the writes and brings one back; **Versions of this file** shows the earlier states of the active note. Moving a note back restores the note itself; Obsidian updates the links to it again. A file that is not valid UTF-8 cannot be saved first, so Koda does not move, delete or overwrite it.
 
 ## File names
 
@@ -54,7 +58,10 @@ All commands appear in the command palette with the prefix **Koda:**. None has a
 | Open chat | Opens the sidebar (also the dog icon in the ribbon). |
 | Start new chat | Starts a new conversation. With **Past chats** off it asks first and the old conversation is gone; with it on it files the conversation and says so. Only while the sidebar is open. |
 | Open past chats… | Opens the list of filed conversations; a click restores one. Only while the sidebar is open and **Past chats** is on. |
-| Toggle thinking | Switches thinking on or off, like **Off** in the thinking dropdown of the model row; it comes back at the level you chose. Does nothing for a model that always thinks. |
+| Toggle thinking | Switches thinking on or off, like **Off** in the thinking dropdown of the model row; it comes back at the level you chose, and a notice names the new level. Needs the open sidebar; says so if the model has no thinking setting or always thinks. |
+| Restore a run | Lists the writes Koda saved and brings one back. Files changed since are not ticked by default. |
+| Versions of this file | Shows the saved states of the active note and restores one. |
+| Review the changes in this note | Opens the list of change marks in the note, to accept, reject or comment on each. |
 | Set context mode to Off / Workspace / Note / All tabs / Vault | Sets the context mode for the next question. Vault needs Vault Retrieval. |
 | Ask about the selection | Opens the sidebar with the cursor in the input; switches the mode from Off to Workspace so the selection goes along. Also in the editor's right-click menu as **Ask Koda**, when text is selected. |
 | Show Chat tab / Show Context tab / Show Abilities tab | Switches the sidebar tab. |

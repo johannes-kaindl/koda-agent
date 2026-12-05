@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { callProviderTool, outcomeFromProvider, type ProviderConfirmPreview, type ToolProviderApi } from "../../../kit/tool-provider";
@@ -27,6 +27,8 @@ import { parseWhere, matchesWhere, describeWhere } from "../core/tools/where";
 import { collectFolderTree, renderTreeBlock } from "../core/tools/tree";
 import { decodeByteTokens } from "../core/tools/decode-byte-tokens";
 import { splitSelectionAffix } from "../../../kit/editor-span";
+import type { ProposalScope } from "../../../kit/critic-proposal";
+import { sameNoteText } from "../../../kit/note-edit";
 import { renderNow } from "../core/prompt/now";
 import { RAHMEN_STANDARD, kappeLesen, type RahmenSchalter } from "../core/agent/rahmen";
 import type { EditorPort, WorkspacePort } from "../core/context/ports";
@@ -49,10 +51,13 @@ export interface VaultPort {
    *  Modell als „existiert nicht" berichtet (gemessen 2026-09-25, `_Koda/Brain`). */
   listFolderPaths(): string[];
   read(path: string): Promise<string>;
+  /** Der Stand, über den ein Ersetzen schreiben würde: bei einer im Quell-Editor offenen Notiz der Editorstand (auch ungespeichert). Fehlt es, gilt `read`. */
+  readCurrent?(path: string): Promise<string>;
   exists(path: string): Promise<boolean>;
   create(path: string, content: string): Promise<void>;
   append(path: string, content: string): Promise<void>;
-  overwrite(path: string, content: string): Promise<void>;
+  /** `expected`: geschrieben wird nur, wenn die Notiz im Zug des Schreibens noch diesen Text trägt (ohne BOM, `\r\n` als `\n`), sonst Wurf. */
+  overwrite(path: string, content: string, expected?: string): Promise<void>;
   /** Frontmatter aus Obsidians metadataCache — `null`, wenn die Notiz keins hat oder
    *  nicht im Cache steht. Bewusst synchron und ohne Dateizugriff: `list_notes` fragt
    *  sonst je Aufruf N Dateien an, und ein Werkzeug gegen teure Pruefschritte darf
@@ -90,6 +95,10 @@ export interface WriteFileRequest {
   /** Klartext, was sich kuenftig aendert — nur bei Skills gesetzt. Additiv: das Modal
    *  zeigt ihn ZUSAETZLICH zur vollstaendigen Vorschau, nie an ihrer Stelle. */
   effect?: string;
+  /** Nur beim Ersetzen: was `oldText` ist (die ganze Datei oder eine Markierung), für die Prüfung in der Notiz. */
+  scope?: ProposalScope;
+  /** Darf ein Ergebnis der Prüfung geschrieben werden? Eine Meldung hält den Prüfdialog offen (Skills: die Beschreibung bleibt). */
+  check?: (text: string) => string | null;
 }
 
 export interface MoveRequest {
@@ -114,7 +123,18 @@ export interface DeleteRequest {
   backlinks: number;
 }
 
-export type ConfirmWritePort = (req: WriteRequest) => Promise<boolean>;
+/** Urteil der Schreibfreigabe: `true`/`false` für ganz oder gar nicht; nach einer Prüfung je Änderung das Ergebnis (`text`, geschrieben wird genau er), dazu eine Meldung und die Rückmeldung
+ *  des Nutzers zum Abgelehnten. `revise`: nichts schreiben, die Rückmeldung steuert die nächste Runde. */
+export type WriteVerdict =
+  | boolean
+  | { ok: true; text?: string; message?: string; feedback?: string }
+  | { ok: false; revise?: boolean; feedback?: string };
+
+export type ConfirmWritePort = (req: WriteRequest) => Promise<WriteVerdict>;
+
+type Asked = { ok: true; text: string | undefined; note: string } | { ok: false; error: string };
+
+const CHANGED_MEANWHILE = "Die Notiz hat sich seit dem Vorschlag geändert — nichts geschrieben. Lies sie neu und ruf erneut auf.";
 
 const SEARCH_CAP = 10;
 /** Endungen, die `read_image` annimmt — dieselbe Menge wie `isImagePath`. */
@@ -467,6 +487,20 @@ export class VaultTools implements ToolRunner {
     return asked === written ? "" : ` — Name an die Dateinamen-Richtlinie angepasst (angefragt: ${asked})`;
   }
 
+  /** Fragt die Freigabe ein und übersetzt das Urteil: die Meldung an das Modell trägt die Rückmeldung des Nutzers, damit sie die nächste Runde steuert. */
+  private async ask(req: WriteRequest): Promise<Asked> {
+    const verdict = await this.confirm(req);
+    if (verdict === true) return { ok: true, text: undefined, note: "" };
+    if (verdict === false) return { ok: false, error: "vom Nutzer abgelehnt" };
+    const feedback = verdict.feedback === undefined || verdict.feedback === "" ? "" : `\n\nRückmeldung des Nutzers:\n${verdict.feedback}`;
+    if (!verdict.ok) return { ok: false, error: `${verdict.revise === true ? "vom Nutzer zur Überarbeitung zurückgegeben — nichts geschrieben" : "vom Nutzer abgelehnt"}${feedback}` };
+    return { ok: true, text: verdict.text, note: `${verdict.message === undefined ? "" : ` — ${verdict.message}`}${feedback}` };
+  }
+
+  private current(path: string): Promise<string> {
+    return this.vault.readCurrent === undefined ? this.vault.read(path) : this.vault.readCurrent(path);
+  }
+
   private async write(path: string, content: string, mode: string): Promise<ToolOutcome> {
     if (mode !== "create" && mode !== "append" && mode !== "replace") {
       return { ok: false, error: `mode muss create|append|replace sein, war: "${mode}"` };
@@ -499,16 +533,29 @@ export class VaultTools implements ToolRunner {
     const effective = mode === "append" && !content.startsWith("\n") ? `\n${content}` : content;
 
     const toMemory = this.memoryAfterReading(norm);
+    let approved = effective;
+    let note = "";
+    // Der Stand, den die Prüfung gezeigt hat: ein Ersetzen schreibt nur über genau ihn (zwischen Zeigen und Schreiben liegt Nutzerzeit).
+    let shown: string | undefined;
     if (toMemory || writePolicy(norm, this.opts.kodaFolder(), mode) === "confirm") {
-      const oldText = exists ? await this.vault.read(norm) : "";
-      const approved = await this.confirm({ kind: "write", path: norm, mode, oldText, newText: effective, ...(toMemory ? { effect: t("confirm.memory.afterReading") } : {}) });
-      if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
+      const oldText = exists ? await this.current(norm) : "";
+      const verdict = await this.ask({
+        kind: "write", path: norm, mode, oldText, newText: effective, ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
+        ...(toMemory ? { effect: t("confirm.memory.afterReading") } : {}),
+      });
+      if (!verdict.ok) return verdict;
+      approved = verdict.text ?? effective;
+      note = verdict.note;
+      if (mode === "replace") {
+        if (!sameNoteText(await this.current(norm), oldText)) return { ok: false, error: CHANGED_MEANWHILE };
+        shown = oldText;
+      }
     }
 
-    if (mode === "create") await this.vault.create(norm, effective);
-    else if (mode === "append") await this.vault.append(norm, effective);
-    else await this.vault.overwrite(norm, effective);
-    return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}` };
+    if (mode === "create") await this.vault.create(norm, approved);
+    else if (mode === "append") await this.vault.append(norm, approved);
+    else await this.vault.overwrite(norm, approved, shown);
+    return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}${note}` };
   }
 
   /** Verschieben und Umbenennen — fuer Obsidian dieselbe Operation, fuer den Nutzer nicht.
@@ -547,8 +594,8 @@ export class VaultTools implements ToolRunner {
         req.effect = t("confirm.move.memoryEffect");
       }
       if (toMemory) req.effect = t("confirm.memory.afterReading");
-      const approved = await this.confirm(req);
-      if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
+      const verdict = await this.ask(req);
+      if (!verdict.ok) return verdict;
     }
 
     await this.vault.move(plan.source, plan.destination);
@@ -566,10 +613,10 @@ export class VaultTools implements ToolRunner {
     const norm = resolveNotePath(path);
     if (!(await this.vault.exists(norm))) return { ok: false, error: `nicht gefunden: "${norm}"` };
 
-    const approved = await this.confirm({
+    const verdict = await this.ask({
       kind: "delete", path: norm, backlinks: this.vault.backlinkCount(norm),
     });
-    if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
+    if (!verdict.ok) return verdict;
 
     await this.vault.trash(norm);
     return { ok: true, content: `in den Papierkorb gelegt: ${norm}` };
@@ -612,15 +659,28 @@ export class VaultTools implements ToolRunner {
 
     // Die Policy wird gefragt, obwohl die Antwort hier feststeht: die Grenze gehoert
     // an EINE Stelle, und diese Zeile bricht auffaellig, wenn sie dort je wegfaellt.
+    let approved = content;
+    let note = "";
+    let shown: string | undefined;
     if (writePolicy(path, this.opts.kodaFolder()) === "confirm") {
-      const oldText = exists ? await this.vault.read(path) : "";
-      const approved = await this.confirm({ kind: "write", path, mode, oldText, newText: content, effect: desc });
-      if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
+      const oldText = exists ? await this.current(path) : "";
+      const verdict = await this.ask({
+        kind: "write", path, mode, oldText, newText: content, effect: desc, ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
+        // Wer in der Prüfung die Beschreibung abwählt, bekäme einen Skill, der nicht mehr lädt.
+        check: (text) => (parseSkill(clean, text).ok ? null : t("confirm.review.skillBroken")),
+      });
+      if (!verdict.ok) return verdict;
+      approved = verdict.text ?? content;
+      note = verdict.note;
+      if (mode === "replace") {
+        if (!sameNoteText(await this.current(path), oldText)) return { ok: false, error: CHANGED_MEANWHILE };
+        shown = oldText;
+      }
     }
 
-    if (mode === "create") await this.vault.create(path, content);
-    else await this.vault.overwrite(path, content);
-    return { ok: true, content: `Skill geschrieben: ${path}` };
+    if (mode === "create") await this.vault.create(path, approved);
+    else await this.vault.overwrite(path, approved, shown);
+    return { ok: true, content: `Skill geschrieben: ${path}${note}` };
   }
 
   /** Der Body eines Skills aus `<Koda-Ordner>/Skills/` — die zweite Stufe des Skill-Ladens.
@@ -673,8 +733,8 @@ export class VaultTools implements ToolRunner {
       const old = await read();
       const next = appendMemoryLine(old, clean, this.opts.today());
       const added = next.startsWith(old) ? next.slice(old.length) : next;
-      const approved = await this.confirm({ kind: "write", path, mode: "append", oldText: old, newText: added, effect: t("confirm.memory.afterReading") });
-      if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
+      const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, effect: t("confirm.memory.afterReading") });
+      if (!verdict.ok) return verdict;
     }
     // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt.
     await this.vault.overwrite(path, appendMemoryLine(await read(), clean, this.opts.today()));
@@ -752,8 +812,10 @@ export class VaultTools implements ToolRunner {
     const rand = splitSelectionAffix(old);
     if (rand.lead !== "" || rand.trail !== "") text = rand.lead + splitSelectionAffix(text).core + rand.trail;
     const toMemory = this.memoryAfterReading(target);
+    let note = "";
     if (toMemory || writePolicy(target, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
-      const req: WriteFileRequest = { kind: "write", path: target, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text };
+      const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
+      const req: WriteFileRequest = { kind: "write", path: target, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...(scope === null ? {} : { scope }) };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer
       // append-artiges Verhalten), aber das Modal zeigte dafuer "append" an — irrefuehrend fuer
       // eine Einfuegung an der Cursor-Position. Die effect-Zeile steht ZUSAETZLICH ueber der
@@ -764,22 +826,35 @@ export class VaultTools implements ToolRunner {
           : "will be inserted at the cursor position, not appended";
       }
       if (toMemory) req.effect = t("confirm.memory.afterReading");
-      const ok = await this.confirm(req);
-      if (!ok) return { ok: false, error: "vom Nutzer abgelehnt" };
-      const activeAfter = ed.path();
-      if (activeAfter === null || activeAfter.toLowerCase() !== target.toLowerCase()) {
-        return { ok: false, error: `Aktiv ist inzwischen ${activeAfter ?? "keine Notiz"}, nicht ${target} — nichts geschrieben.` };
+      const verdict = await this.ask(req);
+      if (!verdict.ok) return verdict;
+      text = verdict.text ?? text;
+      note = verdict.note;
+    }
+    // Der Stand vor dem Schreiben, VOR den letzten Prüfungen: das Sichern wartet, und danach darf zwischen Prüfen und Schreiben nichts mehr liegen.
+    let secured: { done(): Promise<void> } | undefined;
+    try {
+      secured = await ed.secure?.(target);
+    } catch (error) {
+      return { ok: false, error: `Der Stand vor dem Schreiben konnte nicht gesichert werden — nichts geschrieben: ${errorMessage(error)}` };
+    }
+    try {
+      const activeNow = ed.path();
+      if (activeNow === null || activeNow.toLowerCase() !== target.toLowerCase()) {
+        return { ok: false, error: `Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${target} — nichts geschrieben.` };
       }
       if (mode === "replace_selection" && ed.selection() !== old) {
         return { ok: false, error: "Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen." };
       }
+      if (mode === "replace_selection") {
+        ed.replaceSelection(text);
+        return { ok: true, content: `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${target}${note}` };
+      }
+      ed.insertAtCursor(text);
+      return { ok: true, content: `${text.length} Zeichen am Cursor eingefügt in ${target}${note}` };
+    } finally {
+      await secured?.done();
     }
-    if (mode === "replace_selection") {
-      ed.replaceSelection(text);
-      return { ok: true, content: `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${target}` };
-    }
-    ed.insertAtCursor(text);
-    return { ok: true, content: `${text.length} Zeichen am Cursor eingefügt in ${target}` };
   }
 }
 

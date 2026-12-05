@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { t, getLang } from "../../../kit/i18n";
 import { confirmAction } from "../../../kit-obsidian/confirm";
@@ -200,6 +200,16 @@ export class KodaView extends ItemView {
   }
 
   syncContextPanel(): void { this.ctxPanel?.render(); }
+
+  /** Die Modellzeile dieser Ansicht, für den Befehl „Denken umschalten“. */
+  modelRow(): ModelBar | null { return this.bar; }
+
+  /** Text in die Eingabe legen, hinter einen vorhandenen Entwurf (nie ersetzen: Eingaben gehen nicht verloren). */
+  appendInput(text: string): void {
+    this.setTab("chat");
+    this.inputEl.value = this.inputEl.value.trim() === "" ? text : `${this.inputEl.value}\n\n${text}`;
+    this.inputEl.focus();
+  }
   /** Zeichnet den Tab „Fähigkeiten“ und die Statuszeile neu (dort steht der Name der gewählten Arbeit). */
   syncAbilities(): void {
     this.abPanel?.render();
@@ -243,7 +253,9 @@ export class KodaView extends ItemView {
     this.statusIconEl = this.statusEl.createSpan({ cls: "koda-status-icon" });
     this.statusLabelEl = this.statusEl.createSpan({ cls: "koda-status-label" });
 
-    const composer = container.createDiv({ cls: "koda-input-bar" });
+    // Eingabe oben oder unten (Kit-Einstellung „Eingabe-Position“, greift beim nächsten Öffnen): oben steht der Composer vor Statuszeile und Verlauf.
+    const top = this.plugin.settings.chatInputPosition === "top";
+    const composer = container.createDiv({ cls: top ? "koda-input-bar koda-input-top" : "koda-input-bar" });
     // Modell und Denk-Steuerung in einer Zeile (Kit `buildModelBar`) als erstes Kind des Composers: ein DIREKTES Kind, sonst greift der kompakte Composer nicht (CSS `.koda-input-bar > .okit-model-bar`).
     // Der Denk-Knopf ist der des Kits (`thinking-control`, seit obsidian-kit 0.70.1 mit `locked` fuer „immer an“); Kodas Zustand liefert `thinkingBinding()`.
     const think = this.plugin.thinkingBinding();
@@ -276,7 +288,8 @@ export class KodaView extends ItemView {
     // Mit dem uebernommenen Entwurf zieht die Vorschau im Kontext-Tab nach, sonst haengt sie bis zum naechsten Tastendruck am alten Stand.
     if (this.inputEl.value !== "") this.queryDebounce.schedule();
     this.inputEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); }
+      // „Enter sendet“ (Kit-Einstellung, je Taste gelesen): an sendet Enter und Shift+Enter bricht um, aus umgekehrt.
+      if (e.key === "Enter" && (this.plugin.settings.enterSends ? !e.shiftKey : e.shiftKey)) { e.preventDefault(); this.send(); }
     });
     // „/“-Menue (Spec Faehigkeiten § 8): der Baustein haengt seinen Tasten-Listener im Capture an dieses Feld, laeuft also VOR
     // dem Senden-Listener oben und faengt Enter nur bei offener Liste ab; bei geschlossener Liste sendet Enter wie bisher.
@@ -301,6 +314,9 @@ export class KodaView extends ItemView {
     this.archiveBtn = start.createEl("button", { cls: "clickable-icon koda-archive", attr: { type: "button", "aria-label": t("view.archive") } });
     setIcon(this.archiveBtn, "history");
     this.archiveBtn.addEventListener("click", () => { this.plugin.openPastChats(); });
+    const runsBtn = start.createEl("button", { cls: "clickable-icon koda-runs", attr: { type: "button", "aria-label": t("runs.button") } });
+    setIcon(runsBtn, "undo-2");
+    runsBtn.addEventListener("click", () => { this.plugin.openRuns(); });
     // Modus-Dropdown: fuenf Zustaende sind kein Schalter. Ein Zustand, zwei Bedienstellen (Befehle setzen denselben Wert) — syncContextMode zieht nach.
     this.modeEl = composer.createEl("select", { cls: "dropdown koda-mode", attr: { "aria-label": t("context.dropdownAria") } });
     this.modeEl.addEventListener("change", () => {
@@ -313,6 +329,7 @@ export class KodaView extends ItemView {
     this.stopBtn = composer.createEl("button", { text: t("view.stop"), cls: "koda-stop", attr: { type: "button" } });
     this.stopBtn.addEventListener("click", () => this.plugin.stopRun());
     this.syncComposer();
+    if (top) { container.insertBefore(composer, this.logEl); container.insertBefore(this.statusEl, this.logEl); }
   }
 
   /** Neu: gesperrt, solange das Gespraech leer ist und solange ein Lauf laeuft (wer laeuft, drueckt erst Stopp); Verlauf: nur sichtbar, solange der Verlauf an ist; Senden und Stopp teilen sich einen Platz. */

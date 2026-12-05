@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { FileView, MarkdownView, type App, type WorkspaceLeaf } from "obsidian";
 import type { EditorPort, WorkspaceSnapshot } from "../core/context/ports";
 
@@ -75,6 +75,13 @@ export function editorPort(app: App): EditorPort {
     insertAtCursor: (text) => {
       const editor = markdownView(app)?.editor;
       if (editor !== undefined) editor.replaceRange(text, editor.getCursor("to"));
+    },
+    noteScope: () => {
+      const editor = markdownView(app)?.editor;
+      if (editor === undefined) return null;
+      const from = editor.posToOffset(editor.getCursor("from"));
+      const to = editor.posToOffset(editor.getCursor("to"));
+      return from === to ? null : { kind: "selection", note: editor.getValue(), from, to };
     },
   };
 }

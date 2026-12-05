@@ -141,7 +141,7 @@ import { errorMessage } from "../src/vendor/kit/error-message";
 
 const PLUGIN_ID = "koda-agent";
 /** Repo- und Vault-Name sind hier dasselbe Wort — der Staging-Vault heisst wie das Repo. */
-const REPO_NAME = "koda-agent";
+const REPO_NAME = process.env.SMOKE_VAULT ?? "koda-agent";
 const REPO_ROOT = cwd();
 const FIXTURE_DIR = join(REPO_ROOT, "docs/images/fixture");
 const VIEW_TYPE = "koda-agent-view";
@@ -369,6 +369,11 @@ const PUNKTE = [
   "141. Modellzeile folgt der Einstellung (Selbst-Abo): die Wahl über saveSettings() (der Weg des Einstellungs-Tabs) zeichnet das Dropdown auf die neue Gruppe und das neue Modell, ohne dass jemand die Zeile anstößt",
   "142. read_image beschreibt (describeImage von image-to-markdown, Stub): das Text-Modell bekommt die Beschreibung mit Quelle statt des OCR-Texts; scheitert die Beschreibung, springt die Texterkennung ein",
   "143. Befehl context-add-folder oeffnet den Ordner-Dialog des Kits (pickFolder): Abbrechen traegt nichts ein, die Wahl des Ordners Notes traegt genau dessen Notizen in den Kontext ein",
+  "144. Ersetzen (write_note) oeffnet „Aenderungen pruefen“ mit zwei Karten; mit der zweiten abgelehnt wird genau die erste geschrieben, „Gesicherte Laeufe“ holt den Stand davor zurueck",
+  "145. „In der Notiz“: kein Dialog, die Notiz traegt Marken, im Live Preview ist nur der alte Text durchgestrichen",
+  "146. Loeschen (delete_note) sichert den Stand: „Gesicherte Laeufe“ legt die Notiz wieder an",
+  "147. Eingabe: mit „Enter sendet“ aus sendet erst Shift+Enter, und „Eingabe oben“ stellt das Eingabefeld ueber den Verlauf",
+  "148. Notiz-Befehle bei fokussierter eigener Seitenleiste: „Staende dieser Datei“ oeffnet die Notiz des Hauptbereichs, „Gesicherte Laeufe“ ist da, „Aktive Notiz“ traegt sie ein",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -1746,7 +1751,7 @@ async function main(): Promise<void> {
           return idx;
         `);
         if (idx < 0) throw new Error(idx === -2 ? "Fixture-Notiz Notes/Project plan.md fehlt" : "Kulisse nicht hergestellt");
-        const modal = await pollUntil<boolean>(cdp, `return !!document.querySelector(".modal-container .koda-preview");`, 8000);
+        const modal = await pollUntil<boolean>(cdp, `return !!document.querySelector(".modal-container .okit-change-review-modal, .okit-change-review-modal");`, 8000);
         if (!modal) throw new Error("Bestaetigungs-Modal erschien nicht");
         return idx;
       };
@@ -4430,6 +4435,161 @@ async function main(): Promise<void> {
       }
     }
 
+    // --- 144–148. Pruefen je Aenderung, gesicherte Laeufe, „In der Notiz“, Eingabe, Notiz-Befehle bei fokussierter Seitenleiste (Welle 42, Runde A und B) --------
+    // Die Unit-Tests fahren Freigabe und Laeufe gegen Attrappen; ob die Dialoge des Kits im echten Fenster bedienbar sind, die Marken im Live Preview richtig aussehen und die Befehle
+    // bei fokussierter Seitenleiste greifen, zeigt nur Obsidian. Kein Modell: die Werkzeuge laufen ueber `buildTools().run`.
+    {
+      const P144 = PUNKTE.find((x) => x.startsWith("144. "))!;
+      const P145 = PUNKTE.find((x) => x.startsWith("145. "))!;
+      const P146 = PUNKTE.find((x) => x.startsWith("146. "))!;
+      const P147 = PUNKTE.find((x) => x.startsWith("147. "))!;
+      const P148 = PUNKTE.find((x) => x.startsWith("148. "))!;
+      const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+      const NOTIZ = "Notes/Smoke144.md";
+      const ALT = "eins alt\n\nMitte bleibt.\n\nzwei alt\n";
+      const NEU = "eins neu\n\nMitte bleibt.\n\nzwei neu\n";
+      const bilderDir = process.env["KODA_BILDER"] ?? "";
+      const bild = async (name: string, selektor?: string): Promise<void> => {
+        if (bilderDir === "") return;
+        mkdirSync(bilderDir, { recursive: true });
+        for (const dunkel of [false, true]) {
+          await cdp.evaluate(`app.vault.setConfig("theme", ${dunkel ? '"obsidian"' : '"moonstone"'}); app.workspace.trigger("css-change"); return true;`);
+          await new Promise((r) => setTimeout(r, 500));
+          const box = selektor === undefined ? undefined : (await boxOf(cdp, selektor)) ?? undefined;
+          writeFileSync(`${bilderDir}/${name}-${dunkel ? "dunkel" : "hell"}.png`, await capture(cdp, box));
+        }
+        await cdp.evaluate(`app.vault.setConfig("theme", "moonstone"); app.workspace.trigger("css-change"); return true;`);
+      };
+      const themaVorher = await cdp.evaluate<unknown>(`return app.vault.getConfig("theme") ?? "moonstone";`);
+      const lies = (): Promise<string | null> => cdp.evaluate<string | null>(`const f = app.vault.getFileByPath(${JSON.stringify(NOTIZ)}); return f ? await app.vault.read(f) : null;`);
+      const neuAnlegen = (): Promise<unknown> => cdp.evaluate(`
+        app.workspace.getLeavesOfType("markdown").filter((l) => l.view.file?.path === ${JSON.stringify(NOTIZ)}).forEach((l) => l.detach());
+        const alt = app.vault.getFileByPath(${JSON.stringify(NOTIZ)}); if (alt) await app.vault.delete(alt);
+        await app.vault.create(${JSON.stringify(NOTIZ)}, ${JSON.stringify(ALT)}); return true;`);
+      const werkzeug = (name: string, args: unknown): Promise<unknown> => cdp.evaluate(`window.__koda144 = null; ${PL}.buildTools().run(${JSON.stringify(name)}, ${JSON.stringify(args)}).then((r) => { window.__koda144 = r; }); return true;`);
+      const ergebnis = (): Promise<{ ok: boolean; content?: string; error?: string } | null> => pollUntil<{ ok: boolean; content?: string; error?: string }>(cdp, `return window.__koda144;`, 10_000).catch(() => null);
+      const klick = async (selektor: string): Promise<void> => {
+        const da = await pollUntil<boolean>(cdp, `return document.querySelector(${JSON.stringify(selektor)}) ? true : null;`, 8_000).catch(() => null);
+        if (da !== true) throw new Error(`nicht im DOM: ${selektor}`);
+        await cdp.evaluate(`document.querySelector(${JSON.stringify(selektor)}).click(); return true;`);
+        await new Promise((r) => setTimeout(r, 400));
+      };
+      /** „Gesicherte Laeufe“ ueber den Befehl, den juengsten Lauf waehlen, den Rueckhol-Dialog bestaetigen. */
+      const holeZurueck = async (): Promise<string> => {
+        await cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(PLUGIN_ID + ":restore-run")}); return true;`);
+        const zeile = await pollUntil<string>(cdp, `const r = document.querySelector(".okit-snap-modal .okit-vlist-row"); return r ? r.textContent : null;`, 8_000);
+        await klick(".okit-snap-modal .okit-vlist-row");
+        await pollUntil<boolean>(cdp, `return document.querySelectorAll(".modal-container .modal").length > 1 ? true : null;`, 8_000);
+        await cdp.evaluate(`const m = [...document.querySelectorAll(".modal-container .modal")].pop(); m.querySelector(".modal-button-container button.mod-cta").click(); return true;`);
+        await new Promise((r) => setTimeout(r, 900));
+        await schliesseDialog(cdp).catch(() => undefined);
+        return zeile ?? "";
+      };
+
+      // 144: je Aenderung pruefen, Teil annehmen, Rueckholen
+      try {
+        await neuAnlegen();
+        await werkzeug("write_note", { path: NOTIZ, content: NEU, mode: "replace" });
+        const karten = await pollUntil<number>(cdp, `const n = document.querySelectorAll(".okit-change-review-modal .okit-review-card").length; return n > 0 ? n : null;`, 8_000);
+        await bild("pruefen-dialog", ".okit-change-review-modal");
+        await cdp.evaluate(`document.querySelectorAll(".okit-change-review-modal .okit-review-card")[1].querySelector(".okit-review-reject").click(); return true;`);
+        await new Promise((r) => setTimeout(r, 400));
+        await bild("pruefen-dialog-abgelehnt", ".okit-change-review-modal");
+        await klick(".okit-change-review-modal .modal-button-container button.mod-cta");
+        const r = await ergebnis();
+        const geschrieben = await lies();
+        const zeile = await holeZurueck();
+        const zurueck = await lies();
+        const ok = karten === 2 && r?.ok === true && geschrieben === "eins neu\n\nMitte bleibt.\n\nzwei alt\n" && zurueck === ALT;
+        record(P144, ok, `${karten} Karten · Ergebnis ok ${r?.ok} · geschrieben ${JSON.stringify(geschrieben)} · Lauf „${zeile.slice(0, 80)}“ · zurueckgeholt ${zurueck === ALT}`);
+      } catch (error) { record(P144, false, `Abbruch: ${errorMessage(error)}`); }
+      finally { await schliesseDialog(cdp).catch(() => undefined); await schliesseDialog(cdp).catch(() => undefined); }
+
+      // 145: In der Notiz — Marken, kein Dialog, im Live Preview nur der alte Text durchgestrichen
+      const pruefVorher = await cdp.evaluate<string>(`return ${PL}.settings.changeReview;`);
+      try {
+        await neuAnlegen();
+        await cdp.evaluate(`${PL}.settings.changeReview = "in-note";
+          const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit) ?? app.workspace.getLeaf(true);
+          await leaf.openFile(app.vault.getFileByPath(${JSON.stringify(NOTIZ)}), { active: true });
+          await leaf.setViewState({ type: "markdown", state: { file: ${JSON.stringify(NOTIZ)}, mode: "source", source: false }, active: true }); return true;`);
+        await new Promise((r) => setTimeout(r, 900));
+        await werkzeug("write_note", { path: NOTIZ, content: NEU, mode: "replace" });
+        const r = await ergebnis();
+        await new Promise((r) => setTimeout(r, 900));
+        const m = await cdp.evaluate<{ dialog: boolean; text: string; neu: boolean[]; alt: boolean[] }>(`
+          const v = app.workspace.getLeavesOfType("markdown").map((l) => l.view).find((v) => v.file?.path === ${JSON.stringify(NOTIZ)});
+          v.editor.setCursor({ line: 2, ch: 0 }); await new Promise((r) => setTimeout(r, 400));
+          const root = v.contentEl.querySelector(".cm-content");
+          const strich = (el) => { for (let n = el; n && !n.classList.contains("cm-line"); n = n.parentElement) if (getComputedStyle(n).textDecorationLine.includes("line-through")) return true; return false; };
+          return { dialog: !!document.querySelector(".okit-change-review-modal"), text: v.editor.getValue(),
+            neu: [...root.querySelectorAll(".okit-critic-ins")].map(strich), alt: [...root.querySelectorAll(".okit-critic-del")].map(strich) };`);
+        await bild("in-der-notiz");
+        const ok = r?.ok === true && !m.dialog && m.text.includes("{~~") && m.neu.length > 0 && !m.neu.includes(true) && m.alt.length > 0 && !m.alt.includes(false);
+        record(P145, ok, `Ergebnis ok ${r?.ok} · Dialog ${m.dialog} · Notiz ${JSON.stringify(m.text)} · neu durchgestrichen ${m.neu.filter(Boolean).length}/${m.neu.length} · alt ${m.alt.filter(Boolean).length}/${m.alt.length}`);
+      } catch (error) { record(P145, false, `Abbruch: ${errorMessage(error)}`); }
+      finally { await cdp.evaluate(`${PL}.settings.changeReview = ${JSON.stringify(pruefVorher)}; return true;`).catch(() => undefined); await schliesseDialog(cdp).catch(() => undefined); }
+
+      // 146: Loeschen sichert den Stand, „Gesicherte Laeufe“ legt die Notiz wieder an
+      try {
+        await neuAnlegen();
+        await werkzeug("delete_note", { path: NOTIZ });
+        await pollUntil<boolean>(cdp, `return document.querySelector(".modal-container .modal-button-container button") ? true : null;`, 8_000);
+        await cdp.evaluate(`const m = [...document.querySelectorAll(".modal-container .modal")].pop(); const k = [...m.querySelectorAll(".modal-button-container button")]; (k.find((b) => b.classList.contains("mod-destructive") || b.classList.contains("mod-warning")) ?? k.find((b) => b.classList.contains("mod-cta"))).click(); return true;`);
+        const r = await ergebnis();
+        const weg = await lies();
+        const zeile = await holeZurueck();
+        const zurueck = await lies();
+        record(P146, r?.ok === true && weg === null && zurueck === ALT, `Ergebnis ok ${r?.ok} · nach Loeschen ${weg === null ? "weg" : "noch da"} · Lauf „${zeile.slice(0, 80)}“ · wieder angelegt ${zurueck === ALT}`);
+      } catch (error) { record(P146, false, `Abbruch: ${errorMessage(error)}`); }
+      finally { await schliesseDialog(cdp).catch(() => undefined); await schliesseDialog(cdp).catch(() => undefined); }
+
+      // 147: Eingabe — „Enter sendet“ aus und Eingabe oben
+      const eingabeVorher = await cdp.evaluate<{ enter: boolean; pos: string }>(`return { enter: ${PL}.settings.enterSends, pos: ${PL}.settings.chatInputPosition };`);
+      const neueAnsicht = (): Promise<unknown> => cdp.evaluate(`app.workspace.detachLeavesOfType(${JSON.stringify(VIEW_TYPE)}); await new Promise((r) => setTimeout(r, 300)); await ${PL}.activateView(); await new Promise((r) => setTimeout(r, 900)); return true;`);
+      try {
+        await cdp.evaluate(`${PL}.settings.enterSends = false; ${PL}.settings.chatInputPosition = "top"; return true;`);
+        await neueAnsicht();
+        await cdp.evaluate(`window.__koda147 = []; ${attrappe("ask", "(q) => { window.__koda147.push(q); return Promise.resolve(); }")} return true;`);
+        const m = await cdp.evaluate<{ nachEnter: number; nachShift: string[]; oben: boolean }>(`
+          const i = document.querySelector(".koda-input");
+          const taste = (shiftKey) => i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true }));
+          i.value = "smoke 147"; taste(false); const nachEnter = window.__koda147.length;
+          taste(true); await new Promise((r) => setTimeout(r, 200));
+          const bar = document.querySelector(".koda-input-bar").getBoundingClientRect(); const log = document.querySelector(".koda-log").getBoundingClientRect();
+          return { nachEnter, nachShift: [...window.__koda147], oben: bar.bottom <= log.top + 1 };`);
+        await bild("eingabe-oben");
+        record(P147, m.nachEnter === 0 && m.nachShift.length === 1 && m.nachShift[0] === "smoke 147" && m.oben, `nach Enter ${m.nachEnter} gesendet · nach Shift+Enter ${JSON.stringify(m.nachShift)} · Eingabe ueber dem Verlauf ${m.oben}`);
+      } catch (error) { record(P147, false, `Abbruch: ${errorMessage(error)}`); }
+      finally {
+        await cdp.evaluate(`${raeumeAttrappe("ask")} ${PL}.settings.enterSends = ${JSON.stringify(eingabeVorher.enter)}; ${PL}.settings.chatInputPosition = ${JSON.stringify(eingabeVorher.pos)}; return true;`).catch(() => undefined);
+        await neueAnsicht().catch(() => undefined);
+      }
+
+      // 148: Notiz-Befehle bei fokussierter eigener Seitenleiste (die aktive Ansicht ist Koda)
+      try {
+        await neuAnlegen();
+        await cdp.evaluate(`const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit) ?? app.workspace.getLeaf(true); await leaf.openFile(app.vault.getFileByPath(${JSON.stringify(NOTIZ)}), { active: true });
+          await ${PL}.activateView(); const k = app.workspace.getLeavesOfType(${JSON.stringify(VIEW_TYPE)})[0]; app.workspace.setActiveLeaf(k, { focus: true }); document.querySelector(".koda-input").focus(); ${PL}.resetContextSelection(); return true;`);
+        await new Promise((r) => setTimeout(r, 500));
+        const m = await cdp.evaluate<{ aktiv: string; staende: boolean; laeufe: boolean }>(`
+          const c = (id) => app.commands.commands[${JSON.stringify(PLUGIN_ID)} + ":" + id];
+          return { aktiv: app.workspace.activeLeaf?.view.getViewType() ?? "", staende: c("file-versions")?.checkCallback(true) === true, laeufe: !!c("restore-run") };`);
+        await cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(PLUGIN_ID + ":file-versions")}); return true;`);
+        const pfad = await pollUntil<string>(cdp, `return document.querySelector(".okit-snap-modal .okit-snap-path")?.textContent ?? null;`, 8_000).catch(() => null);
+        await bild("staende-dieser-datei", ".okit-snap-modal");
+        await schliesseDialog(cdp);
+        await cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(PLUGIN_ID + ":context-add-active")}); return true;`);
+        await new Promise((r) => setTimeout(r, 400));
+        const kontext = await cdp.evaluate<string[]>(`return [...${PL}.contextManual];`);
+        record(P148, m.aktiv === VIEW_TYPE && m.staende && m.laeufe && pfad === NOTIZ && kontext.includes(NOTIZ), `aktive Ansicht ${m.aktiv} · „Staende dieser Datei“ verfuegbar ${m.staende}, oeffnet ${pfad} · „Gesicherte Laeufe“ ${m.laeufe} · „Aktive Notiz“ traegt ein ${JSON.stringify(kontext)}`);
+      } catch (error) { record(P148, false, `Abbruch: ${errorMessage(error)}`); }
+      finally {
+        await schliesseDialog(cdp).catch(() => undefined);
+        await cdp.evaluate(`${PL}.resetContextSelection(); app.workspace.getLeavesOfType("markdown").filter((l) => l.view.file?.path === ${JSON.stringify(NOTIZ)}).forEach((l) => l.detach()); const f = app.vault.getFileByPath(${JSON.stringify(NOTIZ)}); if (f) await app.vault.delete(f); app.vault.setConfig("theme", ${JSON.stringify(themaVorher)}); app.workspace.trigger("css-change"); return true;`).catch(() => undefined);
+      }
+    }
+
     // --- 59–62. Verbindungs-Bausteine des Kits (Welle 15, obsidian-kit 0.51.2) ----------------
     // Koda behaelt `createChatClient` und tauscht nur Einzelbausteine: Schwaerzung (Chat-Client),
     // Schluesselbund (Endpunkt-Liste/-Aufloesung) und Neutralisierung (Antwort-Rendering). Die
@@ -4467,7 +4627,7 @@ async function main(): Promise<void> {
           return idx;
         `);
         if (idx < 0) throw new Error("Kulisse nicht hergestellt");
-        const modal = await pollUntil<boolean>(cdp, `return !!document.querySelector(".modal-container .koda-preview");`, 15_000);
+        const modal = await pollUntil<boolean>(cdp, `return !!document.querySelector(".modal-container .okit-change-review-modal, .okit-change-review-modal");`, 15_000);
         if (!modal) throw new Error("Bestaetigungs-Modal erschien nicht");
         await clickReal(cdp, `document.querySelector(".modal-container .modal-button-container button:last-child") ?? null`);
         await pollUntil<boolean>(cdp, `return app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].busy ? null : true;`, 20_000);

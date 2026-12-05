@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -118,7 +118,17 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "confirm.move.ok": "Move",
   "confirm.rename.ok": "Rename",
   "confirm.delete.ok": "Move to trash",
-  "confirm.delete.hint": "Goes to the trash as configured for this vault — usually recoverable.",
+  "confirm.delete.hint": "Goes to the trash as configured for this vault. Koda keeps a copy first: restore it from the list of saved runs.",
+  "confirm.review.skillBroken": "Without a description in the frontmatter the skill no longer loads.",
+  "review.nothingInFolder": "files that steer Koda are reviewed before writing",
+  "review.revisePrompt": "Revise {0} based on these notes from the review in the note. Replace the whole note and write it without change marks:\n\n{1}",
+  "runs.op.create": "Koda created {0}",
+  "runs.op.append": "Koda appended to {0}",
+  "runs.op.replace": "Koda replaced {0}",
+  "runs.op.move": "Koda moved {0} to {1}",
+  "runs.op.delete": "Koda deleted {0}",
+  "runs.op.editor": "Koda edited {0} in the editor",
+  "runs.button": "Saved runs",
   "cmd.open": "Open chat",
   "cmd.newChat": "Start new chat",
   "cmd.openPastChats": "Open past chats…",
@@ -486,7 +496,17 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "confirm.move.ok": "Verschieben",
   "confirm.rename.ok": "Umbenennen",
   "confirm.delete.ok": "In den Papierkorb",
-  "confirm.delete.hint": "Landet im Papierkorb, wie für diesen Vault eingestellt — in der Regel wiederherstellbar.",
+  "confirm.delete.hint": "Landet im Papierkorb, wie für diesen Vault eingestellt. Koda sichert vorher den Stand: zurückholen über „Gesicherte Läufe“.",
+  "confirm.review.skillBroken": "Ohne Beschreibung im Frontmatter lädt der Skill nicht mehr.",
+  "review.nothingInFolder": "Dateien, die Koda steuern, werden vor dem Schreiben geprüft",
+  "review.revisePrompt": "Überarbeite {0} nach diesen Anmerkungen aus der Prüfung in der Notiz. Ersetze die ganze Notiz und schreib sie ohne Änderungsmarken:\n\n{1}",
+  "runs.op.create": "Koda hat {0} angelegt",
+  "runs.op.append": "Koda hat an {0} angehängt",
+  "runs.op.replace": "Koda hat {0} ersetzt",
+  "runs.op.move": "Koda hat {0} nach {1} verschoben",
+  "runs.op.delete": "Koda hat {0} gelöscht",
+  "runs.op.editor": "Koda hat {0} im Editor geändert",
+  "runs.button": "Gesicherte Läufe",
   "cmd.open": "Chat öffnen",
   "cmd.newChat": "Neues Gespräch beginnen",
   "cmd.openPastChats": "Vergangene Chats öffnen…",

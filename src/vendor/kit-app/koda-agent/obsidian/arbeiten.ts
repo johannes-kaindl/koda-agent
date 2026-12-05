@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/arbeiten.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/arbeiten.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Arbeiten lesen und schreiben (Obsidian-Schicht zu `src/core/abilities/`). Gelesen wird ueber Obsidians
  * `metadataCache` — das Frontmatter ist dort schon geparst, verschachtelte Maps inklusive; der Kit-Parser
  * `parseFrontmatter` kennt nur flache Strings. Geschrieben wird per `processFrontMatter`: der Text unter dem

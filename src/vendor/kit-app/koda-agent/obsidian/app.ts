@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import "../strings";
 import { getLang, t } from "../../../kit/i18n";
@@ -61,13 +61,20 @@ import type { ChatRecord } from "../../../kit/chat-archive";
 import { parseSkill, type Skill } from "../core/skills/skill";
 import type { Selection } from "../core/skills/select";
 import { CONTEXT_AUTO_K_MAX, CONTEXT_AUTO_K_MIN, CONTEXT_LINK_DEPTH_MAX, CONTEXT_LINK_DEPTH_MIN, DEFAULT_SETTINGS, type KodaSettings } from "../core/settings-types";
-import { VaultTools, type VaultPort } from "./vault-tools";
+import { VaultTools, type ConfirmWritePort, type VaultPort } from "./vault-tools";
 import { readRetrievalApi } from "./retrieval";
 import { readDescribeApi, readImageGenApi, readOcrApi } from "../../../kit-obsidian/capability-apis";
 import { createImageUrlResolver } from "./image-urls";
 import { chooseImageMode, textResult, type ImageMode } from "../core/tools/images";
 import { guessFromName } from "../../../kit/capabilities";
-import { confirmWrite } from "./confirm-write";
+import { createWriteConfirm } from "./confirm-write";
+import { kodaRunLabel, secureEditorWrite, securedVaultPort } from "./runs";
+import { registerCriticReview } from "../../../kit-obsidian/critic-review-view";
+import { createInNoteReview } from "../../../kit-obsidian/in-note-review";
+import { registerThinkingCommand } from "../../../kit-obsidian/model-bar";
+import { addRunListCommand, addSnapshotBrowserCommand, openRunList } from "../../../kit-obsidian/snapshot-browser";
+import { readNoteText, swapNote } from "../../../kit/note-edit";
+import { obsidianWritePorts } from "../../../kit-obsidian/write-ports";
 import { estimateTokens } from "../core/agent/compaction/estimate";
 import { contextUsage, type ContextUsage } from "../core/chat/context-usage";
 import { KodaView, VIEW_TYPE_KODA } from "./view";
@@ -927,7 +934,14 @@ export class KodaApp {
         return true;
       },
     });
-    this.addCommand({ id: "toggle-thinking", name: t("cmd.toggleThinking"), callback: () => void this.runInView(() => this.thinkingBinding().toggle()) });
+    // Kit-Befehl „Denken umschalten“ (Kennung `toggle-thinking` wie bisher, ein Tastenkürzel hält): er wirkt auf die Modellzeile der offenen Ansicht und sagt das Ergebnis an.
+    registerThinkingCommand(this.plugin, () => this.views()[0]?.modelRow() ?? null, { strings: { lang: this.promptLang() } });
+    // Rückweg (Kit): alle gesicherten Läufe und die Stände der aktiven Datei.
+    const snapshots = { pluginId: this.manifest.id, strings: { lang: this.promptLang() }, runLabel: kodaRunLabel };
+    addRunListCommand(this.plugin, snapshots);
+    addSnapshotBrowserCommand(this.plugin, snapshots);
+    // „In der Notiz prüfen“: Ansicht, Befehl und Marken im Editor; „Überarbeiten“ legt die Anmerkungen in die Eingabe.
+    registerCriticReview(this.plugin, { strings: () => ({ lang: this.promptLang() }), revise: (source, text) => this.reviseInChat(source.path, text) });
     for (const mode of AVAILABLE_MODES) {
       this.addCommand({
         id: `context-mode-${mode}`,
@@ -1050,6 +1064,11 @@ export class KodaApp {
   /** Die Plattformfrage von `activateView`, als eigene Methode, damit der GUI-Smoke sie am Desktop-Fenster umlegen kann (Pruefpunkt 116) statt `emulateMobile` zu rufen, das Obsidian neu laedt. */
   isMobileDevice(): boolean { return Platform.isMobile; }
 
+  /** „Gesicherte Läufe“ (Knopf in der Knopfreihe, wie der Befehl). */
+  openRuns(): void {
+    openRunList(this.app, { pluginId: this.manifest.id, strings: { lang: this.promptLang() }, runLabel: kodaRunLabel });
+  }
+
   async activateView(): Promise<void> {
     // Wo Koda öffnet, entscheidet der Kit-Baustein (Entscheidung Johannes 2026-11-02): Handy und Tablet als Tab im Hauptbereich, ein in der Schublade gespeichertes Blatt wandert dorthin; der Desktop bleibt in der rechten Seitenleiste.
     // Der Chat hält seinen Zustand im Plugin (`chatLog`, `session`), nicht im Blatt: das Schließen des Schubladen-Blatts verliert nichts.
@@ -1123,6 +1142,37 @@ export class KodaApp {
     return chooseImageMode(guessFromName(this.sentModel()).vision, readOcrApi(this.app) !== null || readDescribeApi(this.app) !== null);
   }
 
+  /** Die Freigabe jedes Schreibens, einmal gebaut (die Prüfung merkt sich die Entscheidungen zum selben Vorschlag). */
+  private confirmCache: ConfirmWritePort | null = null;
+  private writeConfirm(): ConfirmWritePort {
+    this.confirmCache ??= createWriteConfirm(this.app, {
+      mode: () => this.settings.changeReview,
+      lang: () => this.promptLang(),
+      kodaFolder: () => this.settings.kodaFolder,
+      inNote: createInNoteReview({ strings: () => ({ lang: this.promptLang() }) }),
+      takeRevision: (path) => {
+        if (this.revising !== path) return false;
+        this.revising = null;
+        return true;
+      },
+    });
+    return this.confirmCache;
+  }
+
+  /** Aus der Prüfung in der Notiz zur Überarbeitung gegeben: die Anweisung liegt in der Eingabe (angehängt, nie ersetzt); erst die gesendete Frage schärft die Prüfung ({@link revising}). */
+  private pendingRevision: string | null = null;
+  /** Der Pfad, dessen offene Marken der nächste Vorschlag dieses Laufs ersetzen darf. */
+  private revising: string | null = null;
+
+  async reviseInChat(path: string, notes: string): Promise<void> {
+    const prompt = t("review.revisePrompt", path, notes);
+    this.pendingRevision = path;
+    await this.activateView();
+    const view = this.views()[0];
+    if (view !== undefined) view.appendInput(prompt);
+    else this.draft = this.draft === "" ? prompt : `${this.draft}\n\n${prompt}`;
+  }
+
   /** Nur die Namen — was der GUI-Smoke braucht (Pruefpunkt 17). */
   currentToolNames(): string[] {
     return this.currentToolDefs().map((d) => d.name);
@@ -1140,6 +1190,8 @@ export class KodaApp {
         if (f === null) throw new Error(`nicht gefunden: ${p}`);
         return this.app.vault.cachedRead(f);
       },
+      // Der Stand, den die Prüfung zeigt und über den geschrieben wird: im Quell-Editor offen gilt der Editorstand (Kit `readNoteText`, dieselbe Quelle wie `swapNote`).
+      readCurrent: (p) => readNoteText(obsidianWritePorts(this.app), p),
       exists: async (p) => this.app.vault.getFileByPath(p) !== null,
       create: async (p, c) => {
         await this.ensureParents(p);
@@ -1150,8 +1202,15 @@ export class KodaApp {
         if (f === null) throw new Error(`nicht gefunden: ${p}`);
         await this.app.vault.append(f, c);
       },
-      overwrite: async (p, c) => {
+      overwrite: async (p, c, expected) => {
         const f = this.app.vault.getFileByPath(p);
+        if (expected !== undefined) {
+          // Nach einer Prüfung: nur über genau den gezeigten Stand, im offenen Editor als ein Strg+Z.
+          const r = await swapNote(obsidianWritePorts(this.app), p, expected, c);
+          if (r.kind === "stale") throw new Error("Die Notiz hat sich seit der Prüfung geändert — nichts geschrieben. Lies sie neu.");
+          if (r.kind === "error") throw r.error instanceof Error ? r.error : new Error(String(r.error));
+          return;
+        }
         if (f === null) {
           await this.ensureParents(p);
           await this.app.vault.create(p, c);
@@ -1204,7 +1263,8 @@ export class KodaApp {
         return n;
       },
     };
-    return new VaultTools(vaultPort, (req) => confirmWrite(this.app, req), {
+    // Jeder Schreibvorgang bekommt vorher einen Lauf (Kit `run-snapshot`): „Gesicherte Läufe“ und „Stände dieser Datei“ holen ihn zurück.
+    return new VaultTools(securedVaultPort(this.app, this.manifest.id, vaultPort), this.writeConfirm(), {
       kodaFolder: () => this.settings.kodaFolder,
       today: () => renderLocalDate(realClock.now()),
       now: () => realClock.now(),
@@ -1221,7 +1281,7 @@ export class KodaApp {
         snapshot: () => readWorkspace(this.app, VIEW_TYPE_KODA),
         linesAround: (r) => linesAround(this.app, r),
       },
-      editor: editorPort(this.app),
+      editor: { ...editorPort(this.app), secure: (p) => secureEditorWrite(this.app, this.manifest.id, p) },
       openNote: (linktext) => this.app.workspace.openLinkText(linktext, "", false),
       lang: () => this.promptLang(),
       contextFrontmatterChars: () => this.settings.contextFrontmatterChars,
@@ -1477,6 +1537,9 @@ export class KodaApp {
 
   async ask(question: string): Promise<void> {
     if (this.busy) return;
+    // Nur die Frage, die den überarbeiteten Pfad nennt, darf dessen offene Marken ersetzen; jede andere verwirft die Vormerkung.
+    this.revising = this.pendingRevision !== null && question.includes(this.pendingRevision) ? this.pendingRevision : null;
+    this.pendingRevision = null;
     this.busy = true;
     this.liveText = ""; this.liveReasoning = "";
     this.lastNotice = null;

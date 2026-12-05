@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/context/ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.130.0, src/apps/koda-agent/core/context/ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Vertraege zwischen Kern und Obsidian-Adapter (Spec E3). Pure: nur Typen. */
 
 export interface ActiveNote {
@@ -31,6 +31,10 @@ export interface EditorPort {
   selection(): string;
   replaceSelection(text: string): void;
   insertAtCursor(text: string): void;
+  /** Sichert die Notiz vor einem Schreiben in den Editor; `done` danach. Wirft, wenn nicht gesichert werden kann. */
+  secure?(path: string): Promise<{ done(): Promise<void> }>;
+  /** Die Markierung als Stelle in der Notiz (Editorform, `\n`), für die Prüfung in der Notiz; `null` ohne Markierung. */
+  noteScope?(): { kind: "selection"; note: string; from: number; to: number } | null;
 }
 
 /** Die Link-Nachbarschaft einer Notiz. Beide Richtungen kommen aus Obsidians
