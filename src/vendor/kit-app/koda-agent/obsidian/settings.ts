@@ -1,0 +1,622 @@
+// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
+// der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
+// wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
+//
+// Muster uebernommen aus `3d-codeblocks/src/obsidian/settings.ts` (minimale Form: reine
+// Controls) + `vault-rag/src/settings.ts` (render-Hatch fuer die Endpunkt-Liste — dort
+// das Erst-Exemplar der Hatch-Mechanik, REGISTRY „Zweigleisige deklarative Settings —
+// eine-Wahrheit-Walker").
+//
+// Die Endpunkt-Liste selbst kommt seit 2026-08-28 aus dem Kit (`buildEndpointList`).
+// Hier stand davor ein Eigenbau mit der Begruendung „gegenueber vault-rag bewusst
+// abgespeckt: kein Erreichbarkeits-Ping, keine Modell-Liste, kein Test-Button (MVP-
+// Schnitt)". Die Begruendung war zu diesem Zeitpunkt seit Wochen hinfaellig — alle drei
+// Verzichte hatte die QoL-Schicht zurueckgenommen —, nur hatte sie das niemand nachgeprueft.
+// Merksatz fuer den naechsten Sonderweg: eine Ausnahme verfaellt nicht mit ihrem Grund.
+// Wer eine deklariert, nennt die Bedingung, unter der sie endet (UI-STANDARD §1a).
+
+import {
+  Notice,
+  PluginSettingTab,
+  Setting,
+  type App,
+  type SettingDefinitionItem,
+} from "obsidian";
+import { t, getLang } from "../../../kit/i18n";
+import { githubHelpUrls, helpSettingDefinition } from "../../../kit-obsidian/help-setting";
+import { chatArchiveSettingDefinitions, type ChatArchiveSettingKey } from "../../../kit-obsidian/chat-archive-settings";
+import { resolveChatArchiveStrings } from "../../../kit/chat-archive-strings";
+import { linkSettingDefinitions, resolveLinkSettingsStrings, type LinkSettingKey } from "../../../kit-obsidian/link-settings";
+import { modeLabel } from "../core/context/labels";
+import { AVAILABLE_MODES } from "../core/context/types";
+import { settingBodyHost, refreshSettingsTab } from "../../../kit-obsidian/settings_walker";
+import { rowModel, type EndpointConfig } from "../../../kit/endpoint_config";
+import { effectiveContext, type ModelContext } from "../../../kit/model-context";
+import { buildEndpointList, type EndpointListStrings } from "../../../kit-obsidian/endpoint-list";
+import { buildEndpointSourceSection, findEndpointManager, type EndpointSourceSectionStrings } from "../../../kit-obsidian/endpoint-source";
+import { createModelListCache, type ModelListCache, type ModelListClient } from "../../../kit/model-list-cache";
+import { ENDPOINT_PRESETS } from "../../../kit/endpoint_diagnostics";
+import type { EndpointStatus } from "../../../kit/endpoint_diagnostics";
+import { endpointStatusView } from "../core/llm/endpoint-status-view";
+import { readToolProviderRejections } from "../../../kit-obsidian/tool-providers";
+import { readOffers } from "./providers";
+import { renderSkillDefaults } from "./skill-defaults";
+import { renderPromptRow, renderToolList, type ModelControlCtx } from "./model-control";
+import { PromptPreviewModal } from "./prompt-modal";
+import { readImageGenApi } from "../../../kit-obsidian/capability-apis";
+import { readRetrievalApi } from "./retrieval";
+import {
+  DEFAULT_SETTINGS,
+  validateKodaSettings,
+  MAX_ROUNDS_LIMIT,
+  TIMEOUT_SEC_MIN,
+  TIMEOUT_SEC_MAX,
+  TIMEOUT_SEC_STEP,
+  SKILL_BUDGET_MIN,
+  SKILL_BUDGET_MAX,
+  SKILL_BUDGET_STEP,
+  LIST_ROWS_MIN,
+  LIST_ROWS_MAX,
+  LIST_ROWS_STEP,
+  IMAGE_MAX_KB_MIN,
+  IMAGE_MAX_KB_MAX,
+  IMAGE_MAX_KB_STEP,
+  COMPACT_AT_MIN,
+  COMPACT_AT_MAX,
+  COMPACT_AT_STEP,
+  KEEP_TOOLS_MIN,
+  KEEP_TOOLS_MAX,
+  SUMMARY_PCT_MIN,
+  SUMMARY_PCT_MAX,
+  CONTEXT_SELECTION_MIN,
+  CONTEXT_SELECTION_MAX,
+  CONTEXT_SELECTION_STEP,
+  CONTEXT_TABS_MIN,
+  CONTEXT_TABS_MAX,
+  CONTEXT_FRONTMATTER_MIN,
+  CONTEXT_FRONTMATTER_MAX,
+  CONTEXT_FRONTMATTER_STEP,
+  CONTEXT_BUDGET_MIN,
+  CONTEXT_BUDGET_MAX,
+  CONTEXT_BUDGET_STEP,
+  CONTEXT_LINK_DEPTH_MIN,
+  CONTEXT_LINK_DEPTH_MAX,
+  CONTEXT_AUTO_K_MIN,
+  CONTEXT_AUTO_K_MAX,
+  type KodaSettings,
+} from "../core/settings-types";
+import type { KodaApp } from "./app";
+
+export class KodaSettingsTab extends PluginSettingTab {
+  constructor(
+    app: App,
+    private readonly koda: KodaApp,
+  ) {
+    super(app, koda.plugin);
+  }
+
+  // ── Die eine Wahrheit ────────────────────────────────────────────────────
+  // Der Generic-Parameter bindet jeden `key` an ein echtes Settings-Feld: ein
+  // Tippfehler bricht den Build, statt zur Laufzeit stumm ins Leere zu greifen
+  // (der Host liest den Wert nur ueber getControlValue). Die Endpunkt-Liste hat
+  // keinen Skalar-`key` (sie ist ein Array komplexer Objekte) und ist deshalb ein
+  // `render`-Hatch statt eines `control` — die einzige Stelle in dieser Datei, die
+  // die klassische Setting-API direkt aufruft statt vom deklarativen Host bedient
+  // zu werden.
+  getSettingDefinitions(): SettingDefinitionItem<keyof KodaSettings>[] {
+    return [
+      // UI-STANDARD §8: die Hilfe-Zeile steht vor jeder anderen Zeile.
+      helpSettingDefinition({
+        ...githubHelpUrls("koda-agent"),
+        texts: {
+          name: t("settings.help.name"),
+          desc: t("settings.help.desc"),
+          openDocs: t("settings.help.openDocs"),
+          reportIssue: t("settings.help.reportIssue"),
+        },
+      }),
+      {
+        name: t("settings.endpoints"),
+        desc: t("settings.endpoints.desc"),
+        render: (setting) => this.renderEndpointSource(setting),
+      },
+      {
+        name: t("settings.suppress"),
+        // "Chat" ist Loanword-Stil (Kit-Vorlage: "{feature}-Call" statt "{feature}-Aufruf")
+        // und bleibt in beiden Sprachen gleich — kein getLang()-Branch noetig.
+        desc: t("settings.suppress.desc", "Chat"),
+        control: { type: "toggle", key: "suppressThinking" },
+      },
+      {
+        name: t("settings.folder"),
+        desc: t("settings.folder.desc"),
+        control: { type: "folder", key: "kodaFolder" },
+      },
+      {
+        name: t("settings.rounds"),
+        desc: t("settings.rounds.desc"),
+        control: { type: "slider", key: "maxRounds", min: 1, max: MAX_ROUNDS_LIMIT, step: 1 },
+      },
+      {
+        name: t("settings.timeout"),
+        desc: t("settings.timeout.desc"),
+        control: {
+          type: "slider",
+          key: "timeoutSec",
+          min: TIMEOUT_SEC_MIN,
+          max: TIMEOUT_SEC_MAX,
+          step: TIMEOUT_SEC_STEP,
+        },
+      },
+      {
+        name: t("settings.skillBudget"),
+        desc: t("settings.skillBudget.desc"),
+        control: {
+          type: "slider",
+          key: "skillBudgetChars",
+          min: SKILL_BUDGET_MIN,
+          max: SKILL_BUDGET_MAX,
+          step: SKILL_BUDGET_STEP,
+        },
+      },
+      {
+        name: t("settings.skills"),
+        render: (setting) => { renderSkillDefaults(setting, {
+          readSkills: () => this.koda.readSkills(),
+          setDefault: (n, m) => this.koda.setSkillDefault(n, m),
+        }); },
+      },
+      {
+        name: t("settings.skillHint"),
+        desc: t("settings.skillHint.desc"),
+        control: { type: "toggle", key: "skillHintInHistory" },
+      },
+      {
+        name: t("settings.saveThinking"),
+        desc: t("settings.saveThinking.desc"),
+        control: { type: "toggle", key: "saveThinking" },
+      },
+      {
+        name: t("settings.listRows"),
+        desc: t("settings.listRows.desc"),
+        control: {
+          type: "slider",
+          key: "listNotesMaxRows",
+          min: LIST_ROWS_MIN,
+          max: LIST_ROWS_MAX,
+          step: LIST_ROWS_STEP,
+        },
+      },
+      {
+        name: t("settings.imageMax"),
+        desc: t("settings.imageMax.desc"),
+        control: {
+          type: "slider",
+          key: "imageMaxKb",
+          min: IMAGE_MAX_KB_MIN,
+          max: IMAGE_MAX_KB_MAX,
+          step: IMAGE_MAX_KB_STEP,
+        },
+      },
+      {
+        // Eigene Gruppe: alles, was beobachtbares Verdichtungs-Verhalten steuert. Der
+        // deklarative Host kennt keine aufklappbaren Gruppen — eine Ueberschrift ist, was
+        // beide Renderpfade koennen.
+        type: "group",
+        heading: t("settings.compaction"),
+        items: [
+          {
+            name: t("settings.contextWindow"),
+            desc: t("settings.contextWindow.desc"),
+            control: { type: "number", key: "contextWindowTokens" },
+          },
+          {
+            name: t("settings.compactAt"),
+            desc: t("settings.compactAt.desc"),
+            control: { type: "slider", key: "compactAtPercent", min: COMPACT_AT_MIN, max: COMPACT_AT_MAX, step: COMPACT_AT_STEP },
+          },
+          {
+            name: t("settings.keepTools"),
+            desc: t("settings.keepTools.desc"),
+            control: { type: "slider", key: "keepToolResults", min: KEEP_TOOLS_MIN, max: KEEP_TOOLS_MAX, step: 1 },
+          },
+          {
+            name: t("settings.summarize"),
+            desc: t("settings.summarize.desc"),
+            control: { type: "toggle", key: "summarizeEnabled" },
+          },
+          {
+            name: t("settings.summaryLen"),
+            desc: t("settings.summaryLen.desc"),
+            control: { type: "slider", key: "summaryPercent", min: SUMMARY_PCT_MIN, max: SUMMARY_PCT_MAX, step: 1 },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("settings.context"),
+        items: [
+          {
+            name: t("settings.contextMode"),
+            desc: t("settings.contextMode.desc"),
+            control: {
+              type: "dropdown",
+              key: "contextModeDefault",
+              // Dieselben Labels wie das Dropdown im Chat — ein Wortlaut, zwei Bedienstellen.
+              // Alle fuenf Modi sind gebaut; Vault als *Default* ist auch ohne vault-rag erlaubt —
+              // der Chat faellt beim Start auf Arbeitsplatz zurueck, wenn vault-rag fehlt
+              // (`onLayoutReady` in main.ts).
+              options: Object.fromEntries(AVAILABLE_MODES.map((m) => [m, modeLabel(m, getLang() === "de" ? "de" : "en")])),
+            },
+          },
+          {
+            name: t("settings.contextSelection"),
+            desc: t("settings.contextSelection.desc"),
+            control: { type: "slider", key: "contextSelectionChars", min: CONTEXT_SELECTION_MIN, max: CONTEXT_SELECTION_MAX, step: CONTEXT_SELECTION_STEP },
+          },
+          {
+            name: t("settings.contextTabs"),
+            desc: t("settings.contextTabs.desc"),
+            control: { type: "slider", key: "contextTabsMax", min: CONTEXT_TABS_MIN, max: CONTEXT_TABS_MAX, step: 1 },
+          },
+          {
+            name: t("settings.contextFrontmatter"),
+            desc: t("settings.contextFrontmatter.desc"),
+            control: { type: "slider", key: "contextFrontmatterChars", min: CONTEXT_FRONTMATTER_MIN, max: CONTEXT_FRONTMATTER_MAX, step: CONTEXT_FRONTMATTER_STEP },
+          },
+          {
+            name: t("settings.contextBudget"),
+            desc: t("settings.contextBudget.desc"),
+            control: { type: "slider", key: "contextBudgetChars", min: CONTEXT_BUDGET_MIN, max: CONTEXT_BUDGET_MAX, step: CONTEXT_BUDGET_STEP },
+          },
+          {
+            name: t("settings.contextLinkDepth"),
+            desc: t("settings.contextLinkDepth.desc"),
+            control: { type: "slider", key: "contextLinkDepth", min: CONTEXT_LINK_DEPTH_MIN, max: CONTEXT_LINK_DEPTH_MAX, step: 1 },
+          },
+          {
+            name: t("settings.contextAutoK"),
+            desc: readRetrievalApi(this.app) === null ? `${t("settings.contextAutoK.desc")} ${t("settings.contextAutoK.noRag")}` : t("settings.contextAutoK.desc"),
+            control: { type: "slider", key: "contextAutoK", min: CONTEXT_AUTO_K_MIN, max: CONTEXT_AUTO_K_MAX, step: 1 },
+          },
+          {
+            name: t("settings.contextKeep"),
+            desc: t("settings.contextKeep.desc"),
+            control: { type: "toggle", key: "contextKeepChoices" },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("settings.modelControl"),
+        items: [
+          // `name` ist bei der nativen 1.13-API Pflicht (Suchindex) — `renderPromptRow`/
+          // `renderToolList` setzen ihn intern noch einmal, das ist idempotent (wie bei
+          // `renderModelPicker`).
+          { name: t("settings.prompt"), render: (setting, group) => renderPromptRow(setting, this.modelCtx(), group) },
+          // Block-Body statt Ausdrucks-Body: `renderToolList` gibt die Zeilen-Handles
+          // zurueck (Fix-Runde 1), die Definition erwartet aber `void | (() => void)` —
+          // der Aufrufer hier braucht sie nicht und darf den Rueckgabewert ignorieren.
+          { name: t("settings.tools"), render: (setting) => { renderToolList(setting, this.modelCtx()); } },
+        ],
+      },
+      // „Links und Bilder in Antworten“ (Kit `link-settings`, UI-STANDARD §8): zwei Schalter, beide aus. Die Ansicht liest sie je Antwort (`view.ts`, `guardOptions`).
+      {
+        type: "group",
+        heading: resolveLinkSettingsStrings({ lang: getLang() }).heading,
+        items: linkSettingDefinitions({
+          allowObsidianLinks: this.koda.settings.allowObsidianLinks,
+          allowLocalImages: this.koda.settings.allowLocalImages,
+          strings: { lang: getLang() },
+          onChange: async (key: LinkSettingKey, value: boolean) => { this.koda.settings[key] = value; await this.koda.saveSettings(); },
+        }),
+      },
+      // „Vergangene Chats“ (Kit `chat-archive`, UI-STANDARD §8): Ordner und Aufbewahrung. Vorgabe aus (0); eine Änderung der Aufbewahrung sagt es dem Plugin, damit der Verlauf-Knopf folgt.
+      {
+        type: "group",
+        heading: resolveChatArchiveStrings({ lang: getLang() }).settingsHeading,
+        items: chatArchiveSettingDefinitions({
+          app: this.app,
+          folder: this.koda.settings.chatFolder,
+          keep: this.koda.settings.chatKeep,
+          defaultFolder: `${this.koda.manifest.name}/Chats`,
+          configDir: this.app.vault.configDir,
+          strings: { lang: getLang() },
+          onChange: async (key: ChatArchiveSettingKey, value: string | number) => {
+            if (key === "folder") this.koda.settings.chatFolder = String(value);
+            else this.koda.settings.chatKeep = Number(value);
+            await this.koda.saveSettings();
+            this.koda.syncChatArchive();
+          },
+        }),
+      },
+      {
+        name: t("settings.fallback"),
+        desc: t("settings.fallback.desc"),
+        control: { type: "toggle", key: "textFallback" },
+      },
+      {
+        name: t("settings.language"),
+        control: {
+          type: "dropdown",
+          key: "language",
+          // Sprachnamen bleiben nativ (kein t()) — Konvention fuer Sprachwahl-Dropdowns:
+          // "Deutsch" heisst so, egal in welcher UI-Sprache man gerade steht.
+          options: { auto: "Auto", de: "Deutsch", en: "English" },
+        },
+      },
+      {
+        name: t("settings.startup"),
+        desc: t("settings.startup.desc"),
+        control: { type: "toggle", key: "openOnStartup" },
+      },
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    return (this.koda.settings as unknown as Record<string, unknown>)[key];
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    // Immer durch validateKodaSettings: das ist die einzige Stelle, die Muellwerte
+    // abfaengt (z.B. maxRounds ausserhalb 1..MAX_ROUNDS_LIMIT). Der deklarative
+    // Host validiert nur den Typ, nicht unsere Grenzen.
+    // Der zweite Einsatz als SCHREIBpfad ist kein Nebengebrauch: das Kit-Modul
+    // dahinter (vendor/kit/settings_schema.ts) ist ausdruecklich idempotent und
+    // genau dafuer gebaut — validateSettings(D, { ...settings, [key]: value }).
+    this.koda.settings = validateKodaSettings({ ...this.koda.settings, [key]: value });
+    await this.koda.saveSettings();
+  }
+
+  /** Kit-Vertrag von `ModelListCache`: der Cache haelt Promises und ueberlebt jeden
+   *  Tab-Neuaufbau bewusst — verworfen wird er erst, wenn der Tab wirklich zugeht.
+   *  Ohne diesen Aufruf bliebe ein einmal als „nicht erreichbar" gemessener Endpunkt
+   *  fuer die restliche Sitzung so stehen: wer seinen LLM-Server erst danach startet
+   *  und die Einstellungen erneut oeffnet, saehe dauerhaft den alten Zustand.
+   *  NICHT aus `refreshUi()` heraus aufrufen — das ist ein Neuaufbau, kein Schliessen. */
+  hide(): void {
+    this.modelCache.clear();
+    this.contextCache.clear();
+    super.hide();
+  }
+
+  /** Re-Render des Tabs nach einer Endpunkt-Mutation. */
+  private refreshUi(): void {
+    refreshSettingsTab(this);
+  }
+
+  /** Kontext fuer die Modell-Steuerung (`renderPromptRow`/`renderToolList`). Eine
+   *  Hilfsmethode statt eines Feldes: `relatedAvailable` haengt an den Anbietern,
+   *  die bei JEDEM Aufruf frisch gelesen werden, weil vault-rag zur Laufzeit an- und ausgehen
+   *  kann — ein einmal gebauter Kontext wuerde das nicht mehr sehen. */
+  private modelCtx(): ModelControlCtx {
+    const offers = readOffers(this.app, this.koda.promptLang());
+    return {
+      settings: this.koda.settings,
+      save: () => this.koda.saveSettings(),
+      refresh: () => this.refreshUi(),
+      // `related_notes` gehoert vault-rag: ob das Lesewerkzeug da ist, sagt der Anbieter, nicht Kodas Liste.
+      relatedAvailable: offers.some((o) => o.tools.some((tool) => tool.name === "related_notes")),
+      imagesAvailable: { read: this.koda.imageMode() !== "none", generate: readImageGenApi(this.app) !== null },
+      providers: {
+        offers,
+        rejections: readToolProviderRejections(this.app),
+      },
+      openPreview: () => { new PromptPreviewModal(this.app, this.koda).open(); },
+    };
+  }
+
+  // ── Endpunkt-Liste (render-Hatch auf den Kit-Baustein) ───────────────────
+
+  /** Endpunkte: ist der LLM Endpoint Manager installiert, steht davor der Schalter „vom Manager nehmen“ (Opt-in,
+   *  Default aus); an → der Manager-Abschnitt des Kits (Endpunkt, Modell, Import), sonst die lokale Liste. Ohne
+   *  Manager sieht der Nutzer genau das, was er vor dem Schalter sah. */
+  private renderEndpointSource(setting: Setting): void {
+    const host = settingBodyHost(setting);
+    if (findEndpointManager(this.app) === null) { this.renderEndpointList(host); return; }
+    new Setting(host)
+      .setName(t("settings.source.useManager"))
+      .setDesc(t("settings.source.useManager.desc"))
+      .addToggle((tg) => tg.setValue(this.koda.settings.useEndpointManager).onChange((v) => {
+        void this.setControlValue("useEndpointManager", v).then(() => { this.refreshUi(); });
+      }));
+    if (!this.koda.settings.useEndpointManager) { this.renderEndpointList(host); return; }
+    buildEndpointSourceSection({
+      app: this.app,
+      containerEl: host,
+      capability: "chat",
+      transports: ["http", "anthropic"],
+      caller: "koda-agent",
+      choice: () => this.koda.settings.choice,
+      setChoice: async (c) => {
+        this.koda.settings = validateKodaSettings({ ...this.koda.settings, choice: c });
+        await this.koda.saveSettings();
+      },
+      local: () => this.koda.settings.endpoints,
+      pluginId: this.koda.manifest.id,
+      renderLocalList: () => { this.renderEndpointList(host); },
+      rerender: () => { this.refreshUi(); },
+      strings: this.sourceStrings(),
+    });
+  }
+
+  private sourceStrings(): EndpointSourceSectionStrings {
+    const e = this.endpointStrings();
+    return {
+      managed: t("settings.source.managed"),
+      managedDesc: t("settings.source.managedDesc"),
+      openManager: t("settings.source.openManager"),
+      pickEndpoint: t("settings.source.pick"),
+      automatic: t("settings.source.automatic"),
+      importLocal: t("settings.source.import"),
+      imported: (r) => t("settings.source.imported", String(r.added.length), String(r.merged.length), String(r.skipped.length)),
+      importFailed: t("settings.source.importFailed"),
+      saveFailed: t("settings.source.saveFailed"),
+      model: t("settings.source.model"),
+      modelHint: (key) => (key === "" ? "" : t(`settings.model.hint.${key}`)),
+      savedSuffix: e.savedSuffix,
+      refreshModels: e.refreshModels,
+    };
+  }
+
+  /** render-Hatch: delegiert an `buildEndpointList` (obsidian-kit@0.27.0). Bis 0.7.1 stand
+   *  hier ein Eigenbau — begruendet als „gegenueber vault-rag bewusst abgespeckt: kein
+   *  Erreichbarkeits-Ping, keine Modell-Liste, kein Test-Knopf (MVP-Schnitt)". Alle drei
+   *  Verzichte waren laengst zurueckgenommen (QoL-Schicht), die Begruendung galt also nicht
+   *  mehr, waehrend der Eigenbau stehenblieb. Gemessen am 2026-08-28: das Kit-Modul entstand
+   *  am 08.08., Kodas Fassung am 05.08. — es war kein Design-Entscheid, sondern die aeltere
+   *  Linie, die niemand nachgezogen hat (UI-STANDARD §8 fuehrt den Baustein als verbindlich).
+   *
+   *  Zwei Kodas-Gotchas sind in der Zentrale bereits richtig geloest und deshalb kein Grund
+   *  fuer einen Sonderweg: der Status sitzt in `controlEl` statt als `setText` im `descEl`,
+   *  und Knoepfe schalten ueber `buttonEl.disabled` statt `setDisabled()` (beides
+   *  Renderer-Endlosschleifen, 2026-08-06, `_docs/docs/obsidian-api-gotchas.md`). */
+  private renderEndpointList(host: HTMLElement): void {
+    buildEndpointList({
+      containerEl: host,
+      label: t("settings.endpoints"),
+      desc: t("settings.endpoints.desc"),
+      placeholder: t("settings.addEndpoint"),
+      strings: this.endpointStrings(),
+      cache: this.modelCache,
+      get: () => this.koda.settings.endpoints,
+      set: (eps) => {
+        this.koda.settings = validateKodaSettings({ ...this.koda.settings, endpoints: eps });
+      },
+      active: () => this.koda.settings.endpoints[0]?.url ?? null,
+      clientFor: (cfg) => this.endpointClient(cfg),
+      save: () => this.koda.saveSettings(),
+      // Koda haelt keine stehende Verbindung — es gibt nichts wiederherzustellen. Der
+      // Kit-Vertrag verlangt den Callback trotzdem, weil andere Consumer (vault-rag) beim
+      // Endpunktwechsel ihren Index neu anbinden muessen.
+      reconnect: () => Promise.resolve(),
+      rerender: () => { this.refreshUi(); },
+      presets: ENDPOINT_PRESETS,
+      // Kontextlaenge unter der Zeile (obsidian-kit 0.56.0). Dieselbe Abfrage wie die Fenster-
+      // Uebernahme in `endpointClient().probe()`: beide gehen durch `contextInfo`, sodass je Zeile
+      // und Modell nur EINE Anfrage laeuft. „Modelle neu laden“ verwirft den Eintrag.
+      modelContext: {
+        load: (cfg) => this.contextInfo(cfg),
+        invalidate: (cfg) => { this.contextCache.delete(this.contextKey(cfg)); },
+      },
+      // Schluessel liegen im Schluesselbund (`app.secretStorage`), nicht in data.json; ein noch
+      // vorhandener Klartext-Schluessel wandert beim Zeichnen der Liste dorthin.
+      app: this.app,
+      pluginId: this.koda.manifest.id,
+    });
+  }
+
+  /** Client GENAU dieser Zeile. `probe()` traegt zusaetzlich Kodas Kontextfenster-Uebernahme:
+   *  meldet der Server ein Fenster und steht das Feld noch auf dem Default, wird es
+   *  eingetragen (Regel ohne Flag — wer bewusst kleiner eingestellt hat, wird nicht
+   *  ueberschrieben). Das haengt hier und nicht im Kit, weil es Kodas Compaction betrifft
+   *  und kein Endpunkt-Thema ist: der Kit-Baustein weiss nichts von Verdichtung. */
+  private endpointClient(cfg: EndpointConfig): { probe(): Promise<EndpointStatus> } & ModelListClient {
+    return {
+      probe: async (): Promise<EndpointStatus> => {
+        const status = await this.koda.probe(cfg);
+        if (!status.reachable) return status;
+        const ctx = effectiveContext(await this.contextInfo(cfg));
+        if (ctx !== null && this.koda.settings.contextWindowTokens === DEFAULT_SETTINGS.contextWindowTokens) {
+          await this.setControlValue("contextWindowTokens", ctx);
+          // Die Notice ueberlebt einen Redraw, das eben gesetzte Status-Icon nicht — sie ist
+          // deshalb die einzige Meldung, auf die hier Verlass ist.
+          new Notice(t("settings.probe.contextApplied", ctx));
+          // BEWUSST kein `refreshUi()`. Bis 0.7.1 stand hier einer, weil der Eigenbau nur
+          // auf Klick prüfte und sonst nie neu zeichnete. Der Kit-Editor ruft `clientFor(cfg)`
+          // dagegen fuer JEDE Zeile schon beim Zeichnen (Modell-Liste vorladen) — ein Redraw
+          // aus dem Probe-Ergebnis heraus traefe damit den Aufbau, der ihn ausgeloest hat,
+          // und zwar ungefragt beim blossen Oeffnen der Einstellungen. Ein Flag „gerade im
+          // Aufbau" hilft nicht: `probe()` ist asynchron und laeuft lange nach dem
+          // Aufbau. Der Wert ist gespeichert, die Notice meldet ihn, das Zahlenfeld zieht
+          // beim naechsten Aufbau nach.
+        }
+        return status;
+      },
+      listModels: async (): Promise<string[]> => (await this.koda.probeModels(cfg)).models,
+    };
+  }
+
+  /** Der Textbaustein-Satz fuer den Kit-Editor — das Kit formuliert nicht selbst.
+   *  Wortlaut uebernommen aus `vault-crews/src/obsidian/settings.ts` (2026-08-28): derselbe
+   *  Baustein soll in beiden Plugins dasselbe sagen. */
+  private endpointStrings(): EndpointListStrings {
+    return {
+      addPlaceholder: t("settings.addEndpoint"),
+      apiKeyPlaceholder: t("settings.endpoints.apiKeyPlaceholder"),
+      modelPlaceholder: t("settings.endpoints.modelPlaceholder"),
+      ariaUrl: t("settings.endpoints.aria.url"),
+      ariaAdd: t("settings.endpoints.aria.add"),
+      ariaApiKey: (url) => t("settings.endpoints.aria.apiKey", url),
+      ariaModel: (url) => t("settings.endpoints.aria.model", url),
+      modelHint: (key) => (key === "" ? "" : t(`settings.model.hint.${key}`)),
+      savedSuffix: t("settings.model.savedSuffix"),
+      emptyModel: t("settings.endpoints.emptyModel"),
+      contextText: (c) => c.loadedContextLength !== undefined && c.maxContextLength !== undefined
+        ? t("settings.endpoints.context.both", c.loadedContextLength.toLocaleString(getLang()), c.maxContextLength.toLocaleString(getLang()))
+        : c.loadedContextLength !== undefined
+          ? t("settings.endpoints.context.loaded", c.loadedContextLength.toLocaleString(getLang()))
+          : t("settings.endpoints.context.max", (c.maxContextLength ?? 0).toLocaleString(getLang())),
+      refreshModels: t("settings.model.fetch"),
+      moveToFront: t("settings.endpoints.moveToFront"),
+      remove: t("settings.remove"),
+      // {content} ist NICHT sprachneutral (anders als {feature} oben): EN baeckt "your"
+      // in die Vorlage ein ("with your {0}"), DE nicht — der deutsche Fuellwert traegt
+      // Possessiv+Kasus deshalb selbst (Kit-Kopfkommentar explain-texts.ts).
+      thirdParty: t("settings.endpoints.thirdParty", getLang() === "de" ? "deinen Nachrichten" : "messages"),
+      probing: t("settings.probe.testing"),
+      // Ueber `kind` statt ueber das Kit-Feld `klartext`: das Kit formuliert nur auf
+      // Deutsch, Koda spricht beide Sprachen. `endpointStatusView` macht genau das.
+      statusTooltip: (status) => endpointStatusView(status).tooltip,
+      role: (role) =>
+        role.kind === "active"
+          ? t("settings.endpoints.role.active")
+          : role.kind === "unreachable"
+            ? t("settings.endpoints.role.unreachable")
+            : role.kind === "skipped-model"
+              ? t("settings.endpoints.role.modelMismatch")
+              : role.kind === "search-only"
+                ? t("settings.endpoints.role.searchOnly")
+                : t("settings.endpoints.role.standby", String(role.position)),
+      warnings: (ws) => ws.map((w) => t(`settings.endpoints.warn.${w.rule}`)).join(" · "),
+      presetTooltip: (preset) => t("settings.endpoints.preset", preset.label),
+      presetLabel: (preset) => t("settings.endpoints.presetAdd", preset.label),
+      checkConnection: t("settings.probe"),
+      saveFailed: t("settings.endpoints.saveFailed"),
+      secretSaved: t("settings.endpoints.secretSaved"),
+      secretChange: t("settings.endpoints.secretChange"),
+      secretClear: t("settings.endpoints.secretClear"),
+      secretUnavailable: t("settings.endpoints.secretUnavailable"),
+    };
+  }
+
+  // ── Modellauswahl ──────────────────────────────────────────────────────────
+  //
+  // Das Modell steht je Endpunkt-Zeile (Kit `buildEndpointList`); ein globales Feld gibt es
+  // nicht mehr (Welle 17).
+
+  /** Modell-Listen je Endpunkt-Zeile. Gehoert der Lebensdauer des Tabs, nicht dem Render —
+   *  deshalb Feld und nicht lokal. Wird in `hide()` verworfen (Kit-Vertrag: sonst bleibt ein
+   *  einmal als nicht erreichbar gemessener Endpunkt die ganze Sitzung so stehen). */
+  private modelCache: ModelListCache = createModelListCache();
+
+  /** Kontextlaenge je Zeile und Modell, geteilt zwischen Anzeige und Fenster-Uebernahme. Wie
+   *  `modelCache` in `hide()` verworfen. Misslungene Abfragen (null) bleiben stehen, bis neu
+   *  geladen wird: ein Server, der nichts meldet, wird nicht bei jedem Redraw neu gefragt. */
+  private contextCache = new Map<string, Promise<ModelContext | null>>();
+  private contextKey(cfg: EndpointConfig): string { return `${cfg.url}|${rowModel(cfg)}`; }
+  private contextInfo(cfg: EndpointConfig): Promise<ModelContext | null> {
+    const key = this.contextKey(cfg);
+    let hit = this.contextCache.get(key);
+    if (!hit) {
+      hit = this.koda.probeContextInfo(cfg).catch(() => null);
+      this.contextCache.set(key, hit);
+    }
+    return hit;
+  }
+}
+
+/** Kit-Status → Oberflaechentext. Bewusst ueber `kind` statt ueber das mitgelieferte
+ *  `klartext`-Feld: das Kit formuliert nur auf Deutsch, Koda spricht beide Sprachen.
+ *  Nur `unknown` traegt eine rohe Serverzeile, die durchgereicht wird. */

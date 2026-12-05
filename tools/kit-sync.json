@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.126.0"
+      "ref": "573f163f"
     },
     "code-kit": {
-      "ref": "0.105.0"
+      "ref": "0.106.1"
     }
   },
   "targets": [
@@ -212,6 +212,323 @@
         [
           "../src/vendor/code-kit/pure/",
           "../../../src/vendor/kit/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent",
+      "source": "obsidian-kit",
+      "from": "src/apps/koda-agent",
+      "modules": [
+        "css",
+        "index",
+        "strings"
+      ],
+      "vendorJson": "src/vendor/kit-app",
+      "rewrite": [
+        [
+          "../../vendor/code-kit/pure/",
+          "../../kit/"
+        ],
+        [
+          "../../vendor/code-kit/web/",
+          "../../kit/"
+        ],
+        [
+          "../../pure/",
+          "../../kit/"
+        ],
+        [
+          "../../obsidian/",
+          "../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../vendor/code-kit/pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../vendor/code-kit/web/",
+          "../../../kit/"
+        ],
+        [
+          "../../../pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../obsidian/",
+          "../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/abilities",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/abilities",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/agent",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/agent",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/agent/compaction",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/agent/compaction",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../../vendor/code-kit/pure/",
+          "../../../../../kit/"
+        ],
+        [
+          "../../../../../vendor/code-kit/web/",
+          "../../../../../kit/"
+        ],
+        [
+          "../../../../../pure/",
+          "../../../../../kit/"
+        ],
+        [
+          "../../../../../obsidian/",
+          "../../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/chat",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/chat",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/context",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/context",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/llm",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/llm",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/memory",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/memory",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/prompt",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/prompt",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/skills",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/skills",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/core/tools",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/core/tools",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../../vendor/code-kit/pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../vendor/code-kit/web/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../pure/",
+          "../../../../kit/"
+        ],
+        [
+          "../../../../obsidian/",
+          "../../../../kit-obsidian/"
+        ]
+      ]
+    },
+    {
+      "dir": "src/vendor/kit-app/koda-agent/obsidian",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/koda-agent/obsidian",
+      "vendorJson": false,
+      "rewrite": [
+        [
+          "../../../vendor/code-kit/pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../vendor/code-kit/web/",
+          "../../../kit/"
+        ],
+        [
+          "../../../pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../obsidian/",
+          "../../../kit-obsidian/"
         ]
       ]
     }

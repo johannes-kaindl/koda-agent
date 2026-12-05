@@ -6,7 +6,7 @@ import { laufeAufgabe, type Arm, type LaufErgebnis } from "../scripts/messrahmen
 import { bericht, passHochK } from "../scripts/messrahmen/auswertung";
 import type { LaufSpur } from "../scripts/messrahmen/pruefer";
 import { MODELL_ABLENKER, MODELL_TREFFER, PROJEKT_NOTIZEN, startStand } from "../scripts/messrahmen/vault-stand";
-import { isChatMessage } from "../src/core/agent/types";
+import { isChatMessage } from "../src/vendor/kit-app/koda-agent/core/agent/types";
 
 let attrappe: Attrappe;
 beforeAll(async () => { attrappe = await starteAttrappe(); });

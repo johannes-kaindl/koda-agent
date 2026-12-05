@@ -1,0 +1,196 @@
+// vendored from obsidian-kit@0.127.1, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
+   Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
+   ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
+   Form `LlmResult`, an der Loop, Kompaktierung und Lab-Meldung haengen. Streaming, Tool-Call-
+   Puffer, Idle-Frist, Abbruch und Fehlerkoerper-Lesen liegen im Kit — Kodas alter Client war die
+   Vorlage dieser Extraktion (Welle 11: rueckgetauscht).
+   Kein Obsidian-Import: der Transport wird injiziert (`chat-transport` liefert XHR). */
+import { createChatClient, JIT_FIRST_CHUNK_TIMEOUT_MS, type ChatResult, type ChatWireMessage, type SseTransport } from "../../../kit-obsidian/chat-client";
+import { resolveRequestParams, type FamilyId, type ThinkingLevel } from "../../../kit/sampling-profiles";
+import { isAlwaysOnThinker, suppressParams } from "../../../kit/reasoning";
+import type { EndpointTransport } from "../../../kit/endpoint-source";
+// Anzeige- und Request-Seite treffen dieselbe Entscheidung — deshalb EINE Definition,
+// im uebernommenen Toggle-Modul (REGISTRY: „wer nur die Anzeige uebernimmt, hat die Haelfte").
+import { effectiveSuppress } from "../core/chat/thinking-binding";
+import { realClock, type ClockPort } from "../../../kit-obsidian/clock";
+import { toWireMessages, type ChatMessage, type ToolCall } from "../core/agent/types";
+import { toWireTools, type ToolDef } from "../core/tools/defs";
+import { ChatHttpError, chatErrorMessage } from "../core/llm/chat-error";
+
+export type { SseTransport };
+
+export interface ChatConfig {
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  suppressThinking: boolean;
+  /** Die gewaehlte Denkstufe (`low` bis `max`) bei angeschaltetem Denken; fehlt sie oder ist sie `null`, gilt der Modellstandard (HTTP sendet nichts, Claude `medium`). */
+  thinkingLevel?: ThinkingLevel | null;
+  /** Verbindungsart des aufgelösten Endpunkts; fehlt sie, gilt HTTP (lokale Zeile). */
+  transport?: EndpointTransport;
+  /** Familie des Modells (Manager-Tabelle oder Namensrater); nur für Anthropic gelesen. */
+  family?: FamilyId | null;
+}
+
+/** Transporte für Endpunkte mit `transport: "anthropic"` (native Messages-API): der Strom und, wenn der XHR
+ *  ausfällt, ein Rückfall über Obsidians `requestUrl` (CORS-frei). Beide teilen EINEN Zustand (Denkblöcke,
+ *  Modell-Liste), sonst fehlt dem Rückfall das Denken der Werkzeug-Runde. */
+export interface AnthropicTransports { primary: SseTransport; fallback?: SseTransport }
+
+export type LlmResult =
+  | { ok: true; content: string; toolCalls: ToolCall[]; finishReason?: string; reasoning?: string; model?: string }
+  | { ok: false; kind: "aborted" | "http" | "network" | "timeout" | "overflow" | "truncated"; detail: string; partial: string };
+
+export const DEFAULT_TIMEOUT_MS = 120_000;
+/** LM Studio streamt Tool-Call-Argumente nicht, es puffert sie: der Kopf-Chunk (`id`, `name`,
+ *  leere Argumente) kommt, sobald der Name feststeht, danach kein Byte, bis die kompletten
+ *  Argumente auf einmal folgen — die Stille entspricht der vollen Generierungszeit der
+ *  Argumente (llm-setup `6f75737`, `docs/reference/setup.md` § „Tool-Calls im Stream").
+ *  Das normale Idle-Timeout wuerde einen gesunden Schreib-Call darin abbrechen; ab dem
+ *  Kopf-Chunk gilt deshalb eine laengere Frist — Groessenordnung von OpenCodes
+ *  `chunkTimeout`-Default (llm-setup `docs/explanation/qwen3.8-27b-toolcall-loop.md`
+ *  § „Gegenmittel"). Sie kommt aus dem Kit (`DEFAULT_TOOL_CALL_IDLE_TIMEOUT_MS`, 900 000 ms): Koda hatte denselben Wert als eigene
+ *  Konstante gesetzt, „damit ein Kit-Default sie nicht still verschieben kann“. Dieser Grund traegt nicht — das Kit ist auf eine feste
+ *  Ref gepinnt und jede Aenderung des Defaults steht im Kit-CHANGELOG, die Pin-Hebung ist der Ort, an dem man sie liest. Zwei
+ *  Konstanten fuer denselben Wert waeren Drift (Welle 24). */
+
+/** Kit-Ergebnis → Kodas `LlmResult`. Der Text von `detail` ist hier deutsch und bleibt es: der
+ *  Kit-Client liefert Servermeldung bzw. englischen Kurztext, den Satz baut der Konsument. */
+function toLlmResult(r: ChatResult): LlmResult {
+  if (r.ok) {
+    return {
+      ok: true,
+      content: r.content,
+      toolCalls: r.toolCalls,
+      ...(r.finishReason !== undefined ? { finishReason: r.finishReason } : {}),
+      // Das Kit liefert "" statt fehlend — der Loop und die Sitzung unterscheiden „kein reasoning".
+      ...(r.reasoning !== "" ? { reasoning: r.reasoning } : {}),
+      // Das Modell, das der SERVER nennt (Alias, Router) — Grundlage des Kontextfenster-Hinweises.
+      ...(r.model !== undefined && r.model !== "" ? { model: r.model } : {}),
+    };
+  }
+  const partial = r.partial;
+  switch (r.kind) {
+    case "aborted":
+      return { ok: false, kind: "aborted", detail: "stream aborted", partial };
+    case "timeout": {
+      const seconds = /^no data for (.+)s$/.exec(r.detail)?.[1];
+      return { ok: false, kind: "timeout", detail: seconds !== undefined ? `keine Antwort seit ${seconds}s` : r.detail, partial };
+    }
+    case "network":
+      return { ok: false, kind: "network", detail: chatErrorMessage(new Error(r.detail)), partial };
+    case "truncated":
+      return { ok: false, kind: "truncated", detail: "finish_reason: length, kein Text", partial: "" };
+    case "http":
+    case "overflow": {
+      // Ein echter Nicht-2xx-Status bekommt Kodas deutschen Text samt Serverbegruendung.
+      // Status 2xx heisst „der Server meldete Erfolg, der Koerper ist ein Fehler" — dort waere
+      // „Anfrage abgelehnt (HTTP 200)" falsch, die Servermeldung selbst ist die Auskunft.
+      const failedStatus = r.status !== undefined && (r.status < 200 || r.status >= 300);
+      const detail = failedStatus ? chatErrorMessage(new ChatHttpError(r.status ?? 0, r.body ?? "")) : r.detail;
+      return { ok: false, kind: r.kind, detail, partial };
+    }
+  }
+}
+
+/** Anfrage-Parameter. HTTP-Endpunkte bekommen Kodas feste Werte. Für die Messages-API von Anthropic
+ *  baut das Profil `claude` sie: kein `temperature` (auf Claude 4.7 und neuer ein HTTP 400), die Tiefe
+ *  des Denkens als `effort` — „aus“ ist dort `low`, weil Claude das Denken nicht abschalten lässt —
+ *  und kein festes `max_tokens` (es schließt das adaptive Denken ein; fehlt es, setzt der Transport die
+ *  Grenze des Modells). */
+function paramsFor(cfg: ChatConfig, suppress: boolean): Record<string, unknown> {
+  const chosen = cfg.thinkingLevel ?? null;
+  if (cfg.transport === "anthropic") {
+    return resolveRequestParams({ family: cfg.family ?? null, mode: "agent", backend: "anthropic", thinking: suppress ? "off" : (chosen ?? "medium"), model: cfg.model }).params;
+  }
+  return {
+    temperature: 0.2,
+    // 2048 reichte nicht fuer ein write_note mit ~9 KB Text (~2000 Tokens allein fuer den
+    // Inhalt). Vorlaeufiger Wert — die Sampling-Spec (Design-Session obsidian-kit-d8) legt
+    // Budgets spaeter je Modus fest; llm-setup empfahl mindestens 8192, siehe Befundnotiz
+    // "Tool-Use-Budget und Gemma-Schemas" 2026-09-23.
+    max_tokens: 8192,
+    ...suppressParams(suppress),
+    ...httpEffort(cfg.model, suppress, chosen),
+  };
+}
+
+/** Eine gewaehlte Stufe geht an HTTP-Endpunkte als `reasoning_effort`, damit das Dropdown der Modellzeile nichts verspricht, was nicht ankommt. Ohne eigene Wahl und bei ausgeschaltetem Denken
+ *  ist es leer (der Draht bleibt wie vor der Chat-Zeile); ein Modell, das immer denkt (gpt-oss), bekommt nie eine Stufe von einem anderen Modell (der Knopf ist dort gesperrt). `xhigh` und `max` gibt es
+ *  nur bei Claude, ein gespeicherter Wert von dort wird fuer lokale Modelle `high` (die Liste eines lokalen Modells endet dort). `minimal` (code-kit 0.65.0) bietet nur gpt-oss an, das hier nie eine Stufe bekommt; ein gespeichertes
+ *  `minimal` wird fuer jedes andere lokale Modell `low`, wie die Tabelle des Kits es fuer jede Familie ausser gpt-oss tut. */
+function httpEffort(model: string, suppress: boolean, chosen: ThinkingLevel | null): Record<string, unknown> {
+  if (suppress || chosen === null || chosen === "off" || isAlwaysOnThinker(model)) return {};
+  return { reasoning_effort: chosen === "xhigh" || chosen === "max" ? "high" : chosen === "minimal" ? "low" : chosen };
+}
+
+export class KodaChatClient {
+  private readonly chat: ReturnType<typeof createChatClient>;
+  private readonly chatAnthropic: ReturnType<typeof createChatClient> | null;
+
+  constructor(
+    transport: SseTransport,
+    timeoutMs: number = DEFAULT_TIMEOUT_MS,
+    clock: ClockPort = realClock,
+    anthropic?: AnthropicTransports,
+  ) {
+    // Kein `fallbackTransport`, bewusst: ein Chat, den der Server per Origin-Pruefung (CORS)
+    // abweist, soll als „Probe gruen, Chat rot" sichtbar bleiben (`error.chatBlocked`), statt
+    // still ohne Stream weiterzulaufen — der Nutzer soll den Server richtig einstellen.
+    const timeouts = {
+      clock,
+      idleTimeoutMs: timeoutMs,
+      // Ein JIT-ladendes Modell schweigt Minuten, bevor der erste Chunk kommt; die Idle-Frist
+      // (Default 300 s) gilt sonst auch dafuer. Die Idle-Einstellung bleibt die Untergrenze.
+      firstChunkTimeoutMs: Math.max(timeoutMs, JIT_FIRST_CHUNK_TIMEOUT_MS),
+    };
+    this.chat = createChatClient({ transport, ...timeouts });
+    // Anders als beim lokalen Server mit Fallback: ein CORS-Block ist bei Anthropic nichts, was der Nutzer
+    // einstellen koennte, und der Rueckfall ueber den Hauptprozess macht die Antwort moeglich.
+    this.chatAnthropic = anthropic === undefined ? null : createChatClient({
+      transport: anthropic.primary,
+      ...(anthropic.fallback !== undefined ? { fallbackTransport: anthropic.fallback } : {}),
+      ...timeouts,
+    });
+  }
+
+  async complete(
+    cfg: ChatConfig,
+    messages: ChatMessage[],
+    tools: ToolDef[],
+    onToken: (t: string) => void,
+    onReasoning: (t: string) => void,
+    signal: AbortSignal,
+    // Nur der Status-Zeile gedacht (UI-STANDARD §8 Status-Indikator): feuert einmal je
+    // Tool-Call-Index, sobald dessen Name feststeht — also genau am Kopf-Chunk, bevor die
+    // lange Stille der gepufferten Argumente beginnt. Optional, weil kein Aufrufer sie
+    // BRAUCHT (der Timeout-Wechsel haengt nicht daran).
+    onToolCallHead?: (name: string) => void,
+    // Aufgeloeste Bild-URLs (Pfad → Data-URL) fuer Tool-Ergebnisse mit Bild; ohne sie geht
+    // jede Nachricht als reiner Text (siehe `toWireMessages`).
+    imageUrls?: ReadonlyMap<string, string>,
+    // Gemma 4 ohne Öffner: der bisher gezeigte Antworttext war Denken und wird verworfen (obsidian-kit 0.60.3).
+    onContentReset?: () => void,
+  ): Promise<LlmResult> {
+    const transport = cfg.transport ?? "http";
+    if (transport !== "http" && (transport !== "anthropic" || this.chatAnthropic === null)) {
+      return { ok: false, kind: "network", detail: `Der Endpunkt braucht eine Verbindungsart, die Koda nicht unterstützt (${transport}).`, partial: "" };
+    }
+    const chat = transport === "anthropic" && this.chatAnthropic !== null ? this.chatAnthropic : this.chat;
+    const suppress = effectiveSuppress(cfg.model, cfg.suppressThinking);
+    const result = await chat.complete({
+      endpoint: { url: cfg.endpoint, ...(cfg.apiKey === "" ? {} : { apiKey: cfg.apiKey }) },
+      model: cfg.model,
+      messages: toWireMessages(messages, imageUrls) as ChatWireMessage[],
+      params: paramsFor(cfg, suppress),
+      tools: tools.length > 0 ? toWireTools(tools) : [],
+      signal,
+      onToken,
+      onReasoning,
+      ...(onToolCallHead !== undefined ? { onToolCallHead } : {}),
+      ...(onContentReset !== undefined ? { onContentReset } : {}),
+    });
+    return toLlmResult(result);
+  }
+}

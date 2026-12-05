@@ -11,8 +11,8 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_SETTINGS } from "../../src/core/settings-types";
-import { KodaChatClient } from "../../src/llm/KodaChatClient";
+import { DEFAULT_SETTINGS } from "../../src/vendor/kit-app/koda-agent/core/settings-types";
+import { KodaChatClient } from "../../src/vendor/kit-app/koda-agent/obsidian/KodaChatClient";
 import { AUFGABEN } from "./aufgaben";
 import { starteAttrappe } from "./attrappe";
 import { bericht } from "./auswertung";

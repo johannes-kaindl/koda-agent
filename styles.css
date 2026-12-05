@@ -1,3 +1,4 @@
+/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.127.1, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 .koda-root { display: flex; flex-direction: column; height: 100%; }
 .koda-log {
   flex: 1; overflow-y: auto; padding: var(--size-4-2);

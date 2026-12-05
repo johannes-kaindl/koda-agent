@@ -5,11 +5,11 @@
  *   npm run lab:tools
  *   npm run lab:tools -- --endpoint http://127.0.0.1:11434 --model qwen3:8b
  */
-import { KodaChatClient, type SseTransport } from "../src/llm/KodaChatClient";
+import { KodaChatClient, type SseTransport } from "../src/vendor/kit-app/koda-agent/obsidian/KodaChatClient";
 import { extractModelIds } from "../src/vendor/kit/endpoint_diagnostics";
-import { TOOL_DEFS } from "../src/core/tools/defs";
-import { parseTextToolCall } from "../src/core/agent/text-fallback";
-import type { ChatMessage } from "../src/core/agent/types";
+import { TOOL_DEFS } from "../src/vendor/kit-app/koda-agent/core/tools/defs";
+import { parseTextToolCall } from "../src/vendor/kit-app/koda-agent/core/agent/text-fallback";
+import type { ChatMessage } from "../src/vendor/kit-app/koda-agent/core/agent/types";
 
 /** fetch-basierter Streaming-Transport fuer Node — nur fuers Lab, nie im Plugin. */
 const transport: SseTransport = {

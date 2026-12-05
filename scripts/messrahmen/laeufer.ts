@@ -4,19 +4,19 @@
    (Speicher-Vault hinter `VaultPort`), der Transport (fetch statt XHR), die Bestätigung (automatisch ja, gezählt) und die Uhr
    (fest). Die Verdrahtung folgt `ask()` in src/main.ts; was dort anders ist (Failover, Bilder, llm-lab, Arbeit und Overlay),
    steht als Grenze in docs/internal/messrahmen.md. */
-import { runAgent, type AgentEvent, type CompactionDeps, type LoopLlm } from "../../src/core/agent/loop";
-import { isChatMessage, type ChatMessage, type LogEntry } from "../../src/core/agent/types";
-import { RAHMEN_STANDARD, type RahmenSchalter } from "../../src/core/agent/rahmen";
-import { buildSystemPrompt } from "../../src/core/prompt/build";
-import { toolSet, toWireTools } from "../../src/core/tools/defs";
-import { createTaskNotesProvider, TASKNOTES_ID } from "../../src/core/tools/tasknotes";
-import { parseSkill, type Skill } from "../../src/core/skills/skill";
-import { selectSkills } from "../../src/core/skills/select";
-import { SKILLS_SUBFOLDER, MEMORY_FILE } from "../../src/core/tools/write-policy";
-import { DEFAULT_SETTINGS } from "../../src/core/settings-types";
+import { runAgent, type AgentEvent, type CompactionDeps, type LoopLlm } from "../../src/vendor/kit-app/koda-agent/core/agent/loop";
+import { isChatMessage, type ChatMessage, type LogEntry } from "../../src/vendor/kit-app/koda-agent/core/agent/types";
+import { RAHMEN_STANDARD, type RahmenSchalter } from "../../src/vendor/kit-app/koda-agent/core/agent/rahmen";
+import { buildSystemPrompt } from "../../src/vendor/kit-app/koda-agent/core/prompt/build";
+import { toolSet, toWireTools } from "../../src/vendor/kit-app/koda-agent/core/tools/defs";
+import { createTaskNotesProvider, TASKNOTES_ID } from "../../src/vendor/kit-app/koda-agent/core/tools/tasknotes";
+import { parseSkill, type Skill } from "../../src/vendor/kit-app/koda-agent/core/skills/skill";
+import { selectSkills } from "../../src/vendor/kit-app/koda-agent/core/skills/select";
+import { SKILLS_SUBFOLDER, MEMORY_FILE } from "../../src/vendor/kit-app/koda-agent/core/tools/write-policy";
+import { DEFAULT_SETTINGS } from "../../src/vendor/kit-app/koda-agent/core/settings-types";
 import { parseSSE } from "../../src/vendor/kit/sse";
-import { KodaChatClient, type LlmResult, type SseTransport } from "../../src/llm/KodaChatClient";
-import { VaultTools } from "../../src/obsidian/vault-tools";
+import { KodaChatClient, type LlmResult, type SseTransport } from "../../src/vendor/kit-app/koda-agent/obsidian/KodaChatClient";
+import { VaultTools } from "../../src/vendor/kit-app/koda-agent/obsidian/vault-tools";
 import { SpeicherVault } from "./speicher-vault";
 import { tasknotesAttrappe } from "./tasknotes-attrappe";
 import { MESS_HEUTE, MESS_UHR_MS, MESS_ZONE, mitZusatz } from "./vault-stand";

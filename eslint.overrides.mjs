@@ -23,13 +23,4 @@ export default [
       },
     },
   },
-  {
-    // display()/setWarning() sind ab 1.13 deprecated; Koda haelt minAppVersion 1.8.7
-    // und braucht den display()-Fallback deshalb bewusst (wie kuro-gamification).
-    // confirm.ts ist verbatim aus obsidian-kit vendored (nie von Hand editieren).
-    files: ["src/obsidian/settings.ts", "src/vendor/kit-obsidian/confirm.ts"],
-    rules: {
-      "@typescript-eslint/no-deprecated": "off",
-    },
-  },
 ];

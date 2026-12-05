@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const ROOT = "src/core";
+const ROOT = "src/vendor/kit-app/koda-agent/core";
 const FORBIDDEN = /(?:from|import)\s*\(?\s*["'](obsidian)(\/[^"']*)?["']/;
 
 function walk(dir) {
@@ -30,7 +30,7 @@ const offenders = walk(ROOT)
   .filter((file) => FORBIDDEN.test(readFileSync(file, "utf8")));
 
 if (offenders.length > 0) {
-  console.error("src/core darf kein obsidian importieren:");
+  console.error("src/vendor/kit-app/koda-agent/core darf kein obsidian importieren:");
   for (const file of offenders) console.error(`  ${file}`);
   process.exit(1);
 }

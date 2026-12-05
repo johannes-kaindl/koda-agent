@@ -1,0 +1,13 @@
+// styles.css ist die Kopie der Kit-Konstante KODA_AGENT_CSS (das Kit injiziert kein CSS). Nach jedem Neu-Vendoring: `npm run styles`; der Verdrahtungstest wird rot, wenn die Kopie driftet.
+import { build } from "esbuild";
+import { readFileSync, writeFileSync } from "node:fs";
+
+const kit = JSON.parse(readFileSync("src/vendor/kit-app/VENDOR.json", "utf8"));
+const out = await build({
+  stdin: { contents: 'export { KODA_AGENT_CSS } from "./src/vendor/kit-app/koda-agent/css";', resolveDir: process.cwd(), loader: "ts" },
+  bundle: true, write: false, format: "esm", platform: "node", logLevel: "error",
+});
+const { KODA_AGENT_CSS } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
+const head = `/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit ${kit.version}, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann \`npm run styles\`. */\n`;
+writeFileSync("styles.css", head + KODA_AGENT_CSS);
+console.log(`styles.css: ${KODA_AGENT_CSS.length} Zeichen aus obsidian-kit ${kit.version}`);
