@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/llm/endpoint-status-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/llm/endpoint-status-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Status einer Endpunkt-Zeile → Anzeige (Icon · Zustand · Tooltip).
  *
  * Uebernommen aus `vault-rag/src/settings.ts`, wo die Statuszeile seit Monaten laeuft:

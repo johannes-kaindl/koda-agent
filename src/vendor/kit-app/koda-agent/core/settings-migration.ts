@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/settings-migration.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/settings-migration.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Einmalige Migration beim Laden — pure.
 
    Bis 0.22 trug Koda ein globales Modell-Feld (`model`); jetzt führt jede Endpunkt-Zeile ihr

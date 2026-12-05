@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/memory/koda-archive.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/memory/koda-archive.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Verlauf vergangener Gespräche (Kit `chat-archive`, Payload `koda-log/1`): hier nur, was Kodas Log betrifft und ohne Obsidian-Import zu prüfen ist.
 // Der Kit-Speicher schreibt eine `.json` je Gespräch in einen Vault-Ordner; `current.jsonl` bleibt die Absturzsicherung des laufenden Gesprächs (`SessionStore`).
 // Eine Wahrheit je Gespräch: `ConvoArchive` merkt sich, welche Datei zu ihm gehört, damit das Ende einer Runde und dann Neu keine zweite Datei anlegen.

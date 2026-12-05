@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/abilities/save.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/abilities/save.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* „Speichern“ (Spec § 5): der effektive Stand aus Arbeit und Overlay als Abweichung von der
  * Grundeinstellung. Pure — der Adapter (`src/obsidian/arbeiten.ts`) schreibt es per `processFrontMatter`. */
 import type { Skill } from "../skills/skill";

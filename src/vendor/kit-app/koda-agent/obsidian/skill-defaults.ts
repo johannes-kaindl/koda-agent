@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/obsidian/skill-defaults.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/obsidian/skill-defaults.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Skills als Grundeinstellung im Settings-Tab (Spec Faehigkeiten § 6): je Skill derselbe Drei-Stellungen-Schalter
  * wie im Tab „Fähigkeiten“, geschrieben ins Frontmatter der Skill-Datei. Eine Quelle fuer Settings und Tab — der
  * Schalter hier aendert, was gilt, wenn keine Arbeit und kein Overlay etwas anderes sagt. */

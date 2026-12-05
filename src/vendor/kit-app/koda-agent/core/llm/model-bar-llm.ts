@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/llm/model-bar-llm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/llm/model-bar-llm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Verbindung der Modellzeile (Kit `buildModelBar`) für Koda (Welle 27, K3). Obsidian-frei, in Node getestet.
  *
  *  Warum ein Adapter: die Zeile braucht zehn Methoden (`models`, `setModel`, `modelInUse`, `source`; seit obsidian-kit 0.87.0 dazu `endpoints`, `activeEndpointId`, `modelsOf`, `choice`, `setChoice`, `subscribe`; `ModelBarConnection`). Koda hat keine `LlmConnection`

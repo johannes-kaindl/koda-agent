@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/llm/chat-error.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/llm/chat-error.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // uebernommen aus vault-rag/src/chat_error.ts, 2026-08-05
 /** Pure Übersetzung eines Chat-Transportfehlers in deutschen Klartext.
  *  Kein Transport, kein obsidian-Import — nur Fehler-Shape → Anzeigetext.

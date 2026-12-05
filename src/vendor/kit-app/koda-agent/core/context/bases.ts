@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.128.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.129.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Bases als Kontextquelle (Spec E7, Etappe 3b). Pure: Obsidians Bases-Objekte erreichen
  * diesen Kern nie. Der Adapter (src/obsidian/bases-view.ts) kopiert beim Uebernehmen Pfade
  * und Zeichenketten — alte BasesEntry liefern nach einem Update still veraltete Werte
