@@ -145,6 +145,12 @@ const REPO_NAME = "koda-agent";
 const REPO_ROOT = cwd();
 const FIXTURE_DIR = join(REPO_ROOT, "docs/images/fixture");
 const VIEW_TYPE = "koda-agent-view";
+/** Attrappen an der Naht (seit Welle 42): das Plugin traegt fuer die Namen aus `SEAM` nur Durchreichen auf die App. `delete p.<name>` raeumte die Durchreiche weg und liesse die Attrappe in
+ *  der App stehen (gemessen 2026-12-05: 3 rote und 14 ungemessene Punkte). Gemerkt wird deshalb das Original, und das Raeumen schreibt es zurueck; ohne Attrappe tut es nichts. */
+const attrappe = (name: string, ersatz: string): string =>
+  `{ const q = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]; window.__kodaEcht ??= {}; window.__kodaEcht[${JSON.stringify(name)}] ??= q[${JSON.stringify(name)}]; q[${JSON.stringify(name)}] = ${ersatz}; }`;
+const raeumeAttrappe = (name: string): string =>
+  `{ const echt = window.__kodaEcht?.[${JSON.stringify(name)}]; if (echt) { app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}][${JSON.stringify(name)}] = echt; delete window.__kodaEcht[${JSON.stringify(name)}]; } }`;
 /** Garantiert tote Ports fuer die Fehlerfaelle — nichts hoert dort, und ein Tippfehler
  *  im Test darf nie versehentlich einen echten Endpunkt treffen. */
 const DEAD_A = "http://127.0.0.1:9999";
@@ -2191,13 +2197,13 @@ async function main(): Promise<void> {
         app.workspace.detachLeavesOfType(TYP); await warte(400);
         let mobilTab, mobilWieder, mobilAnzahl, desktop, desktopAnzahl;
         try {
-          p.isMobileDevice = () => true;
+          ${attrappe("isMobileDevice", "() => true")}
           await p.activateView(); await warte(600); mobilTab = wo();
           await p.activateView(); await warte(300); mobilWieder = wo(); mobilAnzahl = app.workspace.getLeavesOfType(TYP).length;
-        } finally { delete p.isMobileDevice; }
+        } finally { ${raeumeAttrappe("isMobileDevice")} }
         app.workspace.detachLeavesOfType(TYP); await warte(400);
         await p.activateView(); await warte(600); desktop = wo(); desktopAnzahl = app.workspace.getLeavesOfType(TYP).length;
-        return { mobilTab, mobilWieder, mobilAnzahl, platformGelesen: p.isMobileDevice() === vorher && !Object.prototype.hasOwnProperty.call(p, "isMobileDevice"), desktop, desktopAnzahl };`);
+        return { mobilTab, mobilWieder, mobilAnzahl, platformGelesen: p.isMobileDevice() === vorher && !window.__kodaEcht?.isMobileDevice, desktop, desktopAnzahl };`);
       ok116 = ort.mobilTab === "hauptbereich" && ort.mobilWieder === "hauptbereich" && ort.mobilAnzahl === 1 && ort.platformGelesen;
       detail116 = `Mobilgerät gemeldet: Koda liegt im ${ort.mobilTab} · zweiter Aufruf: ${ort.mobilWieder}, ${ort.mobilAnzahl} Ansicht(en) (soll 1) · Umlegung danach entfernt: ${ort.platformGelesen}`;
       ok117 = ort.desktop === "seitenleiste" && ort.desktopAnzahl === 1;
@@ -2218,7 +2224,7 @@ async function main(): Promise<void> {
       if (!ok117) detail117 = abbruch;
       if (!ok118) detail118 = abbruch;
     } finally {
-      await cdp.evaluate(`delete app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].isMobileDevice; return true;`).catch(() => undefined);
+      await cdp.evaluate(`${raeumeAttrappe("isMobileDevice")} return true;`).catch(() => undefined);
     }
     record(P116, ok116, detail116);
     record(P117, ok117, detail117);
@@ -2311,14 +2317,14 @@ async function main(): Promise<void> {
           await schublade.setViewState({ type: TYP, active: true }); await warte(600);
           r.vorMobil = wo();
           const alt = app.workspace.getLeavesOfType(TYP)[0];
-          p.isMobileDevice = () => true;
+          ${attrappe("isMobileDevice", "() => true")}
           await p.activateView(); await warte(800);
           r.nachMobil = wo(); r.anzahl = app.workspace.getLeavesOfType(TYP).length;
           r.neuesBlatt = app.workspace.getLeavesOfType(TYP)[0] !== alt;
           r.logGleich = p.chatLog.length === logAnzahl;
           r.arbeitGleich = JSON.stringify(p.session.arbeit ?? null) === arbeit;
           r.blase = [...document.querySelectorAll(".koda-root .koda-user")].some((e) => e.textContent === marke);
-          delete p.isMobileDevice;
+          ${raeumeAttrappe("isMobileDevice")}
           app.workspace.detachLeavesOfType(TYP); await warte(400);
           const s2 = app.workspace.getRightLeaf(false);
           await s2.setViewState({ type: TYP, active: true }); await warte(600);
@@ -2327,7 +2333,7 @@ async function main(): Promise<void> {
           await p.activateView(); await warte(600);
           r.nachDesk = wo(); r.deskAnzahl = app.workspace.getLeavesOfType(TYP).length; r.deskGleichesBlatt = app.workspace.getLeavesOfType(TYP)[0] === davor;
         } finally {
-          delete p.isMobileDevice;
+          ${raeumeAttrappe("isMobileDevice")}
           p.chatLog.length = 0; p.chatLog.push(...logVorher);
           app.workspace.detachLeavesOfType(TYP); await warte(400);
           await p.activateView(); await warte(600);
@@ -2366,9 +2372,9 @@ async function main(): Promise<void> {
           await app.workspace.getRightLeaf(false).setViewState({ type: TYP, active: true }); await warte(600);
           r.vorMobil = wo();
           const alt = feld(); alt.value = entwurf; alt.dispatchEvent(new Event("input"));
-          p.isMobileDevice = () => true;
+          ${attrappe("isMobileDevice", "() => true")}
           await p.activateView(); await warte(800);
-          delete p.isMobileDevice;
+          ${raeumeAttrappe("isMobileDevice")}
           r.nachMobil = wo(); const neu = feld(); r.mobilWert = neu ? neu.value : null; r.neuesFeld = neu !== alt;
           app.workspace.detachLeavesOfType(TYP); await warte(400);
           await app.workspace.getRightLeaf(false).setViewState({ type: TYP, active: true }); await warte(600);
@@ -2377,7 +2383,7 @@ async function main(): Promise<void> {
           await p.activateView(); await warte(600);
           r.nachDesk = wo(); const f3 = feld(); r.deskWert = f3 ? f3.value : null; r.gleichesFeld = f3 === f2;
         } finally {
-          delete p.isMobileDevice;
+          ${raeumeAttrappe("isMobileDevice")}
           app.workspace.detachLeavesOfType(TYP); await warte(400);
           await p.activateView(); await warte(600);
           // Der Entwurf wandert mit dem Blatt: den Rest dieses Punkts aus Feld und Plugin räumen, sonst steht er im nächsten Punkt im Eingabefeld.
@@ -2426,9 +2432,9 @@ async function main(): Promise<void> {
             const t0 = Date.now();
             while (Date.now() - t0 < 8000) { const a = ansicht()?.querySelector(".koda-streaming"); if (a && a.textContent.trim().length > 0) break; await warte(50); }
             if (${wandern ? "true" : "false"}) {
-              p.isMobileDevice = () => true;
+              ${attrappe("isMobileDevice", "() => true")}
               await p.activateView(); await warte(150);
-              delete p.isMobileDevice;
+              ${raeumeAttrappe("isMobileDevice")}
             } else { await p.activateView(); await warte(150); }
             r.nachOrt = wo(); r.neuesBlatt = app.workspace.getLeavesOfType(TYP)[0] !== alt;
             const c = ansicht();
@@ -2453,7 +2459,7 @@ async function main(): Promise<void> {
               blasen: c2.querySelectorAll(".koda-assistant:not(.koda-placeholder)").length, streamReste: c2.querySelectorAll(".koda-streaming").length,
             };
           } finally {
-            delete p.isMobileDevice;
+            ${raeumeAttrappe("isMobileDevice")}
             p.settings.endpoints = vorher; await p.saveSettings();
             await p.newChat(); p.chatLog.length = 0; p.chatLog.push(...logVorher);
             app.workspace.detachLeavesOfType(TYP); await warte(400);
@@ -4095,7 +4101,7 @@ async function main(): Promise<void> {
         nochmal: number;
       }>(`
         const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
-        p.probeContext = async () => null;
+        ${attrappe("probeContext", "async () => null")}
         p.settings.contextWindowTokens = 260000;
         const sichtbar = () => [...document.querySelectorAll(".notice")];
         const ep = { url: "http://127.0.0.1:1/smoke53", apiKey: "" };
@@ -4122,7 +4128,7 @@ async function main(): Promise<void> {
     } finally {
       await cdp.evaluate(`
         const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
-        delete p.probeContext;
+        ${raeumeAttrappe("probeContext")}
         p.settings.contextWindowTokens = ${JSON.stringify(vorher53)};
         await p.saveSettings();
         return true;
@@ -5406,7 +5412,7 @@ async function main(): Promise<void> {
               p.chooseArbeit(null);
               await p.readSkills();
               window.__ask84 = [];
-              p.ask = async (q) => { window.__ask84.push(q); };
+              ${attrappe("ask", "async (q) => { window.__ask84.push(q); }")}
               const ta = document.querySelector(".koda-input");
               const box = () => ta.parentElement.querySelector(".okit-suggest");
               const tippe = (text) => { ta.focus(); ta.value = text; ta.setSelectionRange(text.length, text.length); ta.dispatchEvent(new Event("input", { bubbles: true })); };
@@ -5429,7 +5435,7 @@ async function main(): Promise<void> {
               const gesendetBeiZu = window.__ask84[0] ?? null;
               tippe("https://x/");
               const url = !box().classList.contains("is-open");
-              delete p.ask;
+              ${raeumeAttrappe("ask")}
               delete window.__ask84;
               return { gruppen, offen, gewaehlt, geleert, gesendetBeiOffen, geschlossenNachEsc, gesendetBeiZu, url };
             `);
@@ -5465,7 +5471,7 @@ async function main(): Promise<void> {
             }
             for (const d of ["Smoke79Ordner/sub", "Smoke79Ordner"]) { const f = app.vault.getFolderByPath(d); if (f) await app.vault.delete(f, true); }
             if (rest) {
-              delete p.ask; p.settings.skillHintInHistory = rest.hint;
+              ${raeumeAttrappe("ask")} p.settings.skillHintInHistory = rest.hint;
               await p.newChat();
               p.session = JSON.parse(rest.session);
               delete window.__kodaSmoke79;

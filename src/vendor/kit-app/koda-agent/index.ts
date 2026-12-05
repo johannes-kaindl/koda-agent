@@ -11,7 +11,8 @@ export { KODA_AGENT_STRINGS_EN, KODA_AGENT_STRINGS_DE } from "./strings";
 export { KodaApp } from "./obsidian/app";
 
 /** Die Namen, unter denen die App am Plugin-Objekt sichtbar bleibt. Bis zum Umzug standen sie als Felder und Methoden an der Plugin-Klasse (auch `private`, zur Laufzeit sichtbar); der GUI-Smoke,
- *  `gui:ask`, die README-Aufnahme und die Messtreiber rufen sie dort. `settingTab` fehlt mit Absicht: Obsidian 1.15.1 setzt den Namen in `addSettingTab` selbst. */
+ *  `gui:ask`, die README-Aufnahme und die Messtreiber rufen sie dort. `settingTab` fehlt mit Absicht: Obsidian 1.15.1 setzt den Namen in `addSettingTab` selbst.
+ *  Wer hier eine Attrappe setzt, schreibt danach das gemerkte Original zurück: `delete plugin.<name>` entfernt nur die Durchreiche, die Attrappe bliebe in der App stehen. */
 export const SEAM = [
   "settings", "chatLog", "busy", "liveText", "liveReasoning", "draft", "lastNotice", "skillNotice", "lastSystemPrompt", "session", "arbeiten", "arbeitParseInvalid", "skillsCache", "notizenMissing",
   "baseHints", "pendingBase", "arbeitBaseLeaf", "currentArbeit", "effectiveContextNow", "contextBase", "contextMode", "vaultAvailable", "needsVaultRag", "setContextMode", "contextOff",
