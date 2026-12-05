@@ -732,9 +732,9 @@ Zweitinstanz, `--exclusive all`, Staging-Vault aus dem Fixture, Lauf 1 und 2 mit
 - **Bilder selbst angesehen** (hell und dunkel): der Kopier-Knopf sitzt als Symbol unten rechts in der Antwortblase und ist in beiden Themes lesbar; im Redline-Dialog ist die Löschung durchgestrichen und die Einfügung unterstrichen, nicht nur farbig (zweiter Kanal), die Werte stehen oben (≥ 4,5).
 - **Grenzen:** die Gruppen sind nur gegen einen Fake-Manager im Fenster gemessen, nicht gegen den echten llm-endpoint-manager (im Staging-Vault nicht installiert); eine Mutationsprobe des Adapters im Fenster fehlt (Unit-Tests belegen sie); Kuro und Field Report sind für den Redline-Kontrast nicht gemessen; am iPhone ungemessen, kein Release vor der Messung des Masters.
 
-## Prüfpunkt 143 — Ordner-Dialog beim Befehl „Add a folder to the context…“ (noch nicht gefahren)
+## Prüfpunkt 143 — Ordner-Dialog beim Befehl „Add a folder to the context…“ (grün seit 2026-12-05, Gegenprobe offen)
 
-Anlass: seit 0.41.0 öffnet der Befehl den gemeinsamen Ordner-Dialog des Kits (`pickFolder`), seit der Umstellung der Notiz-Auswahl teilt er den Kern mit `pickNote`. Der Punkt führt den Befehl aus, bricht den Dialog zuerst mit Escape ab (Soll: kein Eintrag), ruft ihn erneut, filtert nach `Notes`, klickt den Eintrag echt an und vergleicht `contextManual` mit den Markdown-Pfaden unter `Notes/` im Vault. Gegenprobe (eigener Build): in `addContextFolder` (`src/main.ts`) den Aufruf `this.addContextPaths(pfade)` streichen, Soll rot. Beides ist noch nicht gemessen; `PUNKTE` zählt den Punkt, ein Lauf ohne ihn ist „nichts gemessen“.
+Anlass: seit 0.41.0 öffnet der Befehl den gemeinsamen Ordner-Dialog des Kits (`pickFolder`), seit der Umstellung der Notiz-Auswahl teilt er den Kern mit `pickNote`. Der Punkt führt den Befehl aus, bricht den Dialog zuerst mit Escape ab (Soll: kein Eintrag), ruft ihn erneut, filtert nach `Notes`, klickt den Eintrag echt an und vergleicht `contextManual` mit den Markdown-Pfaden unter `Notes/` im Vault. Gegenprobe (eigener Build): in `addContextFolder` (`src/main.ts`) den Aufruf `this.addContextPaths(pfade)` streichen, Soll rot. Der Punkt lief am 2026-12-05 grün (Lauf unten), die Gegenprobe ist noch nicht gemessen; `addContextFolder` liegt seit Welle 42 in `src/vendor/kit-app/koda-agent/obsidian/app.ts`.
 
 
 ## Belegter Lauf: 2026-11-24, Welle 37 — read_image beschreibt vor der Texterkennung (142 Punkte)
@@ -745,3 +745,13 @@ Zweitinstanz :9761, `--exclusive focus`, je Lauf ein frischer Prozess (`../tools
 - **Lauf mit dem neuen Stand (`896866c`):** **140 grün · 0 rot · 2 übersprungen** (1b ohne vault-rag, 96 „in diesem Layout nicht anwendbar“) **· 0 nichts gemessen**, von 142 (189 s).
 - **Gegenprobe gegen den Quellstand davor (`83057e2` für `images.ts`, `vault-tools.ts`, `main.ts`, Build, `--setup`, frischer Prozess):** **139 grün · 1 rot (142) · 2 übersprungen** (190 s): ohne `describe` ruft Koda `extractText` und liefert den OCR-Text, `describeImage` bleibt bei 0 Aufrufen.
 - **Grenzen:** gegen einen Stub gemessen, nicht gegen das echte image-to-markdown mit einem Beschreibungsmodell (kein Modell geladen, Strom-Regel der Welle 37); die Güte der Beschreibung und die Laufzeit des echten Backends sind ungemessen. Folge: Task „read_image mit echtem image-to-markdown und Beschreibungsmodell messen“.
+
+## Belegter Lauf: 2026-12-05, Welle 42 — Umzug in die Kit-App `koda-agent` (143 Punkte)
+
+Zweitinstanz :9824, `--exclusive focus`, Obsidian 1.15.1 (die kopierte `.asar`), je Lauf ein frischer Prozess (`../tools/obsidian-cdp/messlauf.sh`), Staging-Vault aus dem Fixture, Kit-Pins obsidian-kit `56193689` und code-kit 0.106.1.
+
+- **Erster Lauf:** 124 grün · **3 rot (124, 134, 136)** · 2 übersprungen · **14 nichts gemessen** (37, 39, 89–91, 100, 101, 116–118, 127, 128, 131, 132), von 143. Ursache im Treiber, nicht in der App: Attrappen (`isMobileDevice`, `ask`, `probeContext`) wurden per `delete plugin.<name>` geräumt. Seit dem Umzug sind diese Namen am Plugin nur Durchreichen auf die App; `delete` entfernt die Durchreiche, die Attrappe bleibt stehen. Der Treiber schreibt jetzt das gemerkte Original zurück (`attrappe`/`raeumeAttrappe`), Punkt 116 prüft das mit.
+- **Wiederholung:** **141 grün · 0 rot · 2 übersprungen** (1b ohne vault-rag, 96 „in diesem Layout nicht anwendbar“) **· 0 nichts gemessen**, von 143 (192 s). Die letzte belegte Bilanz davor: 140 · 0 · 2 von 142; Punkt 143 lief hier erstmals.
+- **Verbraucher eines `tool-provider`-Anbieters (eigener Probe-Treiber, :9825, vault-crews 0.34.0 im Staging-Vault):** Vertrag `version` 1 und `apiVersion` 1, Koda montiert `list_crews` und `run_crew`, `list_crews` läuft über `buildTools().run` und nennt die Beispiel-Crews; Gegenprobe mit abgeschaltetem vault-crews: keine Crew-Werkzeuge. `run_crew` nicht gemessen (Modell).
+- **Sichtprobe Wächter (derselbe Lauf, hell und dunkel angesehen):** Antwort aus dem Stub mit Callout, Web-Link, internem Link, `obsidian:`-Link und entferntem Bild: Callout gerendert, `obsidian:`-Ziel entfernt, kein `img`, das Bild steht als Link da.
+- **Grenzen:** Desktop, Standard-Theme; keine echte Modell-Antwort; am iPhone nicht gemessen.
