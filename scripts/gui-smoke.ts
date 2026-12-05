@@ -3806,8 +3806,8 @@ async function main(): Promise<void> {
           && readNoteDef !== undefined && !readNoteDef.description.startsWith("Kollision")
           && lauf.ok === true && lauf.content === "echo:hallo"
           && related.ok === true && related.content === "related:Notes/Tools.md"
-          && calls.length === 2 && calls[0].name === "smoke_echo" && (calls[0].lang === "de" || calls[0].lang === "en") && calls[0].hatConfirm
-          && calls[1].name === "related_notes"
+          && calls.length === 2 && calls[0]!.name === "smoke_echo" && (calls[0]!.lang === "de" || calls[0]!.lang === "en") && calls[0]!.hatConfirm
+          && calls[1]!.name === "related_notes"
           && !aus.names.includes("smoke_echo") && aus.lauf.ok === false && /abgeschaltet/.test(aus.lauf.error ?? "")
           && !weg.names.includes("smoke_echo") && weg.lauf.ok === false && /nicht mehr verf/.test(weg.lauf.error ?? "");
         detail47 = `vorher ${vorher.length} Werkzeuge · mit Anbieter ${mit.length} (smoke_echo ${mit.includes("smoke_echo") ? "montiert" : "FEHLT"}, read_note ${mit.filter((n) => n === "read_note").length}× — ${readNoteDef?.description.startsWith("Kollision") ? "ANBIETER GEWANN" : "Wirt gewann"}) · `
@@ -4291,7 +4291,7 @@ async function main(): Promise<void> {
           ok57 = angeboten && frei.r.ok === true && (frei.r.content ?? "").includes("![[Koda/images/smoke57.png]]") && frei.modal === false
             && modal !== null && modal.includes("Smoke Logo") && modal.includes("Projekte57") && vorClick === 1
             && erlaubt?.ok === true && abgelehnt?.ok === false && abgelehnt.error === "vom Nutzer abgelehnt"
-            && seen.length === 2 && seen[0].folder === "Koda/images" && seen[1].folder === "Projekte57";
+            && seen.length === 2 && seen[0]!.folder === "Koda/images" && seen[1]!.folder === "Projekte57";
           detail57 = `angeboten: ${angeboten} · Koda-Ordner: ${frei.r.ok ? `Embed ${(frei.r.content ?? "").includes("![[Koda/images/smoke57.png]]")}` : "FEHLER"}, Modal ${frei.modal} · ausserhalb: Modal mit Prompt+Ordner ${modal !== null && modal.includes("Smoke Logo") && modal.includes("Projekte57")}, Anbieter vor dem Klick gerufen: ${vorClick} Mal · nach Zustimmung ok ${erlaubt?.ok} · Ablehnung „${abgelehnt?.error}“ · Anbieter insgesamt ${JSON.stringify(seen.map((x) => x.folder))}`;
         } catch (error) {
           detail57 = `Abbruch: ${errorMessage(error)}`;

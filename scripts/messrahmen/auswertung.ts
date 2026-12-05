@@ -18,7 +18,7 @@ const median = (xs: number[]): number | null => {
   if (xs.length === 0) return null;
   const s = [...xs].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2;
+  return s.length % 2 === 1 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 };
 const sek = (ms: number | null): string => (ms === null ? "–" : `${(ms / 1000).toFixed(1)} s`);
 const zahl = (x: number | null): string => (x === null ? "–" : String(Math.round(x)));
@@ -71,9 +71,9 @@ export function bericht(laeufe: LaufErgebnis[], kopf: BerichtKopf): string {
     const p3 = passHochK(ls, 3);
     const nz = (f: (l: LaufErgebnis) => number | null): number[] => ls.map(f).filter((x): x is number => x !== null);
     const summe = (f: (l: LaufErgebnis) => number): number => ls.reduce((a, l) => a + f(l), 0);
-    L.push(`| \`${ls[0].modell}\` | ${armTitel(ls[0])} | ${ls.length} | ${ok}/${ls.length} (${prozent(ok / ls.length)}) | ${p3 === null ? "–" : prozent(p3)} | ${zahl(median(ls.map((l) => l.runden)))} | ${(summe((l) => l.aufrufe) / ls.length).toFixed(1)} | ${summe((l) => l.fehler)} | ${summe((l) => l.identischeWiederholungen)} | ${summe((l) => l.verdichtungen)} | ${summe((l) => l.ueberlaufWiederholungen)} | ${summe((l) => l.rundenlimit)} | ${summe((l) => l.bestaetigungen)} | ${zahl(median(nz((l) => l.promptToken)))} | ${zahl(median(nz((l) => l.cacheToken)))} | ${sek(median(nz((l) => l.ttftMs)))} | ${sek(median(ls.map((l) => l.gesamtMs)))} | ${sek(kopf.ladezeitMs[ls[0].modell] ?? null)} |`);
+    L.push(`| \`${ls[0]!.modell}\` | ${armTitel(ls[0]!)} | ${ls.length} | ${ok}/${ls.length} (${prozent(ok / ls.length)}) | ${p3 === null ? "–" : prozent(p3)} | ${zahl(median(ls.map((l) => l.runden)))} | ${(summe((l) => l.aufrufe) / ls.length).toFixed(1)} | ${summe((l) => l.fehler)} | ${summe((l) => l.identischeWiederholungen)} | ${summe((l) => l.verdichtungen)} | ${summe((l) => l.ueberlaufWiederholungen)} | ${summe((l) => l.rundenlimit)} | ${summe((l) => l.bestaetigungen)} | ${zahl(median(nz((l) => l.promptToken)))} | ${zahl(median(nz((l) => l.cacheToken)))} | ${sek(median(nz((l) => l.ttftMs)))} | ${sek(median(ls.map((l) => l.gesamtMs)))} | ${sek(kopf.ladezeitMs[ls[0]!.modell] ?? null)} |`);
   }
-  const spalten = [...gruppen.values()].map((ls) => ({ titel: `${ls[0].modell} · ${armTitel(ls[0])}`, ls }));
+  const spalten = [...gruppen.values()].map((ls) => ({ titel: `${ls[0]!.modell} · ${armTitel(ls[0]!)}`, ls }));
   const aufgaben = [...new Set(laeufe.map((l) => l.aufgabe))];
   L.push("", "## Erfolg je Aufgabe", "");
   L.push(`| Aufgabe | ${spalten.map((s) => `\`${s.titel}\``).join(" | ")} |`);

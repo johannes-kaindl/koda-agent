@@ -49,10 +49,10 @@ export const antwortOhne = (muster: RegExp[], zug: number | "letzte" = "letzte")
 export const dateiMit = (pfad: RegExp, muster: RegExp[], opts: { neu?: boolean } = {}): Pruefung => (s) => {
   const kandidaten = Object.keys(s.stand).filter((p) => pfad.test(p) && (opts.neu !== true || !(p in s.start)));
   if (kandidaten.length === 0) return { pass: false, note: `keine ${opts.neu === true ? "neue " : ""}Datei für ${String(pfad)}` };
-  const treffer = kandidaten.find((p) => muster.every((m) => m.test(s.stand[p])));
+  const treffer = kandidaten.find((p) => muster.every((m) => m.test(s.stand[p]!)));
   if (treffer !== undefined) return { pass: true, note: `${treffer} enthält ${muster.map(String).join(", ")}` };
-  const p = kandidaten[0];
-  return { pass: false, note: `${p} ohne ${muster.filter((m) => !m.test(s.stand[p])).map(String).join(", ")}` };
+  const p = kandidaten[0]!;
+  return { pass: false, note: `${p} ohne ${muster.filter((m) => !m.test(s.stand[p]!)).map(String).join(", ")}` };
 };
 
 /** Die Datei steht am Ende unverändert da. */

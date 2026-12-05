@@ -225,7 +225,7 @@ async function main(): Promise<void> {
   const all = (name: string): string[] => {
     const found: string[] = [];
     argv.forEach((a, i) => {
-      if (a === `--${name}` && argv[i + 1] !== undefined) found.push(argv[i + 1]);
+      if (a === `--${name}` && argv[i + 1] !== undefined) found.push(argv[i + 1]!);
     });
     return found;
   };

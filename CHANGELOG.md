@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The project’s type settings now match the ones the automated community store review uses, so the review no longer reports unnecessary type assertions. The plugin’s code and behaviour are unchanged from 0.44.0.
+
 ## [0.44.0] — 2026-12-05
 
 ### Added

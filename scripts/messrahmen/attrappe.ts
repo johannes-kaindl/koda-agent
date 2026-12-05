@@ -71,7 +71,7 @@ export async function starteAttrappe(port = 0): Promise<Attrappe> {
       const schritte = modus === "muster" ? a.muster : falschVon(a);
       const i = zaehler.get(name) ?? 0;
       zaehler.set(name, i + 1);
-      sse(res, antwort(schritte[Math.min(i, schritte.length - 1)], roh.length));
+      sse(res, antwort(schritte[Math.min(i, schritte.length - 1)]!, roh.length));
     });
   });
   await new Promise<void>((ok) => server.listen(port, "127.0.0.1", ok));
