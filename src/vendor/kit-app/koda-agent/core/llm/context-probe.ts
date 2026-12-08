@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/llm/context-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/llm/context-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Best-effort-Abfrage des Kontextfensters (LM Studio, dann Ollama). Die Abfolge, das Timeout je
    Versuch und das Lesen der Antworten liegen im Kit (`fetchModelContext`, code-kit 0.23.0);
    hier bleibt, was der Baustein nicht wissen kann: Auth-Kopfzeilen, die Basis-URL aus der Zeile

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import "../strings";
 import { getLang, t } from "../../../kit/i18n";
@@ -1015,16 +1015,16 @@ export class KodaApp {
     // Die Befehle am Obsidian-CLI (`koda-agent:status` und die Aktionen aus `obsidian/cli.ts`); auf einer App ohne diese API passiert nichts.
     registerCliActions(this.plugin, kodaCliActions(this), { state: () => cliState(this) });
 
-    if (this.settings.openOnStartup) {
+    if (this.settings.openSidebarOnStartup) {
       this.app.workspace.onLayoutReady(() => void this.activateView());
     }
   }
 
-  /** Kit `initPluginLanguage`: eine ausdrückliche Wahl gewinnt, „auto“ liest Obsidian; scheitert das Lesen, bleibt die bisherige Sprache (nie still
-   *  Englisch, der Befund vom 2026-08-30, den der eigene Cache `resolveLang` abfing). Läuft beim Laden und nach `saveSettings`, damit ein Umschalten sofort
-   *  wirkt; ein erneutes Lesen ist harmlos, weil Obsidians Sprache in einer Sitzung fest ist. Die vendorte Datei importiert `../kit/i18n`, dieselbe wie `t()`. */
+  /** Kit `initPluginLanguage`: liest Obsidians Sprache (D1: keine eigene Wahl mehr); scheitert das Lesen, bleibt die bisherige Sprache (nie still
+   *  Englisch, der Befund vom 2026-08-30, den der eigene Cache `resolveLang` abfing). Läuft beim Laden und nach `saveSettings`; ein erneutes Lesen ist harmlos,
+   *  weil Obsidians Sprache in einer Sitzung fest ist. Die vendorte Datei importiert `../kit/i18n`, dieselbe wie `t()`. */
   applyLanguage(): void {
-    initPluginLanguage({ setting: this.settings.language });
+    initPluginLanguage();
   }
 
   /** Sprache fuer den System-Prompt — dieselbe Quelle wie die Oberflaeche. Zwei getrennte

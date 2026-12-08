@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.131.0"
+      "ref": "0.137.1"
     },
     "code-kit": {
-      "ref": "0.109.0"
+      "ref": "0.115.0"
     }
   },
   "targets": [
@@ -116,7 +116,9 @@
         "text-anchor",
         "text-window",
         "word-diff",
-        "machine-read"
+        "machine-read",
+        "fence-body",
+        "text-clip"
       ]
     },
     {
@@ -208,7 +210,10 @@
         "snapshot-browser",
         "snapshot-strings",
         "version-list",
-        "write-ports"
+        "write-ports",
+        "setting-status",
+        "settings-overview",
+        "shortcut-settings"
       ],
       "rewrite": [
         [

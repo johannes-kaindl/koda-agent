@@ -14,7 +14,7 @@ If the server rejects a request with an image (HTTP error) and Image to Markdown
 
 Your session file keeps only the image's path, never the picture. Old pictures drop out of the conversation when Koda compacts it, like other bulky tool results.
 
-An image above **Largest image Koda reads** (**Settings → Koda**, default 4096 KB) is not sent to the model: with Image to Markdown active the description or the text is read instead, otherwise the answer says the image is too large.
+An image above **Largest image Koda reads** (**Settings → Koda → Agent**, default 4096 KB) is not sent to the model: with Image to Markdown active the description or the text is read instead, otherwise the answer says the image is too large.
 
 ## Let Koda generate an image
 
@@ -28,4 +28,4 @@ Generating can take a while on a local machine. If the plugin is busy or its bac
 
 ## Switch them off
 
-Both tools appear in **Settings → Koda → Model control → Tools** like the others; see [Tune Koda for a smaller model](model-control.md).
+Both tools appear in **Settings → Koda → Agent → Model control → Tools** like the others; see [Tune Koda for a smaller model](model-control.md).

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Koda Agent — Plugin-CSS (UI-STANDARD § 4). `styles.css` im Plugin ist die erzeugte Kopie (`npm run styles`); dort nicht ändern. Die eingebetteten Kit-Blöcke stehen verbatim hier, der Test `kit_css` hält sie gegen die Kit-Konstanten.
 // Die Konstante bleibt ohne Rückstrich (Wächter `kit-css-literal`): Namen in CSS-Kommentaren stehen in einfachen Anführungszeichen, nicht in Backticks.
 export const KODA_AGENT_CSS = `.koda-root { display: flex; flex-direction: column; height: 100%; }
@@ -1238,4 +1238,12 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-critic-ins[data-author="5"], .okit-critic-del[data-author="5"] { color: var(--color-pink); }
 /* Eingabe oben (Einstellung „Eingabe-Position“): die Linie darunter zieht schon die Statuszeile, eine eigene ergäbe sie doppelt. */
 .koda-input-bar.koda-input-top { border-top: 0; }
+/* Kit: SETTINGS_OVERVIEW_CSS (settings-overview.ts) — wortgleich, nicht von Hand ändern. */
+.okit-overview-warning .okit-status { font-size: var(--font-ui-medium); color: var(--text-normal); }
+/* Kit: SETTING_STATUS_CSS (setting-status.ts) — wortgleich, nicht von Hand ändern. */
+.okit-setting-status-host { flex-wrap: wrap; }
+.okit-setting-status-host > .setting-item-info { flex: 1 1 0; }
+.okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
+.okit-setting-status:empty { display: none; }
+.okit-setting-status .okit-status-label { overflow-wrap: anywhere; }
 `;

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings are split into pages:** **Settings → Koda** now shows the Help row and seven pages: Agent, Chat, Context, Storage, Appearance, Connection and Advanced. The Connection entry carries a warning while no endpoint is set up.
+- **The language setting is gone:** Koda follows Obsidian's language, in the interface and in the prompt. A stored choice (Deutsch or English) is dropped on the first start.
+- **Open sidebar on startup** (page Appearance) keeps your choice: it is stored under a new name (`openSidebarOnStartup`) and taken over on the first start. Going back to 0.44.1 afterwards turns the option off.
+- The response timeout is now a number field named **Timeout** on the Connection page instead of a slider in steps of 30; the range (30–900 seconds) and the stored value are unchanged.
+- Internal: shared library updated to obsidian-kit 0.137.1 and code-kit 0.115.0.
+
 ## [0.44.1] — 2026-12-08
 
 ### Changed

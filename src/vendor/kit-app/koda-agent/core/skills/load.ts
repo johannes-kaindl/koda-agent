@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/skills/load.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/skills/load.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Der Name, den das Modell an `load_skill` uebergibt — geprueft, bevor er einen Pfad wird.
  *  `.md` ist optional; ein Trenner oder `..` heisst „kein Skill-Name" und wird abgelehnt,
  *  nicht bereinigt: geraten wird hier nichts (Vorbild `resolveNotePath`). `null` = abgelehnt. */

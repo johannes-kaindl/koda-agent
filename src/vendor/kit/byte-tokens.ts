@@ -1,6 +1,8 @@
-// vendored from code-kit@0.109.0, src/ts/pure/byte-tokens.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.115.0, src/ts/pure/byte-tokens.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: koda-agent `src/core/tools/decode-byte-tokens.ts` (2026-10, n = 1; "the place from one is the library").
 // Welle 22, Teil 2.
+
+import { capText } from "./text-clip";
 
 /** The result of {@link decodeByteTokens}. A failure names the run and the line, so a caller can word the message for its
  *  own reader (koda-agent sends it to the model as a tool error, in German); `error` is the same in English. */
@@ -52,7 +54,7 @@ export function decodeByteTokens(text: string): ByteTokenResult {
     }
   });
   if (failure === undefined) return { ok: true, text: out };
-  const shown = failure.run.length > 200 ? `${failure.run.slice(0, 200)}…` : failure.run;
+  const shown = capText(failure.run, 200);
   return {
     ok: false,
     run: failure.run,

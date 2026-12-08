@@ -204,6 +204,10 @@ Die erste Fassung des Punktes prüfte „steht der neue Pfad im Text der verweis
 - **2026-08-07** — Obsidian 1.13.5, Arbeits-Vault, Plugin 0.1.0 (HEAD `b2a5682`): **6/6 grün**. Gegenprobe: Wikilink-Handler (`openLinkText`) ausgebaut → **5/6**, genau Punkt 6 rot. Zweite Gegenprobe am Freeze-Punkt schlug fehl: mit wieder eingebautem `setDisabled()` blieben alle sechs Punkte grün — der Freeze vom 2026-08-06 ließ sich nicht reproduzieren (frisch gestartete App, Plugin per `disablePlugin/enablePlugin` geladen; echter *und* synthetischer Mausklick probiert). **Prüfpunkt 3 ist damit unbewiesen** — er war noch nie rot. Details im Kopfkommentar von `scripts/gui-smoke.ts`.
 
 
+## Belegter Lauf: 2026-12-08 — Welle 43, Einstellungsseite mit Unterseiten (146 grün, 2 übersprungen)
+
+Vault `koda-agent` (Staging, Zweitinstanz Port 9757, Obsidian 1.15.1, `messlauf.sh`, Lock `--exclusive all`), Branch `feat/w43-einstellungen`, obsidian-kit 0.137.0 (0.137.1 ändert danach nur eine Typ-Zusicherung). **146 grün · 0 rot · 2 übersprungen (1b ohne vault-retrieval, 96 in diesem Layout nicht anwendbar) · 0 nichts gemessen, von 148.** Keine neuen Punkte; die Punkte an den Einstellungen (3, 4, 8, 16, 18, 19, 49, 63, 64, 71, 76, 97, 107, 121, 122) öffnen jetzt zuerst die Unterseite, auf der ihr Gegenstand steht (`oeffneSeite`), und 63/121/122 lesen die Zeilennamen aller sieben Seiten. Eine fehlende Unterseite wirft, statt als „nicht gefunden“ durchzugehen.
+
 ## Belegter Lauf: 2026-10-01 — Welle 14, Bilder ansehen und erzeugen (58/58), mit Gegenproben und Praxistests
 
 Vault `koda-agent-vision` (eigener Staging-Vault, Zweitinstanz Port 9341, Profil `/tmp/obs-test-koda-agent-vision`, Obsidian 1.14.3, Sitzung `kodavision-w14`, Branch `feat/vision-w14`), Gate **856/856 auf 957/957** (nach dem Rebase auf 0.20.0), GUI-Smoke **50/50 auf 58/58**. Baseline vor dem ersten Umbau: Gate 856/856, Smoke 50 grün · 0 rot · 0 übersprungen · 0 nichts gemessen (zählender Lauf nach einem Aufwärmlauf, frische Instanz).

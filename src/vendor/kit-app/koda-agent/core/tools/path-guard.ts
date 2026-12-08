@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/tools/path-guard.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/tools/path-guard.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Path-Guard: vault-relativ, kein Traversal, nur .md. Die Segmentregeln kommen seit code-kit 0.31.0 aus `rel-path`
  * (Bibliothek ab Eins: sechs lokale Fassungen mit sechs Antworten); hier bleiben die Meldungen an das Modell und die Endungen.
  *

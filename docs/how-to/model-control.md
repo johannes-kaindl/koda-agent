@@ -1,6 +1,6 @@
 # Tune Koda for a smaller model
 
-A small local model often handles fewer tools and more explicit instructions better. **Settings → Koda → Model control** lets you change both, and shows you exactly what the model receives.
+A small local model often handles fewer tools and more explicit instructions better. **Settings → Koda → Agent → Model control** lets you change both, and shows you exactly what the model receives.
 
 ## See the active instructions
 

@@ -146,7 +146,6 @@ async function grundzustand(cdp: Cdp, stubUrl: string, modus: string, notiz: str
   await cdp.evaluate(`
     const p = ${P};
     p.settings.endpoints = [{ url: ${JSON.stringify(stubUrl)}, model: ${JSON.stringify(STUB_MODEL)} }];
-    p.settings.language = "en";
     await p.saveSettings();
     await p.newChat();
     p.setContextMode(${JSON.stringify(modus)});
@@ -273,7 +272,7 @@ const SHOTS: Shot[] = [
   {
     name: "settings.png",
     klasse: "detail",
-    muss: "Settings → Koda: endpoint row tested as Connected, model picked, the first general settings",
+    muss: "Settings → Koda → Connection: endpoint row tested as Connected, model picked, the timeout",
     async run(cdp, ctx) {
       if (!(await grundzustand(cdp, ctx.stubUrl, "workspace", "Garden/Garden plan.md"))) return { rect: null };
       await cdp.evaluate(`app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); return true;`);
@@ -281,6 +280,8 @@ const SHOTS: Shot[] = [
       const win = await attachTo("settings", ctx.port, ctx.vault);
       if (!win) return { rect: null };
       await win.send("Page.bringToFront");
+      // Seit obsidian-kit 0.136.0 liegen die Endpunkte auf der Unterseite „Connection“.
+      await win.evaluate(`[...document.querySelectorAll(".setting-item.mod-navigable")].find((e) => e.querySelector(".setting-item-name")?.textContent === "Connection")?.click(); return true;`);
       const knopf = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Test" && b.getBoundingClientRect().width > 1)`;
       if (!(await pollUntil<boolean>(win, `return !!(${knopf});`, 8000, 250))) return { rect: null, aus: win };
       await win.evaluate(`(${knopf}).click(); return true;`);

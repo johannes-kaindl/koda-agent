@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/context/select.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/context/select.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Wie viel von jedem Kandidaten in den Block darf. Pure.
  *
  * Verfahren: Wasserfuellung. Wer unter seine Scheibe passt, bekommt seinen vollen Text,

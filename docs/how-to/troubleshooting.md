@@ -15,7 +15,7 @@ Each entry starts with the message as Koda shows it (English interface; the Germ
 
 ## The endpoint check
 
-When **Settings → Koda** opens, every endpoint row is checked: a check mark means the server answers, a cross means it does not. **Hover over the cross** for the reason; the messages below are what it says. **Test** below the list checks all rows again.
+When **Settings → Koda → Connection** opens, every endpoint row is checked: a check mark means the server answers, a cross means it does not. **Hover over the cross** for the reason; the messages below are what it says. **Test** below the list checks all rows again.
 
 ### "Connection refused — server not running, or wrong port."
 
@@ -59,7 +59,7 @@ When **Settings → Koda** opens, every endpoint row is checked: a check mark me
 
 **Cause:** None of the endpoint rows answered.
 
-**Fix:** Open **Settings → Koda** and hover over the cross next to each endpoint row; it says why that row does not answer.
+**Fix:** Open **Settings → Koda → Connection** and hover over the cross next to each endpoint row; it says why that row does not answer.
 
 ### "The LLM Endpoint Manager has no usable endpoint. Add or switch on an endpoint in the manager's settings."
 
@@ -163,7 +163,7 @@ When **Settings → Koda** opens, every endpoint row is checked: a check mark me
 
 **Cause:** **Past chats** is on, but the file could not be written (folder invalid, vault read-only, disk full). The reason comes as a message of its own just before.
 
-**Fix:** Check **Settings → Past chats → Folder**. Choose **Cancel** to keep the conversation, or **Discard** to start a new one anyway.
+**Fix:** Check **Settings → Koda → Storage → Past chats**. Choose **Cancel** to keep the conversation, or **Discard** to start a new one anyway.
 
 ### "The chat could not be saved to past chats, so nothing was changed."
 
@@ -329,7 +329,7 @@ A task is a note in `<Koda folder>/Arbeiten/`; see [Work in tasks](tasks.md). A 
 
 **Cause:** The endpoint list in the plugin's `data.json` has entries of the wrong shape, usually after editing the file by hand or a sync conflict. The other entries work.
 
-**Fix:** To rescue them, copy `data.json` from the plugin folder before you change any setting; saving the settings writes only the readable entries. Then add the missing endpoint again under **Settings → Koda**.
+**Fix:** To rescue them, copy `data.json` from the plugin folder before you change any setting; saving the settings writes only the readable entries. Then add the missing endpoint again under **Settings → Koda → Connection**.
 
 ### "The endpoint returns no model list — type the name."
 
@@ -351,7 +351,7 @@ A task is a note in `<Koda folder>/Arbeiten/`; see [Work in tasks](tasks.md). A 
 
 ### The tools of another plugin are missing from the tool list
 
-**Cause:** Other plugins can lend Koda their tools (see [Tools and commands](../reference/tools.md#tools-from-other-plugins)). Under **Settings → Koda → Model control → Tools** they appear in their own group "From the plugin …", each with a switch. A plugin that is installed but does not follow the tool contract (version 1) is not offered to Koda, and the list says why with a warning such as "its tools are not offered to Koda — it does not follow tool contract version 1 (found: —); update the plugin".
+**Cause:** Other plugins can lend Koda their tools (see [Tools and commands](../reference/tools.md#tools-from-other-plugins)). Under **Settings → Koda → Agent → Model control → Tools** they appear in their own group "From the plugin …", each with a switch. A plugin that is installed but does not follow the tool contract (version 1) is not offered to Koda, and the list says why with a warning such as "its tools are not offered to Koda — it does not follow tool contract version 1 (found: —); update the plugin".
 
 **Fix:** Update the providing plugin. A switch or description you set for a tool whose plugin is not loaded stays under "Settings for tools of plugins that are not loaded", greyed out with "plugin not loaded", so you can take it back.
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/chat/thinking-binding.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/chat/thinking-binding.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Denk-Steuerung in der Modellzeile (Kit `thinking-control`, ueber `buildModelBar({ thinking })`): Kodas Zustand auf die Optionen des Kit-Knopfs abgebildet.
 // Obsidian-frei, in Node getestet (`tests/thinking_control_bindung.test.ts` misst den echten Kit-Knopf dagegen).
 //

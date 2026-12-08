@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/prompt/view-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/prompt/view-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { DEFAULT_RULES, checkRules, effectiveRules, type RuleWarning } from "./rules";
 import { activeReadingTools, availableReadingTools } from "./effective";
 import { toolDefs } from "../tools/defs";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/tools/images.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/tools/images.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Confidence } from "../../../../kit/capabilities";
 import type { OcrProviderApi } from "../../../../kit/ocr-provider";
 import type { DescribeProviderApi } from "../../../../kit/describe-provider";

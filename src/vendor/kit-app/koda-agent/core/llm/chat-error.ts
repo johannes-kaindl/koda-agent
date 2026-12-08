@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/llm/chat-error.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/llm/chat-error.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // uebernommen aus vault-rag/src/chat_error.ts, 2026-08-05
 /** Pure Übersetzung eines Chat-Transportfehlers in deutschen Klartext.
  *  Kein Transport, kein obsidian-Import — nur Fehler-Shape → Anzeigetext.
@@ -11,6 +11,7 @@
  */
 
 import { errorMessageFromText } from "../../../../kit/error_body";
+import { capText } from "../../../../kit/text-clip";
 
 /** Transportfehler MIT HTTP-Antwort. Trägt Status + Rohbody, damit die Anzeige-Schicht
  *  entscheiden kann — ein `Error("Chat HTTP 401")` hätte den Body bereits weggeworfen. */
@@ -41,7 +42,7 @@ function serverDetail(body: string): string {
   // Entscheidung dem Aufrufer, weil nur der sein Kuerzungsmass kennt (MAX_DETAIL).
   const msg = errorMessageFromText(raw) ?? raw;
   const oneLine = msg.replace(/\s+/g, " ").trim();
-  return oneLine.length > MAX_DETAIL ? `${oneLine.slice(0, MAX_DETAIL)}…` : oneLine;
+  return capText(oneLine, MAX_DETAIL);
 }
 
 function withDetail(text: string, detail: string): string {

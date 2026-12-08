@@ -22,10 +22,10 @@ Koda talks to any OpenAI-compatible chat endpoint. The example uses [LM Studio](
 
 ## 3. Point Koda at the server
 
-1. Open **Settings → Koda**.
+1. Open **Settings → Koda → Connection**.
 2. Under **Endpoints**, the first row already reads `http://127.0.0.1:1234`. Koda checks it as soon as the settings open: a green check mark and **Active** under the row mean the server answers. A cross means it does not; hover over the cross for the reason, and see [Troubleshooting](how-to/troubleshooting.md#the-endpoint-check). After starting the server, press **Test** below the list to check again.
 3. In the endpoint row, press **Fetch models** and pick the model you loaded. (If the server returns no list, type the model id as LM Studio shows it.)
-4. Leave **Koda folder** on `Koda` for now. This is the one folder Koda may write to without asking.
+4. Leave **Koda folder** (page **Storage**) on `Koda` for now. This is the one folder Koda may write to without asking.
 
 ## 4. Ask the first question
 
@@ -56,4 +56,4 @@ Ask: *"Remember that I prefer short answers."* Koda appends a dated line to `Kod
 - [Write a skill](how-to/skills.md): standing instructions as a Markdown note.
 - [Choose what goes along with a question](how-to/working-context.md): whole notes, linked neighbours, open tabs.
 - [Settings reference](reference/settings.md): every setting with its default.
-- **New chat** (the pen icon under the input; also the command **Start new chat**) starts over. With **Past chats** off, which is the default, it asks first and the discarded conversation is gone. Switch **Settings → Past chats** on and it files the conversation instead, to be opened again with the clock icon or **Open past chats…** (see [Keep and reopen conversations](how-to/past-chats.md)).
+- **New chat** (the pen icon under the input; also the command **Start new chat**) starts over. With **Past chats** off, which is the default, it asks first and the discarded conversation is gone. Switch **Settings → Koda → Storage → Past chats** on and it files the conversation instead, to be opened again with the clock icon or **Open past chats…** (see [Keep and reopen conversations](how-to/past-chats.md)).

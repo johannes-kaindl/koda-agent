@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was Koda gerade tut — als Zustand, nicht als Ja/Nein.
  *
  * Anlass (Quicktask Johannes): „Wenn Koda aktiv ist, ohne etwas zu schreiben, dann weiss man
@@ -11,6 +11,8 @@
  *
  * Loest die transiente Blase `summarizingHint()` in der View ab: das war derselbe Mechanismus
  * an einem zweiten Ort, und zwei Orte fuer „Koda arbeitet" melden dasselbe Ereignis doppelt. */
+
+import { capText } from "../../../../kit/text-clip";
 
 export type ActivityEvent =
   /** ask() startet. */                       | { kind: "ask" }
@@ -55,7 +57,7 @@ const KNOWN_TOOLS = new Set([...Object.keys(ARG_FIELD), "save_memory"]);
 const ARG_MAX = 40;
 
 function shorten(s: string): string {
-  return s.length <= ARG_MAX ? s : s.slice(0, ARG_MAX) + "…";
+  return capText(s, ARG_MAX);
 }
 
 /** Argument aus dem rohen Werkzeug-JSON ziehen. Alles, was schiefgehen kann, endet in `null`

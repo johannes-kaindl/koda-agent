@@ -9,7 +9,7 @@ This folder holds the images that `README.md` and `README.de.md` embed. This fil
 | `hero.png` | hero | README.md, README.de.md | A note open on the left, Koda's sidebar on the right: a question, the context line, three tool steps (`search_notes`, `read_note` twice) and a streamed answer with wikilinks |
 | `confirm-write.png` | feature | README.md, README.de.md | The confirmation dialog for a write outside the Koda folder: action and path in the title, the full text, **Cancel** / **Write** |
 | `context-tab.png` | feature | README.md, README.de.md | The Context tab in mode Note: mode dropdown, usage summary, link depth, the active note plus its linked notes as chips, the Manual section with its three add buttons |
-| `settings.png` | detail | README.md, README.de.md | Settings → Koda, top: the Help row (**Open documentation**, bug button), an endpoint row with its model, checked (green mark, **Active**), **+ LM Studio** / **+ Ollama** / **Test**, the first general settings |
+| `settings.png` | detail | README.md, README.de.md | Settings → Koda → Connection: the page title with its back arrow, an endpoint row with its model, checked (green mark, **Active**), **+ LM Studio** / **+ Ollama** / **Test**, the timeout |
 
 Captured at 1200 px, device pixel ratio 2, English interface. The sidebar images are embedded at their real on-screen width (not stretched to the class width).
 
@@ -40,6 +40,8 @@ The scenery is `docs/images/fixture/` (shared with the GUI smoke; its `README.md
 **2026-11-01 (wave 29, kit 0.74.0): `hero.png` captured again** (Obsidian 1.15.0, second instance, Koda 0.33.0 + chat row): the header with the plus button is gone, the model row sits under the conversation in the input block, with the *New chat* icon, the mode dropdown and **Send** below the input. The first attempt stopped at *Seitenleiste erreicht die Zielbreite nicht* (a fresh profile's window was too small); a second fresh start with the same steps worked. The other three images do not show the chat row and stay.
 
 **2026-10-25 (wave 27, kit 0.70.1): `hero.png` captured again** (Obsidian 1.14.5, second instance, Koda 0.31.0 + the thinking button in the model row): the row above the conversation now also carries the thinking button ("Thinking: off"), which wraps to a second line in this narrow sidebar. The other three images do not show it and stay.
+
+**2026-12-08 (wave 43, kit 0.137.1): `settings.png` captured again** (Obsidian 1.15.1, second instance): the settings are split into pages, the image shows the **Connection** page. The first start of a fresh profile stopped at *Seitenleiste erreicht die Zielbreite nicht*, the second worked. The other three images do not show the settings and stay.
 
 Findings from the capture, kept here because they will bite again:
 

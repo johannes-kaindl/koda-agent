@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/obsidian/bases-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/bases-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die Bases-Ansicht „Koda-Kontext“ (Spec E7). Bases liefern Daten NUR an eine registrierte
  * Ansicht — ein Filter-Nachbau von aussen bekommt nichts (Spike 2026-09-06, Vault-Cockpit `_Intern/LAB.md`).
  *

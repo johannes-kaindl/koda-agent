@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/agent/compaction/estimate.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/agent/compaction/estimate.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { toWireMessages, type ChatMessage } from "../types";
 import { IMAGE_EST_CHARS } from "../../tools/images";
 import { estimateTokens as estimateTokensFromChars } from "../../../../../kit/model-context";

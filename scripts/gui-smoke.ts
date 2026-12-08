@@ -490,6 +490,47 @@ async function pollEither<T>(
   return null;
 }
 
+/** Die Einstellungsseite ist seit obsidian-kit 0.136.0 eine Übersicht mit sieben Unterseiten (Kit `settings-overview`): ein Punkt öffnet
+ *  zuerst die Seite, auf der sein Gegenstand steht. Namen EN und DE, damit der Lauf in beiden Oberflächensprachen geht. */
+const SEITEN = {
+  agent: ["Agent"],
+  chat: ["Chat"],
+  context: ["Context", "Kontext"],
+  storage: ["Storage", "Ablage"],
+  appearance: ["Appearance", "Darstellung"],
+  connection: ["Connection", "Verbindung"],
+  advanced: ["Advanced", "Erweitert"],
+} as const;
+
+/** Zurück auf die Übersicht; steht sie schon da, geschieht nichts. */
+async function zurUebersicht(settings: Cdp): Promise<void> {
+  await settings.evaluate(`document.querySelector(".modal-setting-back-button")?.click(); return true;`);
+  await pollUntil<boolean>(settings, `return document.querySelector(".setting-item.mod-navigable") ? true : null;`, 8000);
+}
+
+/** Öffnet eine Unterseite von der Übersicht aus. Wirft, wenn der Eintrag fehlt: ein Punkt auf der falschen Seite meldete sonst „nicht gefunden“. */
+async function oeffneSeite(settings: Cdp, seite: keyof typeof SEITEN): Promise<void> {
+  await zurUebersicht(settings);
+  const geklickt = await settings.evaluate<boolean>(`
+    const namen = ${JSON.stringify(SEITEN[seite])};
+    const eintrag = [...document.querySelectorAll(".setting-item.mod-navigable")].find((e) => namen.includes(e.querySelector(".setting-item-name")?.textContent?.trim() ?? ""));
+    eintrag?.click();
+    return !!eintrag;
+  `);
+  if (!geklickt) throw new Error(`Unterseite „${seite}“ nicht in der Übersicht`);
+  await pollUntil<boolean>(settings, `return document.querySelector(".modal-setting-back-button") && !document.querySelector(".setting-item.mod-navigable") ? true : null;`, 8000);
+}
+
+/** Alle Zeilennamen aller Unterseiten: für Aussagen über „die Einstellungen“ im Ganzen. */
+async function alleZeilennamen(settings: Cdp): Promise<string[]> {
+  const namen: string[] = [];
+  for (const seite of Object.keys(SEITEN) as (keyof typeof SEITEN)[]) {
+    await oeffneSeite(settings, seite);
+    namen.push(...(await settings.evaluate<string[]>(`return [...document.querySelectorAll(".setting-item-name")].map((e) => e.textContent.trim()).filter(Boolean);`)));
+  }
+  return namen;
+}
+
 /**
  * Staging-Vault aus dem getrackten Fixture herstellen (`--setup`).
  *
@@ -813,6 +854,7 @@ async function main(): Promise<void> {
       } else {
         // Auch dieses Fenster wird im Hintergrund gedrosselt.
         await settings.send("Page.bringToFront");
+        await oeffneSeite(settings, "connection");
 
         const zeilen = await pollUntil<number>(
           settings,
@@ -949,6 +991,7 @@ async function main(): Promise<void> {
           // Die Ueberschrift kommt aus dem deklarativen Settings-Walker (`setHeading()`,
           // src/vendor/kit-obsidian/settings_walker.ts), das Zahlenfeld ist ein Text-Input
           // (`type: "number"` rendert `addText`, kein natives `<input type=number>`).
+          await oeffneSeite(settings, "context");
           const group = await settings.evaluate<{ heading: boolean; field: string | null }>(`
             const heads = [...document.querySelectorAll(".setting-item-heading .setting-item-name")].map((e) => e.textContent);
             const heading = heads.some((h) => /Verlauf kürzen|Shorten history/.test(h));
@@ -965,6 +1008,7 @@ async function main(): Promise<void> {
           // Gemessen wird die POSITION und die Bedienung, nicht der Wortlaut: die Zeile muss die
           // erste des Tabs sein und einen Text-Knopf plus den Icon-Knopf (`bug`, Tooltip als
           // Name) tragen. Sprachfrei, damit der Punkt in einer EN- und einer DE-Instanz laeuft.
+          await zurUebersicht(settings);
           const hilfe = await settings.evaluate<{ name: string; knoepfe: number; icon: string | null } | null>(`
             const erste = document.querySelector(".setting-item");
             if (!erste) return null;
@@ -1346,6 +1390,7 @@ async function main(): Promise<void> {
           unmeasured("16. Zuruecksetzen stellt den Auslieferungsstand her", "Einstellungsfenster nicht gefunden");
         } else {
           await settings16.send("Page.bringToFront");
+          await oeffneSeite(settings16, "agent");
           const vorKlick = await pollUntil<{ value: string }>(
             settings16,
             `
@@ -1466,6 +1511,7 @@ async function main(): Promise<void> {
         unmeasured("18. „Aktive Anweisung ansehen“ zeigt Memory und Skills", "Einstellungsfenster nicht gefunden");
       } else {
         await settings18.send("Page.bringToFront");
+        await oeffneSeite(settings18, "agent");
         const knopfDa = await pollUntil<boolean>(
           settings18,
           `
@@ -1594,6 +1640,7 @@ async function main(): Promise<void> {
       settings19 = await attachTo("settings", port, vault);
       if (!settings19) throw new Error("Einstellungsfenster nicht gefunden");
       await settings19.send("Page.bringToFront");
+      await oeffneSeite(settings19, "connection");
       const a = await pickerZeile0(settings19);
 
       // Server auf DEMSELBEN Port zurueckholen — die URL im Endpunkt bleibt unveraendert,
@@ -1616,6 +1663,7 @@ async function main(): Promise<void> {
       settings19 = await attachTo("settings", port, vault);
       if (!settings19) throw new Error("Einstellungsfenster nach dem Wiederoeffnen nicht gefunden");
       await settings19.send("Page.bringToFront");
+      await oeffneSeite(settings19, "connection");
       const c = await pickerZeile0(settings19);
 
       // C muss eine echte Liste zeigen: der Fake-Endpunkt meldet `smoke-model`, das Dropdown
@@ -2282,10 +2330,11 @@ async function main(): Promise<void> {
         return true;`);
       await new Promise((r) => setTimeout(r, 1200));
       settings121 = await attachTo("settings", port, vault);
-      const suche = settings121 === null ? null : await pollUntil<{ stufenwahl: boolean; bekannt: boolean; zeilen: number } | null>(settings121, `
-        const namen = [...document.querySelectorAll(".setting-item-name")].map((e) => e.textContent.trim());
-        if (namen.length < 5) return null;
-        return { zeilen: namen.length, stufenwahl: namen.some((n) => /level picker in chat|stufenwahl im chat/i.test(n)), bekannt: namen.some((n) => /suppress thinking|denken unterdr/i.test(n)) };`, 8000);
+      let suche: { stufenwahl: boolean; bekannt: boolean; zeilen: number } | null = null;
+      if (settings121 !== null) {
+        const namen = await alleZeilennamen(settings121);
+        suche = { zeilen: namen.length, stufenwahl: namen.some((n) => /level picker in chat|stufenwahl im chat/i.test(n)), bekannt: namen.some((n) => /suppress thinking|denken unterdr/i.test(n)) };
+      }
       ok121 = suche !== null && suche.zeilen >= 5 && !suche.stufenwahl;
       detail121 = suche === null ? "Einstellungen nicht gelesen" : `${suche.zeilen} Zeilen gelesen · „Stufenwahl im Chat“ dabei: ${suche.stufenwahl} (soll nein)`;
       ok122 = suche !== null && suche.bekannt;
@@ -4768,6 +4817,8 @@ async function main(): Promise<void> {
         `);
         await new Promise((r) => setTimeout(r, 1200));
         settings63 = await attachTo("settings", port, vault);
+        const alle63 = settings63 === null ? [] : await alleZeilennamen(settings63);
+        if (settings63 !== null) await oeffneSeite(settings63, "connection");
         const dom = settings63 === null
           ? null
           : await pollUntil<{ namen: string[]; global: boolean; zeilenModell: string } | null>(
@@ -4782,7 +4833,7 @@ async function main(): Promise<void> {
               `,
               8000,
             );
-        const keineZeile = dom !== null && !dom.namen.some((n) => n === "Model" || n === "Modell");
+        const keineZeile = dom !== null && ![...alle63, ...dom.namen].some((n) => n === "Model" || n === "Modell");
         ok63 = gespeichert && nach?.zeile === "legacy-63" && nach.feld === false && keineZeile && dom !== null && !dom.global;
         detail63 = `data.json ohne „model“, Zeile traegt legacy-63: ${gespeichert} · Feld im Speicher: ${nach?.feld} · Zeile „Model“ in den Einstellungen: ${dom === null ? "?" : !keineZeile} · „global model“ im Tab: ${dom?.global}`;
       } catch (error) {
@@ -4816,6 +4867,7 @@ async function main(): Promise<void> {
         `);
         await new Promise((r) => setTimeout(r, 1200));
         settings64 = await attachTo("settings", port, vault);
+        if (settings64 !== null) await oeffneSeite(settings64, "connection");
         const dom64 = settings64 === null
           ? null
           : await pollUntil<{ text: string; leer: string[] } | null>(
@@ -5002,6 +5054,7 @@ async function main(): Promise<void> {
           settings71 = await attachTo("settings", port, vault);
           if (settings71 === null) { unmeasured(P71, "Einstellungsfenster nicht gefunden"); }
           else {
+            await oeffneSeite(settings71, "agent");
             await pollUntil(settings71, `return document.querySelector(".koda-tool-row") ? true : null;`, 8000);
             for (let i = 0; i < 2; i++) {
               await settings71.evaluate(`
@@ -5070,6 +5123,7 @@ async function main(): Promise<void> {
             settings76 = await attachTo("settings", port, vault);
             if (settings76 === null) unmeasured(P76, "Einstellungsfenster nicht gefunden");
             else {
+              await oeffneSeite(settings76, "agent");
               await pollUntil(settings76, `return document.querySelector('.koda-tool-row[data-tool="smoke76_echo"]') ? true : null;`, 8000);
               const m76 = await settings76.evaluate<{ gruppe: string; zeile: boolean; platzhalter: string; warn: string; linksEigen: number; linksFremd: number; breiteFremd: number; hoeheOk: boolean }>(`
                 const eigen = document.querySelector('.koda-tool-list > .koda-tool-row textarea');
@@ -5310,6 +5364,7 @@ async function main(): Promise<void> {
           if (!sicht) unmeasured(P105, "Einstellungsfenster nicht gefunden");
           else {
             try {
+              await oeffneSeite(sicht, "chat");
               const liesDom = `
                 const gruppe = [...document.querySelectorAll(".setting-item")].filter((e) => ["Allow obsidian:// links", "Show local images from the vault"].includes(e.querySelector(".setting-item-name")?.textContent ?? ""));
                 return { zeilen: gruppe.length, an: gruppe.map((e) => e.querySelector(".checkbox-container")?.classList.contains("is-enabled") ?? null) };`;

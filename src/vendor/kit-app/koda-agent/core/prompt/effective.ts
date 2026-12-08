@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/prompt/effective.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/prompt/effective.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { READING_TOOLS } from "./rules";
 
 /** Welche lesenden Werkzeuge im aktuellen Zustand wirklich angeboten werden. Die Warnung

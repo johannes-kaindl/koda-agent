@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was der Kontext-Tab zeigt — als reine Funktion des Zustands (UI-STANDARD §4).
  * Der Renderer im Panel baut daraus DOM und trifft keine eigene Entscheidung.
  *

@@ -2,7 +2,7 @@
 
 ## Koda's tools
 
-The model decides which tool to call while it answers; every call appears as a step in the chat. Each tool can be switched off or reworded under **Settings → Koda → Model control → Tools** (see [Tune Koda for a smaller model](../how-to/model-control.md)).
+The model decides which tool to call while it answers; every call appears as a step in the chat. Each tool can be switched off or reworded under **Settings → Koda → Agent → Model control → Tools** (see [Tune Koda for a smaller model](../how-to/model-control.md)).
 
 "Asks first" means a dialog shows the change and nothing happens until you confirm. When text is replaced (a note, a skill, your selection), the dialog is **Review changes**: you accept, reject or comment on each change, and only what you accepted is written; with the setting **Review changes** on *In the note*, Koda writes the proposal into your note as change marks instead (never into skills, tasks, the memory or a note that a task takes along as context). Creating, appending, moving and deleting are confirmed as a whole. The **Koda folder** (setting, default `Koda`) is where Koda may write without asking.
 
@@ -43,7 +43,7 @@ A name Koda invents for a **new** note, a new folder in its path, the name of a 
 
 Other Obsidian plugins can offer Koda their tools. Koda looks for them each time it sends a question and adds them next to its own. A plugin tool with the same name as one of Koda's own never replaces it, and Koda no longer carries a copy of what another plugin owns: `related_notes` comes from Vault Retrieval only. When a plugin tool wants to write, it asks through Koda's dialog **Koda wants to write through another plugin**, which names the affected paths. Whether and when it asks is up to the providing plugin; Koda only supplies the dialog.
 
-Under **Settings → Koda → Model control → Tools** these tools stand in their own group "From the plugin …", with the same switch and description field as Koda's own. If a write would also affect something outside the vault (a calendar server, an invitation by mail), the dialog lists it under "Outside the vault". A plugin that does not follow the tool contract is not offered; the list says why, see [Troubleshooting](../how-to/troubleshooting.md#the-tools-of-another-plugin-are-missing-from-the-tool-list).
+Under **Settings → Koda → Agent → Model control → Tools** these tools stand in their own group "From the plugin …", with the same switch and description field as Koda's own. If a write would also affect something outside the vault (a calendar server, an invitation by mail), the dialog lists it under "Outside the vault". A plugin that does not follow the tool contract is not offered; the list says why, see [Troubleshooting](../how-to/troubleshooting.md#the-tools-of-another-plugin-are-missing-from-the-tool-list).
 
 ### Crews through Vault Crews
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/agent/compaction/stage2.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/agent/compaction/stage2.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Stufe 2: abgeschlossene Runden durch das Modell zusammenfassen. Teuer (lokal Minuten)
  * und die unzuverlaessigste Stelle im System — deshalb zuletzt, selten, abschaltbar, und
  * ohne Ergebnis lieber KEIN Record als ein leerer. Rollend, weil die Eingabe selbst ins

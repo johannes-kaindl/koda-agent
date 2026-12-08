@@ -4,7 +4,7 @@ Koda can file every conversation in your vault and open it again later. It is **
 
 ## Turn it on
 
-1. **Settings → Koda → Past chats.**
+1. **Settings → Koda → Storage → Past chats.**
 2. Set **Keep** above 0 (the number of conversations to keep, 1–500). Optionally change **Folder** (default `Koda/Chats`).
 
 From now on the clock icon next to *New chat* appears under the input.

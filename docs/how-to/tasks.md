@@ -4,7 +4,7 @@ Most of the time you know before a conversation what you want done. If you want 
 
 ## The three layers
 
-1. **Defaults** (permanent): the frontmatter of each skill (`enabled`, `pinned`), the switches for tools in Settings → Koda → Model control, and the context settings.
+1. **Defaults** (permanent): the frontmatter of each skill (`enabled`, `pinned`), the switches for tools in Settings → Koda → Agent → Model control, and the context settings.
 2. **A task** (a note): only what differs from the defaults. You pick it in the **Abilities** tab or with **/** in the input field.
 3. **This conversation** (what you switch in the tab or with **/**): lies over the task. It is kept with the conversation, so it comes back after a restart, and **New chat** clears it.
 
@@ -79,4 +79,4 @@ When Koda itself writes into `<Koda folder>/Arbeiten/`, it asks first, like for 
 
 ## Skills as defaults in the settings
 
-Settings → Koda → **Skills** lists every skill with the same three positions. It writes `enabled` and `pinned` into the skill's frontmatter and leaves everything else in the note alone.
+Settings → Koda → Agent → **Skills** lists every skill with the same three positions. It writes `enabled` and `pinned` into the skill's frontmatter and leaves everything else in the note alone.

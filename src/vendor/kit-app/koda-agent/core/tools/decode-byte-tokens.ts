@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/tools/decode-byte-tokens.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/tools/decode-byte-tokens.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Byte-Token-Guard (Kodas deutsche Meldung um den Kit-Kern `decodeByteTokens`, code-kit 0.27.1).
  *
  *  Der Kern ist seit Welle 22 im Kit (`pure/byte-tokens`, Herkunft: dieses Modul). Hier bleibt nur,

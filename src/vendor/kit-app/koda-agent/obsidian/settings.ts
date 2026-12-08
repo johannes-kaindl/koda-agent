@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -24,7 +24,10 @@ import {
   type SettingDefinitionItem,
 } from "obsidian";
 import { t, getLang } from "../../../kit/i18n";
-import { githubHelpUrls, helpSettingDefinition } from "../../../kit-obsidian/help-setting";
+import { githubHelpUrls } from "../../../kit-obsidian/help-setting";
+import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
+import { openSidebarOnStartupSettingDefinition } from "../../../kit-obsidian/sidebar-view";
+import { shortcutTimeoutDefinition } from "../../../kit-obsidian/shortcut-settings";
 import { chatArchiveSettingDefinitions, type ChatArchiveSettingKey } from "../../../kit-obsidian/chat-archive-settings";
 import { resolveChatArchiveStrings } from "../../../kit/chat-archive-strings";
 import { linkSettingDefinitions, resolveLinkSettingsStrings, type LinkSettingKey } from "../../../kit-obsidian/link-settings";
@@ -54,7 +57,6 @@ import {
   MAX_ROUNDS_LIMIT,
   TIMEOUT_SEC_MIN,
   TIMEOUT_SEC_MAX,
-  TIMEOUT_SEC_STEP,
   SKILL_BUDGET_MIN,
   SKILL_BUDGET_MAX,
   SKILL_BUDGET_STEP,
@@ -90,12 +92,17 @@ import {
 } from "../core/settings-types";
 import type { KodaApp } from "./app";
 
+/** Sprache der Kit-Texte: die des Plugins (folgt Obsidian). */
+const lang = (): "de" | "en" => (getLang() === "de" ? "de" : "en");
+
 export class KodaSettingsTab extends PluginSettingTab {
   constructor(
     app: App,
     private readonly koda: KodaApp,
   ) {
     super(app, koda.plugin);
+    // Kurzwert und Warnzeichen der Unterseiten ziehen nach, wenn ein gespeicherter Wert sie ändert.
+    installSettingsOverviewRefresh(this, () => this.areas());
   }
 
   // ── Die eine Wahrheit ────────────────────────────────────────────────────
@@ -107,9 +114,9 @@ export class KodaSettingsTab extends PluginSettingTab {
   // die klassische Setting-API direkt aufruft statt vom deklarativen Host bedient
   // zu werden.
   getSettingDefinitions(): SettingDefinitionItem<keyof KodaSettings>[] {
-    return [
-      // UI-STANDARD §8: die Hilfe-Zeile steht vor jeder anderen Zeile.
-      helpSettingDefinition({
+    return settingsOverviewDefinitions({
+      // UI-STANDARD §8: die Hilfe-Zeile steht vor jedem Bereich (die Übersicht setzt sie an den Anfang).
+      help: {
         ...githubHelpUrls("koda-agent"),
         texts: {
           name: t("settings.help.name"),
@@ -117,12 +124,18 @@ export class KodaSettingsTab extends PluginSettingTab {
           openDocs: t("settings.help.openDocs"),
           reportIssue: t("settings.help.reportIssue"),
         },
-      }),
-      {
-        name: t("settings.endpoints"),
-        desc: t("settings.endpoints.desc"),
-        render: (setting) => this.renderEndpointSource(setting),
       },
+      areas: this.areas(),
+      lang: lang(),
+    }) as SettingDefinitionItem<keyof KodaSettings>[];
+  }
+
+  /** Die Bereiche der Seite (Einstellungs-Angleichung Runde 2): Fachbereiche zuerst, dann fest Ablage · Darstellung · Verbindung · Erweitert. 37 Zeilen, also je Bereich eine Unterseite. */
+  private areas(): SettingsArea[] {
+    return [
+      {
+        kind: "fach", name: t("settings.area.agent"), desc: t("settings.area.agent.desc"),
+        items: [
       // „Änderungen prüfen“ (Kit `change-review`): wie ein Ersetzen geprüft wird. Der Stand davor wird immer gesichert („Gesicherte Läufe“).
       changeReviewSettingDefinition({
         value: this.koda.settings.changeReview,
@@ -130,46 +143,10 @@ export class KodaSettingsTab extends PluginSettingTab {
         inNoteAvailable: true,
         onChange: async (mode) => { this.koda.settings.changeReview = mode; await this.koda.saveSettings(); },
       }),
-      // Eingabe des Chats (Kit `chat-input-settings`): Position und „Enter sendet“.
-      ...chatInputSettingDefinitions({ keys: { inputPosition: "chatInputPosition" as const, enterSends: "enterSends" as const }, strings: { lang: getLang() === "de" ? "de" : "en" } }),
-      {
-        name: t("settings.suppress"),
-        // "Chat" ist Loanword-Stil (Kit-Vorlage: "{feature}-Call" statt "{feature}-Aufruf")
-        // und bleibt in beiden Sprachen gleich — kein getLang()-Branch noetig.
-        desc: t("settings.suppress.desc", "Chat"),
-        control: { type: "toggle", key: "suppressThinking" },
-      },
-      {
-        name: t("settings.folder"),
-        desc: t("settings.folder.desc"),
-        control: { type: "folder", key: "kodaFolder" },
-      },
       {
         name: t("settings.rounds"),
         desc: t("settings.rounds.desc"),
         control: { type: "slider", key: "maxRounds", min: 1, max: MAX_ROUNDS_LIMIT, step: 1 },
-      },
-      {
-        name: t("settings.timeout"),
-        desc: t("settings.timeout.desc"),
-        control: {
-          type: "slider",
-          key: "timeoutSec",
-          min: TIMEOUT_SEC_MIN,
-          max: TIMEOUT_SEC_MAX,
-          step: TIMEOUT_SEC_STEP,
-        },
-      },
-      {
-        name: t("settings.skillBudget"),
-        desc: t("settings.skillBudget.desc"),
-        control: {
-          type: "slider",
-          key: "skillBudgetChars",
-          min: SKILL_BUDGET_MIN,
-          max: SKILL_BUDGET_MAX,
-          step: SKILL_BUDGET_STEP,
-        },
       },
       {
         name: t("settings.skills"),
@@ -182,11 +159,6 @@ export class KodaSettingsTab extends PluginSettingTab {
         name: t("settings.skillHint"),
         desc: t("settings.skillHint.desc"),
         control: { type: "toggle", key: "skillHintInHistory" },
-      },
-      {
-        name: t("settings.saveThinking"),
-        desc: t("settings.saveThinking.desc"),
-        control: { type: "toggle", key: "saveThinking" },
       },
       {
         name: t("settings.listRows"),
@@ -211,39 +183,65 @@ export class KodaSettingsTab extends PluginSettingTab {
         },
       },
       {
-        // Eigene Gruppe: alles, was beobachtbares Verdichtungs-Verhalten steuert. Der
-        // deklarative Host kennt keine aufklappbaren Gruppen — eine Ueberschrift ist, was
-        // beide Renderpfade koennen.
+        name: t("settings.skillBudget"),
+        desc: t("settings.skillBudget.desc"),
+        control: {
+          type: "slider",
+          key: "skillBudgetChars",
+          min: SKILL_BUDGET_MIN,
+          max: SKILL_BUDGET_MAX,
+          step: SKILL_BUDGET_STEP,
+        },
+      },
+      {
         type: "group",
-        heading: t("settings.compaction"),
+        heading: t("settings.modelControl"),
         items: [
-          {
-            name: t("settings.contextWindow"),
-            desc: t("settings.contextWindow.desc"),
-            control: { type: "number", key: "contextWindowTokens" },
-          },
-          {
-            name: t("settings.compactAt"),
-            desc: t("settings.compactAt.desc"),
-            control: { type: "slider", key: "compactAtPercent", min: COMPACT_AT_MIN, max: COMPACT_AT_MAX, step: COMPACT_AT_STEP },
-          },
-          {
-            name: t("settings.keepTools"),
-            desc: t("settings.keepTools.desc"),
-            control: { type: "slider", key: "keepToolResults", min: KEEP_TOOLS_MIN, max: KEEP_TOOLS_MAX, step: 1 },
-          },
-          {
-            name: t("settings.summarize"),
-            desc: t("settings.summarize.desc"),
-            control: { type: "toggle", key: "summarizeEnabled" },
-          },
-          {
-            name: t("settings.summaryLen"),
-            desc: t("settings.summaryLen.desc"),
-            control: { type: "slider", key: "summaryPercent", min: SUMMARY_PCT_MIN, max: SUMMARY_PCT_MAX, step: 1 },
-          },
+          // `name` ist bei der nativen 1.13-API Pflicht (Suchindex) — `renderPromptRow`/
+          // `renderToolList` setzen ihn intern noch einmal, das ist idempotent (wie bei
+          // `renderModelPicker`).
+          { name: t("settings.prompt"), render: (setting, group) => renderPromptRow(setting, this.modelCtx(), group) },
+          // Block-Body statt Ausdrucks-Body: `renderToolList` gibt die Zeilen-Handles
+          // zurueck (Fix-Runde 1), die Definition erwartet aber `void | (() => void)` —
+          // der Aufrufer hier braucht sie nicht und darf den Rueckgabewert ignorieren.
+          { name: t("settings.tools"), render: (setting) => { renderToolList(setting, this.modelCtx()); } },
         ],
       },
+        ],
+      },
+      {
+        kind: "fach", name: t("settings.area.chat"), desc: t("settings.area.chat.desc"),
+        items: [
+      {
+        name: t("settings.suppress"),
+        // "Chat" ist Loanword-Stil (Kit-Vorlage: "{feature}-Call" statt "{feature}-Aufruf")
+        // und bleibt in beiden Sprachen gleich — kein getLang()-Branch noetig.
+        desc: t("settings.suppress.desc", "Chat"),
+        control: { type: "toggle", key: "suppressThinking" },
+      },
+      {
+        name: t("settings.saveThinking"),
+        desc: t("settings.saveThinking.desc"),
+        control: { type: "toggle", key: "saveThinking" },
+      },
+      // Eingabe des Chats (Kit `chat-input-settings`): Position und „Enter sendet“.
+      ...chatInputSettingDefinitions({ keys: { inputPosition: "chatInputPosition" as const, enterSends: "enterSends" as const }, strings: { lang: getLang() === "de" ? "de" : "en" } }),
+      // „Links und Bilder in Antworten“ (Kit `link-settings`, UI-STANDARD §8): zwei Schalter, beide aus. Die Ansicht liest sie je Antwort (`view.ts`, `guardOptions`).
+      {
+        type: "group",
+        heading: resolveLinkSettingsStrings({ lang: getLang() }).heading,
+        items: linkSettingDefinitions({
+          allowObsidianLinks: this.koda.settings.allowObsidianLinks,
+          allowLocalImages: this.koda.settings.allowLocalImages,
+          strings: { lang: getLang() },
+          onChange: async (key: LinkSettingKey, value: boolean) => { this.koda.settings[key] = value; await this.koda.saveSettings(); },
+        }),
+      },
+        ],
+      },
+      {
+        kind: "fach", name: t("settings.area.context"), desc: t("settings.area.context.desc"),
+        items: [
       {
         type: "group",
         heading: t("settings.context"),
@@ -299,29 +297,48 @@ export class KodaSettingsTab extends PluginSettingTab {
         ],
       },
       {
+        // Eigene Gruppe: alles, was beobachtbares Verdichtungs-Verhalten steuert. Der
+        // deklarative Host kennt keine aufklappbaren Gruppen — eine Ueberschrift ist, was
+        // beide Renderpfade koennen.
         type: "group",
-        heading: t("settings.modelControl"),
+        heading: t("settings.compaction"),
         items: [
-          // `name` ist bei der nativen 1.13-API Pflicht (Suchindex) — `renderPromptRow`/
-          // `renderToolList` setzen ihn intern noch einmal, das ist idempotent (wie bei
-          // `renderModelPicker`).
-          { name: t("settings.prompt"), render: (setting, group) => renderPromptRow(setting, this.modelCtx(), group) },
-          // Block-Body statt Ausdrucks-Body: `renderToolList` gibt die Zeilen-Handles
-          // zurueck (Fix-Runde 1), die Definition erwartet aber `void | (() => void)` —
-          // der Aufrufer hier braucht sie nicht und darf den Rueckgabewert ignorieren.
-          { name: t("settings.tools"), render: (setting) => { renderToolList(setting, this.modelCtx()); } },
+          {
+            name: t("settings.contextWindow"),
+            desc: t("settings.contextWindow.desc"),
+            control: { type: "number", key: "contextWindowTokens" },
+          },
+          {
+            name: t("settings.compactAt"),
+            desc: t("settings.compactAt.desc"),
+            control: { type: "slider", key: "compactAtPercent", min: COMPACT_AT_MIN, max: COMPACT_AT_MAX, step: COMPACT_AT_STEP },
+          },
+          {
+            name: t("settings.keepTools"),
+            desc: t("settings.keepTools.desc"),
+            control: { type: "slider", key: "keepToolResults", min: KEEP_TOOLS_MIN, max: KEEP_TOOLS_MAX, step: 1 },
+          },
+          {
+            name: t("settings.summarize"),
+            desc: t("settings.summarize.desc"),
+            control: { type: "toggle", key: "summarizeEnabled" },
+          },
+          {
+            name: t("settings.summaryLen"),
+            desc: t("settings.summaryLen.desc"),
+            control: { type: "slider", key: "summaryPercent", min: SUMMARY_PCT_MIN, max: SUMMARY_PCT_MAX, step: 1 },
+          },
         ],
       },
-      // „Links und Bilder in Antworten“ (Kit `link-settings`, UI-STANDARD §8): zwei Schalter, beide aus. Die Ansicht liest sie je Antwort (`view.ts`, `guardOptions`).
+        ],
+      },
       {
-        type: "group",
-        heading: resolveLinkSettingsStrings({ lang: getLang() }).heading,
-        items: linkSettingDefinitions({
-          allowObsidianLinks: this.koda.settings.allowObsidianLinks,
-          allowLocalImages: this.koda.settings.allowLocalImages,
-          strings: { lang: getLang() },
-          onChange: async (key: LinkSettingKey, value: boolean) => { this.koda.settings[key] = value; await this.koda.saveSettings(); },
-        }),
+        kind: "storage",
+        items: [
+      {
+        name: t("settings.folder"),
+        desc: t("settings.folder.desc"),
+        control: { type: "folder", key: "kodaFolder" },
       },
       // „Vergangene Chats“ (Kit `chat-archive`, UI-STANDARD §8): Ordner und Aufbewahrung. Vorgabe aus (0); eine Änderung der Aufbewahrung sagt es dem Plugin, damit der Verlauf-Knopf folgt.
       {
@@ -342,27 +359,48 @@ export class KodaSettingsTab extends PluginSettingTab {
           },
         }),
       },
+        ],
+      },
+      {
+        kind: "appearance",
+        // D2: die eine Zeile aus dem Kit; der Schlüssel `openOnStartup` heißt jetzt `openSidebarOnStartup` (Übernahme beim Laden, `loadKodaSettings`).
+        items: [openSidebarOnStartupSettingDefinition({ lang: lang() })],
+      },
+      {
+        kind: "connection",
+        // „Nicht eingerichtet“: weder eine lokale Endpunkt-Zeile noch der Manager als Quelle.
+        status: () => (this.connectionMissing() ? "warning" : null),
+        displayValue: () => (this.connectionMissing() ? t("settings.connection.notSet") : ""),
+        items: [
+      {
+        name: t("settings.endpoints"),
+        desc: t("settings.endpoints.desc"),
+        render: (setting) => this.renderEndpointSource(setting),
+      },
+      // D8: die Zeile „Zeitlimit“ aus dem Kit, in Sekunden; gespeichert wird `timeoutSec` wie bisher in Sekunden (keine Umrechnung, keine Migration).
+      shortcutTimeoutDefinition({
+        key: "timeoutSec",
+        defaultSeconds: DEFAULT_SETTINGS.timeoutSec,
+        minSeconds: TIMEOUT_SEC_MIN,
+        maxSeconds: TIMEOUT_SEC_MAX,
+        desc: t("settings.timeout.desc"),
+        lang: lang(),
+      }),
+        ],
+      },
+      { kind: "advanced", items: [
       {
         name: t("settings.fallback"),
         desc: t("settings.fallback.desc"),
         control: { type: "toggle", key: "textFallback" },
       },
-      {
-        name: t("settings.language"),
-        control: {
-          type: "dropdown",
-          key: "language",
-          // Sprachnamen bleiben nativ (kein t()) — Konvention fuer Sprachwahl-Dropdowns:
-          // "Deutsch" heisst so, egal in welcher UI-Sprache man gerade steht.
-          options: { auto: "Auto", de: "Deutsch", en: "English" },
-        },
-      },
-      {
-        name: t("settings.startup"),
-        desc: t("settings.startup.desc"),
-        control: { type: "toggle", key: "openOnStartup" },
-      },
+      ] },
     ];
+  }
+
+  private connectionMissing(): boolean {
+    const s = this.koda.settings;
+    return s.endpoints.length === 0 && !(s.useEndpointManager && findEndpointManager(this.app) !== null);
   }
 
   getControlValue(key: string): unknown {

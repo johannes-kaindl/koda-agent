@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import {
   validateSettings,
   clampIntField,
@@ -28,7 +28,6 @@ export const MAX_ROUNDS_LIMIT = 50;
  *  dass ein JIT-ladendes lokales Modell vor dem ersten Token nicht abgeschnitten wird. */
 export const TIMEOUT_SEC_MIN = 30;
 export const TIMEOUT_SEC_MAX = 900;
-export const TIMEOUT_SEC_STEP = 30;
 
 /** Spanne für `skillBudgetChars` — wie viele Zeichen Skill-Body höchstens in den
  *  System-Prompt wandern. Bewusst eine Einstellung und keine Konstante: die Grenze soll
@@ -135,8 +134,8 @@ export interface KodaSettings {
   listNotesMaxRows: number;
   imageMaxKb: number;
   textFallback: boolean;
-  language: "auto" | "de" | "en";
-  openOnStartup: boolean;
+  /** Seitenleiste beim Start öffnen (Kit-Zeile `openSidebarOnStartup`; bis 0.44 `openOnStartup`, `loadKodaSettings` übernimmt den alten Wert). */
+  openSidebarOnStartup: boolean;
   /** Linkschutz der Antworten (Kit `domGuard`, Default aus): `obsidian://`-Links behalten ihr Ziel, Bilder aus dem Vault werden gezeigt. */
   allowObsidianLinks: boolean;
   allowLocalImages: boolean;
@@ -197,8 +196,7 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   listNotesMaxRows: 150,
   imageMaxKb: 4096,
   textFallback: false, // Default laut koda-lab-Befund setzen (Vault-Cockpit `_Intern/LAB.md`)
-  language: "auto",
-  openOnStartup: false,
+  openSidebarOnStartup: false,
   allowObsidianLinks: false,
   allowLocalImages: false,
   chatFolder: "",
@@ -253,7 +251,7 @@ const boolRecord: FieldCheck<Record<string, boolean>> = (raw, fallback) => {
 /** Feldpruefer fuer die Felder, bei denen die generische Bauform-Pruefung des Kits nicht
  *  reicht. Ein Schema-Eintrag ERSETZT sie fuer sein Feld und bekommt den ROHEN Wert —
  *  genau deshalb kommt `"25"` ueberhaupt bei `clampInt` an. Die uebrigen fuenf Felder
- *  (suppressThinking, kodaFolder, textFallback, openOnStartup, summarizeEnabled)
+ *  (suppressThinking, kodaFolder, textFallback, openSidebarOnStartup, summarizeEnabled)
  *  brauchen keinen Eintrag: ihre Defaults tragen die Typinformation, die die generische
  *  Pruefung braucht. */
 const SCHEMA: SettingsSchema<KodaSettings> = {
@@ -268,11 +266,9 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   skillBudgetChars: clampIntField(SKILL_BUDGET_MIN, SKILL_BUDGET_MAX),
   listNotesMaxRows: clampIntField(LIST_ROWS_MIN, LIST_ROWS_MAX),
   imageMaxKb: clampIntField(IMAGE_MAX_KB_MIN, IMAGE_MAX_KB_MAX),
-  // Ohne Enum-Pruefung liesse die generische Pruefung jeden String durch (typeof passt) —
-  // `applyLanguage()` bekaeme dann "klingonisch" bis in `setLang()` gereicht.
+  // Ohne Enum-Pruefung liesse die generische Pruefung jeden String durch (typeof passt).
   changeReview: oneOf(["before-write", "in-note"]),
   chatInputPosition: oneOf(["bottom", "top"]),
-  language: oneOf(["auto", "de", "en"]),
   contextWindowTokens: clampIntField(CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX),
   compactAtPercent: clampIntField(COMPACT_AT_MIN, COMPACT_AT_MAX),
   keepToolResults: clampIntField(KEEP_TOOLS_MIN, KEEP_TOOLS_MAX),

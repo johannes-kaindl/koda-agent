@@ -1,4 +1,4 @@
-/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.131.0, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.137.1, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 .koda-root { display: flex; flex-direction: column; height: 100%; }
 .koda-log {
   flex: 1; overflow-y: auto; padding: var(--size-4-2);
@@ -1236,3 +1236,11 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-critic-ins[data-author="5"], .okit-critic-del[data-author="5"] { color: var(--color-pink); }
 /* Eingabe oben (Einstellung „Eingabe-Position“): die Linie darunter zieht schon die Statuszeile, eine eigene ergäbe sie doppelt. */
 .koda-input-bar.koda-input-top { border-top: 0; }
+/* Kit: SETTINGS_OVERVIEW_CSS (settings-overview.ts) — wortgleich, nicht von Hand ändern. */
+.okit-overview-warning .okit-status { font-size: var(--font-ui-medium); color: var(--text-normal); }
+/* Kit: SETTING_STATUS_CSS (setting-status.ts) — wortgleich, nicht von Hand ändern. */
+.okit-setting-status-host { flex-wrap: wrap; }
+.okit-setting-status-host > .setting-item-info { flex: 1 1 0; }
+.okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
+.okit-setting-status:empty { display: none; }
+.okit-setting-status .okit-status-label { overflow-wrap: anywhere; }
