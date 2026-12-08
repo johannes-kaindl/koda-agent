@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.45.0] — 2026-12-08
+
 ### Changed
 
 - **Settings are split into pages:** **Settings → Koda** now shows the Help row and seven pages: Agent, Chat, Context, Storage, Appearance, Connection and Advanced. The Connection entry carries a warning while no endpoint is set up.
