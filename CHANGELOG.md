@@ -4,8 +4,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.45.1] — 2026-12-10
-
 ### Changed
 
 - Links in answers, source and context chips and the open-note tool open notes the same way: Ctrl- or Cmd-click opens a new tab.
