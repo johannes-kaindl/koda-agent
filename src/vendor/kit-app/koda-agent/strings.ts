@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -113,6 +113,9 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "confirm.backlinks.one": "1 note links here and will be updated.",
   "confirm.backlinks.many": "{0} notes link here and will be updated.",
   "confirm.backlinks.none": "No note links here.",
+  "confirm.move.linkPrompt": "“Automatically update internal links” is off: after you confirm, Obsidian asks whether to update the links, and Koda waits for that answer.",
+  "confirm.stopped": "Stopped — nothing was written.",
+  "open.notFound": "Note not found: {0}",
   "confirm.delete.backlinks.one": "⚠️ 1 note links here — the link will break.",
   "confirm.delete.backlinks.many": "⚠️ {0} notes link here — those links will break.",
   "confirm.move.ok": "Move",
@@ -206,9 +209,6 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "picker.note.placeholder": "Which note should go along?",
   "settings.endpoints.dropped": "Endpoint entries in the saved settings that could not be read and are ignored: {0}",
   "session.skipped": "Entries of this conversation that could not be read and were skipped: {0}",
-  "picker.folder.title": "Add a folder to the context",
-  "picker.folder.field": "Folder",
-  "picker.folder.take": "Add",
   "picker.folder.empty": "No notes in “{0}”.",
   "picker.folder.emptyRoot": "An empty field means the whole vault — that would add every note. Pick a folder, or cancel.",
   "picker.folder.invalid": "Folder rejected: {0}",
@@ -494,6 +494,9 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "confirm.backlinks.one": "1 Notiz verlinkt hierher und wird mitgezogen.",
   "confirm.backlinks.many": "{0} Notizen verlinken hierher und werden mitgezogen.",
   "confirm.backlinks.none": "Keine Notiz verlinkt hierher.",
+  "confirm.move.linkPrompt": "„Interne Links automatisch aktualisieren“ ist aus: nach dem Bestätigen fragt Obsidian, ob die Links angepasst werden sollen, und Koda wartet auf diese Antwort.",
+  "confirm.stopped": "Gestoppt — nichts geschrieben.",
+  "open.notFound": "Notiz nicht gefunden: {0}",
   "confirm.delete.backlinks.one": "⚠️ 1 Notiz verlinkt hierher — der Link bricht.",
   "confirm.delete.backlinks.many": "⚠️ {0} Notizen verlinken hierher — diese Links brechen.",
   "confirm.move.ok": "Verschieben",
@@ -587,9 +590,6 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "picker.note.placeholder": "Welche Notiz soll mitgehen?",
   "settings.endpoints.dropped": "Endpunkt-Einträge in den gespeicherten Einstellungen, die sich nicht lesen ließen und ignoriert werden: {0}",
   "session.skipped": "Einträge dieses Gesprächs, die sich nicht lesen ließen und übersprungen wurden: {0}",
-  "picker.folder.title": "Ordner zum Kontext hinzufügen",
-  "picker.folder.field": "Ordner",
-  "picker.folder.take": "Hinzufügen",
   "picker.folder.empty": "Keine Notizen in „{0}“.",
   "picker.folder.emptyRoot": "Ein leeres Feld heißt der ganze Vault — das würde jede Notiz hinzufügen. Ordner wählen oder abbrechen.",
   "picker.folder.invalid": "Ordner abgelehnt: {0}",

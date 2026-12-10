@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.137.1"
+      "ref": "0.145.0"
     },
     "code-kit": {
-      "ref": "0.115.0"
+      "ref": "0.120.0"
     }
   },
   "targets": [
@@ -32,7 +32,8 @@
         "note-edit",
         "plugin-id",
         "vault-write-guard",
-        "link-retarget"
+        "link-retarget",
+        "link-target"
       ],
       "rewrite": [
         [
@@ -213,7 +214,10 @@
         "write-ports",
         "setting-status",
         "settings-overview",
-        "shortcut-settings"
+        "shortcut-settings",
+        "open-note",
+        "resolve-link",
+        "non-utf8-linkers"
       ],
       "rewrite": [
         [

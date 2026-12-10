@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.45.1] — 2026-12-10
+
+### Changed
+
+- Links in answers, source and context chips and the open-note tool open notes the same way: Ctrl- or Cmd-click opens a new tab.
+- Change review shows invisible and direction-changing characters, so a change cannot hide in them.
+- Internal: shared library updated to obsidian-kit 0.145.0 and code-kit 0.120.0.
+
+### Fixed
+
+- Pressing **Stop** while a confirmation dialog is open no longer lets anything be written. This also applies to tools provided by other plugins (such as TaskNotes) and to image generation.
+- The move dialog says when Obsidian itself will ask about updating links.
+- Context notes added in the chat now count like configured context notes: Koda's changes to them are reviewed before anything is written.
+- Opening a link to a note that does not exist says so and no longer creates an empty note.
+- The context window check works with Claude.
+- Restoring an earlier state keeps the byte order mark of a note, and restoring from the version list only overwrites the state you were shown.
+
 ## [0.45.0] — 2026-12-08
 
 ### Changed

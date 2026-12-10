@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`koda-agent:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface or the agent makes and the result into an answer; the work stays in
 // the plugin. No action here writes to the vault: what Koda asks about before writing is not offered at the CLI. The answers are
@@ -8,7 +8,7 @@ import { isChatMessage } from "../core/agent/types";
 import { addPaths } from "../core/context/manual";
 import { AVAILABLE_MODES, type ContextMode } from "../core/context/types";
 import { parseWhere, WHERE_OPS } from "../core/tools/where";
-import { cliTargetLabel, type CliAction, type CliCall } from "../../../kit-obsidian/cli-actions";
+import { cliTargetLabel, cliTargetNote, type CliAction, type CliCall } from "../../../kit-obsidian/cli-actions";
 import { CliActionError, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
 import { splitList } from "../../../kit/split-list";
 
@@ -116,9 +116,7 @@ function contextMode(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome
 
 /** A note for the context list of this conversation, planned (`apply` false) or added. */
 function contextAdd(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome {
-  if (call.target?.kind !== "file") throw new CliActionError("usage", "this action needs one note", "Give path= or file=.");
-  const file = call.target.file;
-  if (file.extension !== "md") throw new CliActionError("usage", `${file.path} is not a Markdown note`, "Give a note (.md).");
+  const file = cliTargetNote(call);
   const before = plugin.contextManual;
   const planned = addPaths(before, [file.path]);
   const mode = plugin.contextMode;

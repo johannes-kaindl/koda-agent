@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import "../strings";
 import { getLang, t } from "../../../kit/i18n";
@@ -6,6 +6,10 @@ import { ensureDir } from "../../../kit/ensure-dir";
 import type { Lang } from "../../../kit/i18n";
 import { initPluginLanguage } from "../../../kit-obsidian/plugin-language";
 import { openChatLeaf } from "../../../kit-obsidian/chat-leaf";
+import { openNote } from "../../../kit-obsidian/open-note";
+import { openLinked } from "./open-linked";
+import { baseName } from "../../../kit/rel-path";
+import { vaultDirname } from "../../../kit/vault-path";
 import { safeFileName } from "../../../kit-obsidian/safe-file-name";
 import { rowModel, type EndpointConfig } from "../../../kit/endpoint_config";
 import { loadKodaSettings } from "../core/settings-migration";
@@ -67,7 +71,7 @@ import { readDescribeApi, readImageGenApi, readOcrApi } from "../../../kit-obsid
 import { createImageUrlResolver } from "./image-urls";
 import { chooseImageMode, textResult, type ImageMode } from "../core/tools/images";
 import { guessFromName } from "../../../kit/capabilities";
-import { createWriteConfirm } from "./confirm-write";
+import { createWriteConfirm, untilStopped } from "./confirm-write";
 import { kodaRunLabel, NothingWritten, secureEditorWrite, securedVaultPort } from "./runs";
 import { registerCriticReview } from "../../../kit-obsidian/critic-review-view";
 import { createInNoteReview } from "../../../kit-obsidian/in-note-review";
@@ -540,7 +544,7 @@ export class KodaApp {
       this.arbeitBaseLeaf = null;
     }
     const davor = new Set(bases());
-    await this.app.workspace.openLinkText(`${ref.path}#${ref.view}`, "", "tab");
+    await openLinked(this.app, ref.path, { where: "tab", subpath: `#${ref.view}` });
     this.arbeitBaseLeaf = bases().find((l) => !davor.has(l)) ?? null;
   }
 
@@ -575,7 +579,7 @@ export class KodaApp {
     const dir = `${this.settings.kodaFolder.replace(/\/+$/, "")}/${SKILLS_SUBFOLDER}`;
     const file = this.app.vault.getMarkdownFiles().find((f) =>
       isInFolder(f.path, dir, { recursive: false, ignoreCase: true })
-      && f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.md$/i, "").toLowerCase() === name.toLowerCase());
+      && baseName(f.path).replace(/\.md$/i, "").toLowerCase() === name.toLowerCase());
     if (file === undefined) return;
     await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
       delete fm["enabled"];
@@ -807,12 +811,12 @@ export class KodaApp {
    *  die Probe des Endpunkts. Koda WARNT nur — der Vertrag „wer bewusst kleiner einstellt,
    *  wird nicht ueberschrieben" bleibt, geschrieben wird erst auf Klick. Wirft nie: ein
    *  Hinweis darf den Chat nicht mitreissen. */
-  async checkContextWindow(ep: EndpointConfig, sentModel: string, reportedModel?: string): Promise<void> {
+  async checkContextWindow(ep: EndpointConfig, sentModel: string, reportedModel?: string, provider?: "anthropic"): Promise<void> {
     const key = `${ep.url}|${reportedModel ?? sentModel}`;
     if (this.contextChecked.has(key)) return;
     this.contextChecked.add(key);
     try {
-      const probed = await this.probeContext(ep, sentModel).catch(() => null);
+      const probed = await this.probeContext(ep, sentModel, provider).catch(() => null);
       const hint = lowerContextHint(this.settings.contextWindowTokens, [
         contextHintFromModelName(reportedModel),
         contextHintFromModelName(sentModel),
@@ -840,12 +844,12 @@ export class KodaApp {
 
   /** Kontextfenster laut Endpunkt (LM Studio/Ollama), sonst null. Nutzt das Modell, das fuer
    *  diese Zeile effektiv gilt. */
-  probeContext(ep: EndpointConfig, model: string = rowModel(ep)): Promise<number | null> {
-    return this.probeContextInfo(ep, model).then(effectiveContext);
+  probeContext(ep: EndpointConfig, model: string = rowModel(ep), provider?: "anthropic"): Promise<number | null> {
+    return this.probeContextInfo(ep, model, provider).then(effectiveContext);
   }
   /** Beide Laengen (geladen, hoechstens) — die Endpunkt-Liste zeigt beide unter der Zeile. */
-  probeContextInfo(ep: EndpointConfig, model: string = rowModel(ep)): Promise<ModelContext | null> {
-    return probeModelContextInfo(this.hydrated(ep), model, requestUrlProbe, realClock);
+  probeContextInfo(ep: EndpointConfig, model: string = rowModel(ep), provider?: "anthropic"): Promise<ModelContext | null> {
+    return probeModelContextInfo(this.hydrated(ep), model, requestUrlProbe, realClock, undefined, provider);
   }
   private store!: SessionStore;
   /** Der Verlauf vergangener Chats (Kit `chat-archive`); Getter-Verdrahtung, damit eine geänderte Einstellung ohne Neuaufbau wirkt. Je Sprache neu gebaut (die Meldungen des Speichers). */
@@ -1150,7 +1154,8 @@ export class KodaApp {
       mode: () => this.settings.changeReview,
       lang: () => this.promptLang(),
       kodaFolder: () => this.settings.kodaFolder,
-      contextNotes: () => readArbeiten(this.app, this.settings.kodaFolder).arbeiten.flatMap((a) => a.arbeit.kontext.notizen ?? []),
+      contextNotes: () => this.steeringNotes(),
+      signal: () => this.abort?.signal,
       inNote: createInNoteReview({ strings: () => ({ lang: this.promptLang() }) }),
       takeRevision: (path) => {
         if (this.revising !== path) return false;
@@ -1159,6 +1164,11 @@ export class KodaApp {
       },
     });
     return this.confirmCache;
+  }
+
+  /** Die Notizen, die von selbst in den Kontext laden: `kontext.notizen` aller Arbeiten und die im Chat hinzugefügten Kontext-Notizen. */
+  private steeringNotes(): string[] {
+    return [...readArbeiten(this.app, this.settings.kodaFolder).arbeiten.flatMap((a) => a.arbeit.kontext.notizen ?? []), ...this.contextManual];
   }
 
   /** Aus der Prüfung in der Notiz zur Überarbeitung gegeben: die Anweisung liegt in der Eingabe (angehängt, nie ersetzt); erst die gesendete Frage schärft die Prüfung ({@link revising}). */
@@ -1287,7 +1297,10 @@ export class KodaApp {
         linesAround: (r) => linesAround(this.app, r),
       },
       editor: { ...editorPort(this.app), secure: (p) => secureEditorWrite(this.app, this.manifest.id, p, () => this.settings.kodaFolder) },
-      openNote: (linktext) => this.app.workspace.openLinkText(linktext, "", false),
+      openNote: async (linktext) => {
+        const r = await openNote(this.app, linktext);
+        if (!r.ok) throw new Error(r.reason === "failed" ? r.message : `Notiz nicht gefunden: "${linktext}"`);
+      },
       lang: () => this.promptLang(),
       contextFrontmatterChars: () => this.settings.contextFrontmatterChars,
       // Anbieter-Werkzeuge: Route aus derselben Menge wie die gesendete Liste, API frisch aus
@@ -1307,13 +1320,14 @@ export class KodaApp {
       imageGen: () => readImageGenApi(this.app),
       imageSize: (p) => this.app.vault.getFileByPath(p)?.stat.size ?? null,
       imageMaxKb: () => this.settings.imageMaxKb,
-      confirmImage: (req) => confirmAction(this.app, {
+      // Beide Freigaben achten „Stopp“ wie die Schreib-Freigabe: ein Bestätigen im noch offenen Dialog nach dem Stopp legt keine Aufgabe an und erzeugt kein Bild.
+      confirmImage: (req) => untilStopped(this.abort?.signal, () => confirmAction(this.app, {
         title: t("image.confirm.title"),
         message: [t("image.confirm.prompt", req.prompt), t("image.confirm.folder", req.folder === "" ? "/" : req.folder)],
         confirmLabel: t("image.confirm.ok"),
         warning: false,
-      }),
-      confirmProvider: (preview) => confirmAction(this.app, {
+      })),
+      confirmProvider: (preview) => untilStopped(this.abort?.signal, () => confirmAction(this.app, {
         title: t("provider.confirm.title"),
         message: [
           preview.summary,
@@ -1322,7 +1336,7 @@ export class KodaApp {
         ],
         confirmLabel: t("provider.confirm.ok"),
         warning: false,
-      }),
+      })),
     });
   }
 
@@ -1636,8 +1650,8 @@ export class KodaApp {
                 family: resolved.family,
               };
               return client.complete(cfg, messages, defs, timedOnToken, timedOnReasoning, signal, onToolCallHead, urls, onContentReset).then((r) => {
-                // Die Probe fragt `GET /v1/models` mit Bearer — bei der Messages-API von Anthropic sinnlos (anderer Header).
-                if (resolved.transport !== "anthropic") void this.checkContextWindow(ep, cfg.model, r.ok ? r.model : undefined);
+                // Der Anbieter kommt aus dem Transport der aufgelösten Quelle (`EndpointConfig` kennt ihn nicht): Claude nennt das Fenster über die Models-API.
+                void this.checkContextWindow(ep, cfg.model, r.ok ? r.model : undefined, resolved.transport === "anthropic" ? "anthropic" : undefined);
                 this.reportToLab({
                   feature: this.labFeature(selection),
                   model: cfg.model,
@@ -1795,8 +1809,8 @@ export class KodaApp {
   /** Elternordner eines Pfades samt aller Ebenen (code-kit `ensureDir`: von oben, ein gewonnenes Rennen ist kein Fehler). Ein Fehler beim Anlegen geht an den
    *  Aufrufer weiter, statt still verschluckt zu werden: das folgende `create` scheiterte sonst mit einer Meldung, die den Ordner nicht nennt. */
   private async ensureParents(path: string): Promise<void> {
-    const at = path.lastIndexOf("/");
-    if (at > 0) await ensureDir(this.app.vault.adapter, path.slice(0, at));
+    const dir = vaultDirname(path);
+    if (dir !== "") await ensureDir(this.app.vault.adapter, dir);
   }
 
   private async readMemory(): Promise<string> {
@@ -1821,7 +1835,7 @@ export class KodaApp {
     for (const f of this.app.vault.getMarkdownFiles()) {
       // Flach (keine Unterordner), Gross/klein egal — Ordnerzugehoerigkeit aus code-kit `folder-scope`.
       if (!isInFolder(f.path, dir, { recursive: false, ignoreCase: true })) continue;
-      const name = f.path.slice(f.path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+      const name = baseName(f.path).replace(/\.md$/i, "");
       const raw = await this.app.vault.cachedRead(f).catch(() => null);
       if (raw === null) { failed.push({ name, reason: "read-error" }); continue; }
       const r = parseSkill(name, noteForModel(f.path, raw));

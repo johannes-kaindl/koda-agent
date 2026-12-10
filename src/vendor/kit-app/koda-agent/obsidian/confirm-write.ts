@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, type App } from "obsidian";
 import "../strings";
 import { changeFeedbackText, createChangeReviewHook, openChangeReview, type ChangeReviewHookOptions, type ChangeReviewMode, type InNoteReview } from "../../../kit-obsidian/change-review";
@@ -42,11 +42,17 @@ function pathPair(parent: HTMLElement, from: string, to: string): void {
  *  create/append zeigen den neuen Text, replace den Zeilen-Diff, move/delete die
  *  betroffenen Pfade und die Reichweite ueber die Backlinks.
  *  Esc/Wegklicken = Ablehnung (loest genau einmal auf). */
-export function confirmWrite(app: App, req: WriteRequest): Promise<boolean> {
+export function confirmWrite(app: App, req: WriteRequest, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
+    if (signal?.aborted === true) { resolve(false); return; }
     let settled = false;
+    let stop: (() => void) | null = null;
     const done = (v: boolean): void => {
-      if (!settled) { settled = true; resolve(v); }
+      if (!settled) {
+        settled = true;
+        if (stop !== null) signal?.removeEventListener("abort", stop);
+        resolve(v);
+      }
     };
     const modal = new (class extends Modal {
       onOpen(): void {
@@ -105,6 +111,7 @@ export function confirmWrite(app: App, req: WriteRequest): Promise<boolean> {
           eff.createSpan({ text: ` ${r.effect}` });
         }
         this.contentEl.createDiv({ cls: "koda-move-note", text: backlinkLine(r.backlinks, false) });
+        if (r.backlinks > 0 && asksBeforeUpdatingLinks(app)) this.contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.move.linkPrompt") });
         // Ein Move ist nicht destruktiv: nichts geht verloren, und Obsidian zieht die Links nach.
         return this.buttons(t(r.rename ? "confirm.rename.ok" : "confirm.move.ok"), false);
       }
@@ -125,8 +132,37 @@ export function confirmWrite(app: App, req: WriteRequest): Promise<boolean> {
         this.contentEl.empty();
       }
     })(app);
+    // „Stopp“ während der Dialog offen steht: ablehnen und schließen, sonst schriebe ein späteres „Schreiben“ für einen beendeten Lauf.
+    stop = (): void => { done(false); modal.close(); };
+    signal?.addEventListener("abort", stop, { once: true });
     modal.open();
   });
+}
+
+/** Eine Ja/Nein-Freigabe außerhalb von {@link createWriteConfirm} (Anbieter-Werkzeuge wie TaskNotes, Bild erzeugen), die „Stopp“ achtet: nach dem Stopp antwortet sie sofort `false`, und ein
+ *  „Bestätigen“ im noch offenen Dialog gibt nichts mehr frei (Hinweis „nichts geschrieben“). Ohne Signal (kein Lauf) fragt sie wie bisher. */
+export function untilStopped(signal: AbortSignal | undefined, ask: () => Promise<boolean>): Promise<boolean> {
+  if (signal === undefined) return ask();
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const stop = (): void => { resolve(false); };
+    signal.addEventListener("abort", stop, { once: true });
+    ask().then((yes) => {
+      signal.removeEventListener("abort", stop);
+      if (!signal.aborted) { resolve(yes); return; }
+      if (yes) new Notice(t("confirm.stopped"));
+      resolve(false);
+    }, () => {
+      signal.removeEventListener("abort", stop);
+      resolve(false);
+    });
+  });
+}
+
+/** Steht „Interne Links automatisch aktualisieren“ aus? Dann fragt Obsidian beim Verschieben selbst nach, und der Lauf wartet auf die Antwort. */
+function asksBeforeUpdatingLinks(app: App): boolean {
+  const vault = app.vault as unknown as { getConfig?: (key: string) => unknown } | undefined;
+  return typeof vault?.getConfig === "function" && vault.getConfig("alwaysUpdateLinks") !== true;
 }
 
 /** Steuert diese Datei, was Koda tut (Koda-Ordner, Skills, Arbeiten, Gedächtnis und jede Notiz oder jeder Ordner aus `kontext.notizen` einer Arbeit, `contextNotes`: sie laden von selbst)? Dann wird sie nie
@@ -152,6 +188,8 @@ export interface WriteConfirmOptions {
   takeRevision?: (path: string) => boolean;
   /** Ersetzt den Prüfdialog (Tests). */
   open?: ChangeReviewHookOptions["open"];
+  /** Das Abbruch-Signal des laufenden Laufs: nach „Stopp“ gibt keine Freigabe mehr frei, auch nicht aus einem noch offenen Dialog. */
+  signal?: () => AbortSignal | undefined;
   /** Ersetzt den Ganz-oder-gar-nicht-Dialog (Tests). */
   dialog?: (req: WriteRequest) => Promise<boolean>;
 }
@@ -162,7 +200,7 @@ const PARTIAL = "nicht alle Änderungen angenommen, geschrieben wurde der geprü
 /** Die Freigabe des Agenten. Ersetzen (Notiz, Skill, Markierung) wird je Änderung geprüft (Kit `change-review`, Stellung „Vor dem Schreiben“ oder „In der Notiz“); Anlegen, Anhängen, Verschieben und
  *  Löschen sind ganz oder gar nicht ({@link confirmWrite}), dort gibt es keine alte Fassung, aus der sich auswählen ließe. */
 export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWritePort {
-  const plain = o.dialog ?? ((req: WriteRequest) => confirmWrite(app, req));
+  const plain = o.dialog ?? ((req: WriteRequest) => confirmWrite(app, req, o.signal?.()));
   // Die Folge-Zeile der laufenden Anfrage steht über den Karten; Anfragen laufen nacheinander (ein Werkzeug zur Zeit).
   let effect: string | undefined;
   let marked = false;
@@ -188,7 +226,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
       return open({ ...opts, strings: { lang: o.lang() }, ...(notice === "" ? {} : { notice }) });
     },
   });
-  return async (req): Promise<WriteVerdict> => {
+  const decide = async (req: WriteRequest, stopped: () => boolean): Promise<WriteVerdict> => {
     // Nur Zeilenenden oder BOM verschieden: die Prüfung hätte nichts zu zeigen und gäbe ohne Rückfrage frei.
     if (req.kind !== "write" || req.mode !== "replace" || compareTexts(req.oldText, req.newText).sections.length === 0) return plain(req);
     effect = req.effect;
@@ -198,6 +236,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
       ...(req.scope === undefined ? {} : { scope: req.scope }),
       check: (text) => req.check?.(text) ?? null,
     });
+    if (stopped()) return { ok: false };
     const feedback = changeFeedbackText(verdict.feedback, { lang: o.lang() });
     if (verdict.action !== "apply") return { ok: false, ...(verdict.action === "revise" ? { revise: true } : {}), feedback };
     if (marked) {
@@ -205,5 +244,15 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
       return { ok: true, text: verdict.text, message: MARKED, feedback };
     }
     return { ok: true, text: verdict.text, ...(verdict.text === req.newText ? {} : { message: PARTIAL }), feedback };
+  };
+  return async (req): Promise<WriteVerdict> => {
+    // Das Signal des Laufs, in dem die Anfrage entstand: ein inzwischen gestarteter neuer Lauf hebt den Stopp nicht auf.
+    const signal = o.signal?.();
+    const stopped = (): boolean => signal?.aborted === true;
+    if (stopped()) return { ok: false };
+    const verdict = await decide(req, stopped);
+    if (!stopped()) return verdict;
+    new Notice(t("confirm.stopped"));
+    return { ok: false };
   };
 }

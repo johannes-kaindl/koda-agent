@@ -1,17 +1,17 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/tools/images.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/tools/images.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Confidence } from "../../../../kit/capabilities";
 import type { OcrProviderApi } from "../../../../kit/ocr-provider";
 import type { DescribeProviderApi } from "../../../../kit/describe-provider";
 import { describeErrorText, ocrErrorText } from "../../../../kit/provider-error-texts";
 import { errorMessage } from "../../../../kit/error-message";
+import { splitFileName } from "../../../../kit/rel-path";
 
 /** Formate, die Vision-Modelle und der OCR-Anbieter lesen. SVG fehlt mit Absicht: es ist Text,
  *  kein Rasterbild, und kein Vision-Endpunkt nimmt es als `image_url`. */
 const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
 
 export function imageExtension(path: string): string {
-  const at = path.lastIndexOf(".");
-  return at === -1 ? "" : path.slice(at + 1).toLowerCase();
+  return splitFileName(path).ext;
 }
 
 export function isImagePath(path: string): boolean {

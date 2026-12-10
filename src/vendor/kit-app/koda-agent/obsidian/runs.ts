@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/runs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/runs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Der Stand vor jedem Schreiben des Agenten (Welle 42, Design Runde A, F2 und F5): jeder Schreibvorgang (anlegen, anhängen, ersetzen, verschieben, Papierkorb, Editor) ist ein eigener Lauf
  *  (Kit `run-snapshot`), den „Gesicherte Läufe“ und „Stände dieser Datei“ zurückholen. Das gilt auch für das Schreiben ohne Rückfrage im Koda-Ordner: der Stand ist nicht abschaltbar.
  *

@@ -1,9 +1,10 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { t, getLang } from "../../../kit/i18n";
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { buildHubInto, type HubController, type HubPanel } from "../../../kit-obsidian/hub";
 import { markChatHost } from "../../../kit-obsidian/chat-host";
+import { openLinked } from "./open-linked";
 import { realClock } from "../../../kit-obsidian/clock";
 import { debounced } from "../../../kit/debounce";
 import { buildModelBar, type ModelBar } from "../../../kit-obsidian/model-bar";
@@ -129,7 +130,7 @@ export class KodaView extends ItemView {
       addFolder: () => void this.plugin.addContextFolder(),
       setDepth: (n) => { this.plugin.setContextLinkDepth(n); },
       reset: () => { this.plugin.resetContextSelection(); },
-      openNote: (p) => { void this.app.workspace.openLinkText(p, "", false); },
+      openNote: (p) => { void openLinked(this.app, p); },
       sectionStorage: () => this.plugin.sectionStorage(),
       lang: () => this.lang(),
     });
@@ -358,7 +359,7 @@ export class KodaView extends ItemView {
     e.preventDefault();
     // Ein `[[javascript:alert(1)]]` wird ein innerer Link mit diesem Ziel (gemessen): geöffnet wird nur, was der Linkschutz als Ziel einer Notiz gelten lässt.
     if (!isSafeHref(href, { internal: true })) return;
-    void this.app.workspace.openLinkText(href, "", e.ctrlKey || e.metaKey);
+    void openLinked(this.app, href, { event: e });
   }
 
   // — Neues Gespraech (auch ueber die Befehlspalette erreichbar, s. main.ts) —
@@ -615,7 +616,7 @@ export class KodaView extends ItemView {
                 el.setAttribute("title", c.path);
                 el.setAttribute("role", "button");
                 el.setAttribute("tabindex", "0");
-                const oeffnen = (): void => { void this.app.workspace.openLinkText(c.path, "", false); };
+                const oeffnen = (): void => { void openLinked(this.app, c.path); };
                 el.addEventListener("click", oeffnen);
                 el.addEventListener("keydown", (evt: KeyboardEvent) => {
                   if (evt.key === "Enter" || evt.key === " ") { evt.preventDefault(); oeffnen(); }

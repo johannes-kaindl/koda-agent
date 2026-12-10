@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/abilities/projection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/abilities/projection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Skill-Texte stehen nie zweimal im Kontext (Spec § 7): Steht ein Skill auf „ganz“, geht sein Text einmal im
  * System-Prompt mit; ein frueheres `load_skill`-Ergebnis wird in der Projektion zum Hinweis. Steht er auf „aus“,
  * sagt der Hinweis, dass er abgeschaltet ist. Verlauf und JSONL bleiben unveraendert. Pure. */

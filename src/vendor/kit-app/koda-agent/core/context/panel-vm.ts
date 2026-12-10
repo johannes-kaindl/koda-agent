@@ -1,10 +1,11 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was der Kontext-Tab zeigt — als reine Funktion des Zustands (UI-STANDARD §4).
  * Der Renderer im Panel baut daraus DOM und trifft keine eigene Entscheidung.
  *
  * Die Größenmessung ruft denselben `renderWorkspaceContext`/`buildFullContext` wie
  * `currentContext()`: die Summenzeile misst damit den Block, der wirklich gesendet wird,
  * statt ihn nachzurechnen. Zwei Wege zu einer Zahl wären zwei Wahrheiten. */
+import { baseName } from "../../../../kit/rel-path";
 import type { ContentPort, LinkPort, WorkspaceSnapshot } from "./ports";
 import type { Candidate } from "./select";
 import type { ContextMode, ContextSource } from "./types";
@@ -127,7 +128,7 @@ const T = {
 /** Dateiname ohne Ordner und ohne `.md`. Der volle Pfad steht im Tooltip des Chips —
  *  in einer schmalen Sidebar ist er als Beschriftung unbrauchbar. */
 function chipLabel(path: string): string {
-  const base = path.slice(path.lastIndexOf("/") + 1);
+  const base = baseName(path);
   return base.endsWith(".md") ? base.slice(0, -3) : base;
 }
 

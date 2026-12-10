@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.137.1, src/apps/koda-agent/core/context/manual.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/context/manual.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Der manuell hinzugefuegte Anteil des Kontexts. Pure — der Zustand lebt im Plugin.
  *
  * Beide Funktionen geben bei „nichts geaendert" die EINGANGSLISTE zurueck (Referenz-
