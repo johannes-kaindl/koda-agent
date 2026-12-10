@@ -377,6 +377,8 @@ const PUNKTE = [
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
+/** Ordner fuer die Bilder zum Ansehen (kein Messpunkt): `--bilder <ordner>` (so ruft `messlauf.sh` mit `BILDER`), ersatzweise `KODA_BILDER`; leer = keine. */
+let bilderOrdner = "";
 
 /**
  * Aufzeichnung eines gemessenen Punkts. Zwei Konventionen des alten Treibers werden hier auf die
@@ -563,6 +565,7 @@ function setup(): void {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   lehneLaunchAb(args, "koda-agent");
+  bilderOrdner = args.value("bilder") ?? process.env["KODA_BILDER"] ?? "";
   if (args.has("setup")) {
     setup();
     return;
@@ -4497,7 +4500,7 @@ async function main(): Promise<void> {
       const NOTIZ = "Notes/Smoke144.md";
       const ALT = "eins alt\n\nMitte bleibt.\n\nzwei alt\n";
       const NEU = "eins neu\n\nMitte bleibt.\n\nzwei neu\n";
-      const bilderDir = process.env["KODA_BILDER"] ?? "";
+      const bilderDir = bilderOrdner;
       const bild = async (name: string, selektor?: string): Promise<void> => {
         if (bilderDir === "") return;
         mkdirSync(bilderDir, { recursive: true });
@@ -5341,8 +5344,11 @@ async function main(): Promise<void> {
             const wieLink = gekappt.filter((x) => { const c = getComputedStyle(x); return c.textDecorationLine !== "none" || c.cursor === "pointer" || c.color !== getComputedStyle(x.parentElement).color; }).length;
             return { gekappt: gekappt.length, wieLink };`);
           const klick = await cdp.evaluate<{ gefaehrlich: number; gewoehnlich: number; gefunden: [boolean, boolean] }>(`
-            const w = app.workspace; const orig = w.openLinkText; let n = 0;
-            w.openLinkText = () => { n++; return Promise.resolve(); };
+            // Koda oeffnet ueber den Kit-Baustein openNote (getLeaf + openFile) und nur Ziele, die es gibt: foo.md fuer die Probe anlegen.
+            const w = app.workspace; const orig = w.getLeaf; let n = 0;
+            const angelegt = app.vault.getAbstractFileByPath("foo.md") ? null : await app.vault.create("foo.md", "");
+            await new Promise((r) => setTimeout(r, 500));
+            w.getLeaf = () => { n++; return { openFile: () => Promise.resolve() }; };
             try {
               const finde = (h) => [...document.querySelectorAll(".koda-assistant a.internal-link")].find((x) => x.getAttribute("data-href") === h);
               const gef = finde("javascript:alert(1)"); const gew = finde("foo");
@@ -5350,7 +5356,7 @@ async function main(): Promise<void> {
               const nachGef = n;
               gew?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
               return { gefaehrlich: nachGef, gewoehnlich: n - nachGef, gefunden: [!!gef, !!gew] };
-            } finally { w.openLinkText = orig; }`);
+            } finally { w.getLeaf = orig; if (angelegt) await app.vault.delete(angelegt); }`);
           const tot = (x: { js: number; data: number; file: number; obs: number; app: number } | null): boolean => x !== null && x.js + x.data + x.file + x.obs + x.app === 0;
           record(P104, stil.gekappt >= 5 && stil.wieLink === 0 && tot(strom) && strom!.gesamt >= 8 && tot(verlauf) && verlauf.gesamt >= 8 && klick.gefunden[0] && klick.gefunden[1] && klick.gefaehrlich === 0 && klick.gewoehnlich === 1,
             `Strom: ${strom === null ? "kein Strom mit allen Links gesehen" : `${strom.gesamt} Links, mit Ziel: js ${strom.js}, data ${strom.data}, file ${strom.file}, obsidian ${strom.obs}, app ${strom.app}`} · Verlauf: ${verlauf.gesamt} Links, mit Ziel: js ${verlauf.js}, data ${verlauf.data}, file ${verlauf.file}, obsidian ${verlauf.obs}, app ${verlauf.app} · gekappte Links im Verlauf: ${stil.gekappt}, davon wie ein Link gezeichnet (Unterstreichung, Zeiger oder Linkfarbe): ${stil.wieLink} (soll 0) · Klick auf [[javascript:…]]: ${klick.gefaehrlich}× geöffnet (soll 0) · auf einen gewöhnlichen inneren Link: ${klick.gewoehnlich}× (soll 1)`);
@@ -6053,8 +6059,8 @@ async function main(): Promise<void> {
             else unmeasured(P127, "keine Antwort im Verlauf — es gibt nichts zu kopieren");
             unmeasured(P128, "ohne Kopier-Knopf keine Gegenprobe");
           } else {
-            // Bilder zum Ansehen (kein Messpunkt): nur mit der Umgebungsvariablen KODA_BILDER, hell und dunkel, die letzte Antwort samt Knopf.
-            const bilderDir = process.env["KODA_BILDER"] ?? "";
+            // Bilder zum Ansehen (kein Messpunkt): nur mit --bilder oder KODA_BILDER, hell und dunkel, die letzte Antwort samt Knopf.
+            const bilderDir = bilderOrdner;
             if (bilderDir !== "") {
               mkdirSync(bilderDir, { recursive: true });
               const thema127 = await cdp.evaluate<unknown>(`return app.vault.getConfig ? app.vault.getConfig("theme") : null;`);
@@ -6190,7 +6196,7 @@ async function main(): Promise<void> {
             await new Promise((r) => setTimeout(r, 400));
             const k = await cdp.evaluate<Kontrast | null>(messen);
             if (k === null) throw new Error("Löschung oder Einfügung nicht im Dialog");
-            const bilderDir129 = process.env["KODA_BILDER"] ?? "";
+            const bilderDir129 = bilderOrdner;
             if (bilderDir129 !== "") {
               mkdirSync(bilderDir129, { recursive: true });
               const box = await boxOf(cdp, ".modal-container .modal");

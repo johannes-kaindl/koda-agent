@@ -736,7 +736,19 @@ Zweitinstanz, `--exclusive all`, Staging-Vault aus dem Fixture, Lauf 1 und 2 mit
 - **Bilder selbst angesehen** (hell und dunkel): der Kopier-Knopf sitzt als Symbol unten rechts in der Antwortblase und ist in beiden Themes lesbar; im Redline-Dialog ist die Löschung durchgestrichen und die Einfügung unterstrichen, nicht nur farbig (zweiter Kanal), die Werte stehen oben (≥ 4,5).
 - **Grenzen:** die Gruppen sind nur gegen einen Fake-Manager im Fenster gemessen, nicht gegen den echten llm-endpoint-manager (im Staging-Vault nicht installiert); eine Mutationsprobe des Adapters im Fenster fehlt (Unit-Tests belegen sie); Kuro und Field Report sind für den Redline-Kontrast nicht gemessen; am iPhone ungemessen, kein Release vor der Messung des Masters.
 
-## Prüfpunkt 143 — Ordner-Dialog beim Befehl „Add a folder to the context…“ (grün seit 2026-12-05, Gegenprobe offen)
+## Belegter Lauf: 2026-12-10, Welle 45 — Gegenprobe 143, Punkt 106 auf `openNote`
+
+Zweitinstanz, Obsidian 1.15.1, Kit-Stand `567e7297` (obsidian-kit, Branch `feat/w45-b-chat-koda`).
+
+- **Erster Lauf:** 145 grün · 1 rot (106) · 2 übersprungen, von 148. Ursache im Treiber: 106 zählte Aufrufe von `openLinkText`; Koda öffnet jetzt über `openNote` (`getLeaf` + `openFile`) und nur Ziele, die es gibt. Treiber angepasst.
+- **Zweiter Lauf, mit Mutation** (`this.addContextPaths(pfade);` in `addContextFolder` gestrichen): 145 grün · **1 rot (143, „nach Wahl []“)** · 2 übersprungen. 106 grün, 143 wird also rot, wenn der Eintrag ausbleibt.
+- **Einzelmessungen:** „Stopp“ bei offenem Dialog schließt ihn, die Datei entsteht nicht. Verschieben mit ausgeschaltetem „Automatically update internal links“: Kodas Dialog nennt die Rückfrage, danach erscheint Obsidians „Update links“ und der Aufruf wartet. `base: …#Zweite` öffnet die zweite Ansicht und übernimmt 16 Zeilen. Ein Link auf eine fehlende Notiz legt nichts an. Modellwarnung steht als Text in `.okit-model-bar-hint .okit-status-label`. `%%…%%` in einer Einfügung: in Live Preview sichtbar, in der Leseansicht unsichtbar.
+
+## Belegter Lauf: 2026-12-05, Release-Stand 0.44.0 (`7e28994`, 148 Punkte)
+
+Zweitinstanz, Obsidian 1.15.1, Kit-Pins obsidian-kit 0.131.0 und code-kit 0.109.0. **146 grün · 0 rot · 2 übersprungen** (1b, 96) **· 0 nichts gemessen**, von 148, zweimal gefahren (Beleg: Release-Übergabe der Welle 42).
+
+## Prüfpunkt 143 — Ordner-Dialog beim Befehl „Add a folder to the context…“ (grün seit 2026-12-05, Gegenprobe gemessen 2026-12-10)
 
 Anlass: seit 0.41.0 öffnet der Befehl den gemeinsamen Ordner-Dialog des Kits (`pickFolder`), seit der Umstellung der Notiz-Auswahl teilt er den Kern mit `pickNote`. Der Punkt führt den Befehl aus, bricht den Dialog zuerst mit Escape ab (Soll: kein Eintrag), ruft ihn erneut, filtert nach `Notes`, klickt den Eintrag echt an und vergleicht `contextManual` mit den Markdown-Pfaden unter `Notes/` im Vault. Gegenprobe (eigener Build): in `addContextFolder` (`src/main.ts`) den Aufruf `this.addContextPaths(pfade)` streichen, Soll rot. Der Punkt lief am 2026-12-05 grün (Lauf unten), die Gegenprobe ist noch nicht gemessen; `addContextFolder` liegt seit Welle 42 in `src/vendor/kit-app/koda-agent/obsidian/app.ts`.
 

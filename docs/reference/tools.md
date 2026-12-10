@@ -31,6 +31,10 @@ Only `.md` notes are written; `.base` and `.canvas` are read-only for Koda.
 
 A proposal you have not accepted does not steer Koda. Whenever note text goes to the model (`read_note`, `search_notes`, the working context including your selection and the lines around the cursor, skills, the memory), a Markdown note is read as if every open change mark were rejected: insertions are absent, deletions are still there, replacements show the old text. Comments and highlights stay as they are, and so does anything inside code or the frontmatter. This holds for CriticMarkup from any source, not only for Koda's proposals. Writing works on the note as it stands in the file, so open marks are not lost when Koda appends or revises.
 
+One limit inside the Koda folder: where Koda writes there without asking, it replaces the text as it reads it, so open change marks in that file can disappear without a dialog. The run keeps the previous version of the file.
+
+Notes you added to the context in the chat count like the notes of a task: a replacement in one of them is always reviewed before writing, never left in the note as open marks.
+
 ## Saved runs
 
 Before every write Koda saves the previous state, with or without a question, inside and outside the Koda folder. **Restore a run** (command, or the button in the chat) lists the writes and brings one back; **Versions of this file** shows the earlier states of the active note. Older runs are thinned out: Koda keeps the newest run, today's newest six, the oldest run of each of the last 7 days, 4 weeks and 6 months, and in addition the newest 20 deletions and the newest 30 runs that touched a note outside the Koda folder, so frequent memory entries do not push those out. A write that changed nothing leaves no run. Moving a note back restores the note itself; Obsidian rewrites the links to it again: they stay valid, their spelling may not be the one before. With Obsidian's setting *Automatically update internal links* off, Obsidian asks about the links in its own dialog, both when moving and when moving back. A file that is not valid UTF-8 cannot be saved first, so Koda does not move, delete or overwrite it.
