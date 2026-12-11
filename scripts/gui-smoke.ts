@@ -374,6 +374,7 @@ const PUNKTE = [
   "146. Loeschen (delete_note) sichert den Stand: „Gesicherte Laeufe“ legt die Notiz wieder an",
   "147. Eingabe: mit „Enter sendet“ aus sendet erst Shift+Enter, und „Eingabe oben“ stellt das Eingabefeld ueber den Verlauf",
   "148. Notiz-Befehle bei fokussierter eigener Seitenleiste: „Staende dieser Datei“ oeffnet die Notiz des Hauptbereichs, „Gesicherte Laeufe“ ist da, „Aktive Notiz“ traegt sie ein",
+  "149. Modellzeile mit nicht erreichbarem Endpunkt: der Grund der Warnung steht sichtbar als Text unter der Zeile (.okit-model-bar-hint .okit-status-label); mit erreichbarem Endpunkt ist die Zeile versteckt",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -5318,6 +5319,31 @@ async function main(): Promise<void> {
         } catch (error) {
           for (const n of [P100, P101, P102, P103]) if (!bilanz.eintraege().some((x) => x.name === n)) abbruch22(n, error);
         } finally { await stubM.stop(); }
+
+        // 149. Warnung der Modellzeile als Text (obsidian-kit 0.115.0): erst mit erreichbarem Stub (keine Hinweiszeile, Gegenprobe), dann mit einem Port, auf dem niemand lauscht.
+        const P149 = PUNKTE.find((n) => n.startsWith("149. "))!;
+        const stubW = await startLlmStub({ models: ["smoke-model"], standard: "Stub-Antwort" });
+        try {
+          const hinweis = `
+            const h = document.querySelector(".koda-root .okit-model-bar-hint");
+            if (!h) return null;
+            return { sichtbar: getComputedStyle(h).display !== "none" && h.getBoundingClientRect().height > 0, text: h.querySelector(".okit-status-label")?.textContent ?? "" };`;
+          await setzeModell("smoke-model", stubW.url);
+          await chatZeigen();
+          await pollUntil<boolean>(cdp, `return [...document.querySelectorAll(".koda-root .okit-model-bar-select option")].some((o) => o.value === "smoke-model") ? true : null;`, 15_000, 250);
+          await new Promise((r) => setTimeout(r, 500));
+          const gut = await cdp.evaluate<{ sichtbar: boolean; text: string } | null>(hinweis);
+          await setzeModell("smoke-model", "http://127.0.0.1:9");
+          const tot = await pollUntil<{ sichtbar: boolean; text: string }>(cdp, hinweis.replace("return { sichtbar", "const r = { sichtbar").replace(/\?\? "" \};$/, '?? "" }; return r.sichtbar && r.text !== "" ? r : null;'), 20_000, 250).catch(() => null);
+          if (bilderOrdner !== "" && tot !== null) {
+            mkdirSync(bilderOrdner, { recursive: true });
+            writeFileSync(`${bilderOrdner}/modellzeile-warnung.png`, await capture(cdp, (await boxOf(cdp, ".koda-root")) ?? undefined));
+          }
+          record(P149, gut !== null && !gut.sichtbar && tot !== null,
+            `erreichbar: Hinweiszeile sichtbar ${String(gut?.sichtbar)} (soll false) · nicht erreichbar: ${tot === null ? "keine Hinweiszeile in 20 s" : `„${tot.text}“`}`);
+        } catch (error) {
+          abbruch22(P149, error);
+        } finally { await stubW.stop(); }
 
         // 104. Linkschutz (Welle 27, Kit 0.70.0): die Antwort trägt fünf Links mit gefährlichen Schemata, einen `[[javascript:…]]` und einen gewöhnlichen inneren Link. Gemessen wird der Strom UND der Verlauf
         // nach dem Neuzeichnen (`renderLog` ging bis dahin am Wächter vorbei: `file:`, `obsidian:` und `app:` blieben dort klickbar).
