@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.46.0] — 2026-12-11
+
 ### Added
 
 - The help row in the settings has a new **Request a feature** button.
