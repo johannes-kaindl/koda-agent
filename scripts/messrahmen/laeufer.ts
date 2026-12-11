@@ -14,7 +14,6 @@ import { parseSkill, type Skill } from "../../src/vendor/kit-app/koda-agent/core
 import { selectSkills } from "../../src/vendor/kit-app/koda-agent/core/skills/select";
 import { SKILLS_SUBFOLDER, MEMORY_FILE } from "../../src/vendor/kit-app/koda-agent/core/tools/write-policy";
 import { DEFAULT_SETTINGS } from "../../src/vendor/kit-app/koda-agent/core/settings-types";
-import { parseSSE } from "../../src/vendor/kit/sse";
 import { KodaChatClient, type LlmResult, type SseTransport } from "../../src/vendor/kit-app/koda-agent/obsidian/KodaChatClient";
 import { VaultTools } from "../../src/vendor/kit-app/koda-agent/obsidian/vault-tools";
 import { SpeicherVault } from "./speicher-vault";
@@ -88,46 +87,22 @@ export interface LaufErgebnis extends Messung {
   verlauf: LogEntry[];
 }
 
-/** fetch-Transport wie in koda-lab.ts, zusaetzlich mit `stream_options.include_usage` (OpenAI-Standard, Ollama und LM Studio
- *  kennen es). Der Kit-Client (obsidian-kit `chat-client`) hat dafuer keine Option und reicht `usage` nicht durch, deshalb liest
- *  der Transport mit; die Zaehlung selbst ist die des Kits (`parseSSE().usage`), hier nur ueber die Runden summiert. Das Plugin
- *  sendet das Feld nicht. */
-function zaehlTransport(z: { prompt: number | null; antwort: number | null; cache: number | null }): SseTransport {
-  const lies = (zeile: string): void => {
-    const u = parseSSE(`${zeile}\n`).usage;
-    if (u === undefined) return;
-    if (u.promptTokens !== undefined) z.prompt = (z.prompt ?? 0) + u.promptTokens;
-    if (u.completionTokens !== undefined) z.antwort = (z.antwort ?? 0) + u.completionTokens;
-    if (u.cachedTokens !== undefined) z.cache = (z.cache ?? 0) + u.cachedTokens;
-  };
-  return {
-    async postStream(url, body, headers, onChunk, signal) {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify({ ...(body as Record<string, unknown>), stream_options: { include_usage: true } }),
-        signal,
-      });
-      const reader = res.body?.getReader();
-      if (reader) {
-        const dec = new TextDecoder();
-        let rest = "";
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const s = dec.decode(value, { stream: true });
-          rest += s;
-          const zeilen = rest.split("\n");
-          rest = zeilen.pop() ?? "";
-          zeilen.forEach(lies);
-          onChunk(s);
-        }
-        lies(rest);
+/** fetch-Transport wie in koda-lab.ts. */
+const fetchTransport: SseTransport = {
+  async postStream(url, body, headers, onChunk, signal) {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal });
+    const reader = res.body?.getReader();
+    if (reader) {
+      const dec = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        onChunk(dec.decode(value, { stream: true }));
       }
-      return res.status;
-    },
-  };
-}
+    }
+    return res.status;
+  },
+};
 
 const nodeClock = {
   now: () => Date.now(),
@@ -173,8 +148,16 @@ export async function laufeAufgabe(a: Aufgabe, o: LaufOptionen, wiederholung: nu
   });
 
   const zaehler = { prompt: null as number | null, antwort: null as number | null, cache: null as number | null };
-  const client = new KodaChatClient(zaehlTransport(zaehler), o.timeoutMs, nodeClock);
-  const cfg = { endpoint: o.endpoint, apiKey: o.apiKey, model: o.modell, suppressThinking: o.suppressThinking, thinkingLevel: s.thinkingLevel };
+  const client = new KodaChatClient(fetchTransport, o.timeoutMs, nodeClock);
+  // Die Token-Zahlen kommen aus dem Kit-Client (`includeUsage`), hier nur ueber alle Anfragen summiert; das Plugin bittet nie darum.
+  const zaehle = (r: LlmResult): LlmResult => {
+    const u = r.usage;
+    if (u?.promptTokens !== undefined) zaehler.prompt = (zaehler.prompt ?? 0) + u.promptTokens;
+    if (u?.completionTokens !== undefined) zaehler.antwort = (zaehler.antwort ?? 0) + u.completionTokens;
+    if (u?.cachedTokens !== undefined) zaehler.cache = (zaehler.cache ?? 0) + u.cachedTokens;
+    return r;
+  };
+  const cfg = { endpoint: o.endpoint, apiKey: o.apiKey, model: o.modell, suppressThinking: o.suppressThinking, thinkingLevel: s.thinkingLevel, includeUsage: true };
   let runden = 0;
   let ttftMs: number | null = null;
   const llm: LoopLlm = {
@@ -185,11 +168,11 @@ export async function laufeAufgabe(a: Aufgabe, o: LaufOptionen, wiederholung: nu
       const mark = (): void => { if (erste && ttftMs === null) ttftMs = Date.now() - t0; };
       return client.complete(cfg, messages, defs,
         (x) => { mark(); onToken(x); }, (x) => { mark(); onReasoning(x); }, signal,
-        (n) => { mark(); onToolCallHead?.(n); }, undefined, onContentReset);
+        (n) => { mark(); onToolCallHead?.(n); }, undefined, onContentReset).then(zaehle);
     },
   };
   const summarize = async (messages: ChatMessage[]): Promise<string | null> => {
-    const r: LlmResult = await client.complete({ ...cfg, suppressThinking: true }, messages, [], () => {}, () => {}, new AbortController().signal);
+    const r = zaehle(await client.complete({ ...cfg, suppressThinking: true }, messages, [], () => {}, () => {}, new AbortController().signal));
     return r.ok && r.content.trim() !== "" ? r.content : null;
   };
   const compaction: CompactionDeps = {
