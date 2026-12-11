@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
    Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
    ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
@@ -10,6 +10,7 @@ import { createChatClient, JIT_FIRST_CHUNK_TIMEOUT_MS, type ChatResult, type Cha
 import { resolveRequestParams, type FamilyId, type ThinkingLevel } from "../../../kit/sampling-profiles";
 import { isAlwaysOnThinker, suppressParams } from "../../../kit/reasoning";
 import type { EndpointTransport } from "../../../kit/endpoint-source";
+import type { SseUsage } from "../../../kit/sse";
 // Anzeige- und Request-Seite treffen dieselbe Entscheidung — deshalb EINE Definition,
 // im uebernommenen Toggle-Modul (REGISTRY: „wer nur die Anzeige uebernimmt, hat die Haelfte").
 import { effectiveSuppress } from "../core/chat/thinking-binding";
@@ -31,6 +32,8 @@ export interface ChatConfig {
   transport?: EndpointTransport;
   /** Familie des Modells (Manager-Tabelle oder Namensrater); nur für Anthropic gelesen. */
   family?: FamilyId | null;
+  /** Bittet den Server um die Token-Zahlen (`usage` im Ergebnis). Das Plugin setzt es nie; der Messrahmen zählt damit. */
+  includeUsage?: boolean;
 }
 
 /** Transporte für Endpunkte mit `transport: "anthropic"` (native Messages-API): der Strom und, wenn der XHR
@@ -38,9 +41,10 @@ export interface ChatConfig {
  *  Modell-Liste), sonst fehlt dem Rückfall das Denken der Werkzeug-Runde. */
 export interface AnthropicTransports { primary: SseTransport; fallback?: SseTransport }
 
-export type LlmResult =
+export type LlmResult = (
   | { ok: true; content: string; toolCalls: ToolCall[]; finishReason?: string; reasoning?: string; model?: string }
-  | { ok: false; kind: "aborted" | "http" | "network" | "timeout" | "overflow" | "truncated"; detail: string; partial: string };
+  | { ok: false; kind: "aborted" | "http" | "network" | "timeout" | "overflow" | "truncated"; detail: string; partial: string }
+) & { usage?: SseUsage };
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
 /** LM Studio streamt Tool-Call-Argumente nicht, es puffert sie: der Kopf-Chunk (`id`, `name`,
@@ -190,7 +194,8 @@ export class KodaChatClient {
       onReasoning,
       ...(onToolCallHead !== undefined ? { onToolCallHead } : {}),
       ...(onContentReset !== undefined ? { onContentReset } : {}),
+      ...(cfg.includeUsage === true ? { includeUsage: true } : {}),
     });
-    return toLlmResult(result);
+    return { ...toLlmResult(result), ...(result.usage !== undefined ? { usage: result.usage } : {}) };
   }
 }

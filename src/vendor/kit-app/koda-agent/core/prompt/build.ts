@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Selection } from "../skills/select";
 import { renderNow } from "./now";
 import { effectiveRules, renderRules } from "./rules";

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The help row in the settings has a new **Request a feature** button.
+
+### Fixed
+
+- Hitting the tool-round limit shows a short note instead of an empty reply.
+
+### Security
+
+- API keys still stored as plain text in data.json are moved to secret storage when the plugin loads, also with the Endpoint Manager.
+
 ## [0.45.1] — 2026-12-10
 
 ### Changed

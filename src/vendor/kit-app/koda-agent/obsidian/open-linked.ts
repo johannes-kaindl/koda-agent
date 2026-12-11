@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/open-linked.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/open-linked.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Eine Notiz auf einen Klick hin zeigen: Kit `openNote` (Strg/Cmd- oder Mittelklick → neuer Tab), und ein Ziel, das es nicht gibt, meldet sich — angelegt wird nichts. */
 import { Notice, type App } from "obsidian";
 import "../strings";

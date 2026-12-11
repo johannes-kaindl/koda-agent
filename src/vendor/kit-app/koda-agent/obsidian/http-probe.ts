@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/http-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/http-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* requestUrl-Adapter für die Endpunkt-Probe.
 
    `requestUrl` statt fetch, weil Obsidians Renderer sonst an CORS scheitert (ein lokaler

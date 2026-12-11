@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/context/workspace-line.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/context/workspace-line.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Der Arbeitsplatz-Block (Modus „Arbeitsplatz"): nur Zeiger, keine Inhalte — Inhalte holt
  * das Modell mit read_note oder get_workspace (Spec E1/E3). Kappungen sind Einstellungen
  * und melden sich im Block; nichts verschwindet still. Pure. */

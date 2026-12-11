@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import "../strings";
 import { getLang, t } from "../../../kit/i18n";
@@ -15,7 +15,7 @@ import { rowModel, type EndpointConfig } from "../../../kit/endpoint_config";
 import { loadKodaSettings } from "../core/settings-migration";
 import type { EndpointStatus } from "../../../kit/endpoint_diagnostics";
 import { realClock } from "../../../kit-obsidian/clock";
-import { hydrateLocalEndpoints, prepareLocalEndpoints } from "../../../kit-obsidian/endpoint-secrets";
+import { hydrateLocalEndpoints, migrateStoredEndpoints, prepareLocalEndpoints } from "../../../kit-obsidian/endpoint-secrets";
 import { redactExchange } from "../../../kit-obsidian/chat-client";
 import { KodaChatClient, type AnthropicTransports, type LlmResult } from "./KodaChatClient";
 import { probeEndpoint, probeModels } from "../core/llm/probe";
@@ -1022,6 +1022,20 @@ export class KodaApp {
     if (this.settings.openSidebarOnStartup) {
       this.app.workspace.onLayoutReady(() => void this.activateView());
     }
+
+    // Klartext-Schlüssel der lokalen Liste wandern in den Schlüsselbund, auch wenn der Endpoint-Manager liefert und die Liste nie
+    // aufgelöst wird (sonst bliebe der Schlüssel in data.json). Mit verworfenen Zeilen nicht: das Laden speichert dann nicht von sich aus.
+    if (loaded.dropped.length === 0) {
+      migrateStoredEndpoints({
+        app: this.app,
+        pluginId: this.manifest.id,
+        list: () => this.settings.endpoints,
+        persist: (list) => {
+          this.settings.endpoints = list;
+          return this.saveSettings();
+        },
+      });
+    }
   }
 
   /** Kit `initPluginLanguage`: liest Obsidians Sprache (D1: keine eigene Wahl mehr); scheitert das Lesen, bleibt die bisherige Sprache (nie still
@@ -1722,6 +1736,7 @@ export class KodaApp {
       const appended = await runAgent(
         {
           llm, tools, maxRounds: s.maxRounds, textFallback: s.textFallback, compaction,
+          roundLimitText: t("view.roundLimit", s.maxRounds),
           projectionRules: () => this.projectionRules(),
           // Nur mit aktivem OCR-Anbieter: ein Vision-Aufruf, den der Server mit HTTP-Fehler
           // quittiert, faellt auf den Text im Bild zurueck. Frisch gelesen — der Anbieter
@@ -1761,7 +1776,6 @@ export class KodaApp {
                 : t("err.generic", e.message);
           }
           if (e.kind === "final" && e.truncated) this.lastNotice = { text: t("view.truncated"), kind: "neutral" };
-          if (e.kind === "round-limit") this.lastNotice = { text: t("view.roundLimit", s.maxRounds), kind: "error" };
           if (e.kind === "compaction") for (const v of this.views()) v.compactionMark(e.record);
           if (e.kind === "summarizing") for (const v of this.views()) v.activity({ kind: "summarizing" });
           if (e.kind === "vision-fallback") this.lastNotice = { text: t("view.visionFallback", e.paths.join(", ")), kind: "neutral" };

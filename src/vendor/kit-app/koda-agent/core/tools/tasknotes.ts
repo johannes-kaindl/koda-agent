@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/tools/tasknotes.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/tools/tasknotes.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Werkzeug-Anbieter für TaskNotes (fremdes Plugin) — Koda besitzt keine Aufgabenverwaltung (Dach-AGENTS, Zuständigkeiten: Aufgaben gehören
 // TaskNotes). Dieser Adapter macht aus der In-App-Schnittstelle von TaskNotes (`app.plugins.plugins.tasknotes.api`, gemessen an 4.18.4,
 // `isDesktopOnly: false`) einen Werkzeug-Anbieter nach dem Kit-Vertrag `tool-provider`; er legt NICHTS selbst an, sondern reicht durch.

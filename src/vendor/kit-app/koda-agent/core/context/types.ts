@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/context/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/context/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Arbeitskontext — was der Nutzer gerade vor sich hat, als Anhang an einer Nutzer-Nachricht.
  * Spec: Vault-Cockpit `_SDD/2026-09-02-koda-arbeitskontext-design.md` (E2). Pure. */
 

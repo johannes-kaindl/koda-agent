@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";
@@ -13,6 +13,7 @@ import { cleanSkillRef } from "../core/skills/load";
 import { parseSkill } from "../core/skills/skill";
 import { SKILLS_SUBFOLDER } from "../core/tools/write-policy";
 import { isInFolder } from "../../../kit/folder-scope";
+import { baseName } from "../../../kit/rel-path";
 import { t } from "../../../kit/i18n";
 import type { SkillMode } from "../core/abilities/types";
 import {
@@ -522,7 +523,7 @@ export class VaultTools implements ToolRunner {
       // Dieselbe Namensgleichheit, an der Obsidian einen Kurzlink [[Name]] aufloest (Basisname,
       // Gross-/Kleinschreibung egal): eine zweite Notiz gleichen Namens in einem anderen Ordner
       // macht jeden Kurzlink mehrdeutig und die aeltere Fassung unsichtbar.
-      const base = (p: string): string => (p.split("/").pop() ?? p).normalize("NFC").toLowerCase();
+      const base = (p: string): string => baseName(p).normalize("NFC").toLowerCase();
       const wanted = base(norm);
       const twin = this.vault.listMarkdownPaths().find((p) => p !== norm && base(p) === wanted);
       if (twin !== undefined) {

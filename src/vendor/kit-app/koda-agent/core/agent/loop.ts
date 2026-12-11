@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import {
   isChatMessage,
   type ChatMessage,
@@ -74,6 +74,8 @@ export interface AgentDeps {
   llm: LoopLlm;
   tools: ToolRunner;
   maxRounds: number;
+  /** Die Antwort, mit der ein Lauf am Rundenlimit endet (Sprache des Aufrufers). Fehlt sie: englischer Satz. */
+  roundLimitText?: string;
   /** true: JSON-Tool-Objekte im Antworttext werden als Tool-Call behandelt
    *  (Default laut koda-lab-Befund, Vault-Cockpit `_Intern/LAB.md`). */
   textFallback: boolean;
@@ -300,6 +302,9 @@ async function runAgentImpl(
     round++;
   }
 
+  // Ohne diesen Satz endete der Lauf mit dem letzten Werkzeug-Ergebnis: eine leere Antwort. Er steht als Antwort im Verlauf, damit
+  // auch ein Neuladen und die Befehlszeile ihn zeigen.
+  appended.push({ role: "assistant", content: deps.roundLimitText ?? `Stopped after ${deps.maxRounds} tool rounds — ask me to continue if you want more.` });
   onEvent({ kind: "round-limit" });
   return appended;
 }

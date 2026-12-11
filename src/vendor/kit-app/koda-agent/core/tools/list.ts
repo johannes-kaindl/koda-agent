@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // list.ts — deterministisches Ordner-Listing. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es dieses Werkzeug gibt: gemessen am 2026-08-13 liess Koda die teuren
@@ -15,6 +15,7 @@
  *  Nur fuer den VERGLEICH: ausgegeben wird immer der Originalpfad, denn mit dem muss
  *  `read_note` anschliessend die Datei finden. */
 import { countInFolders, pathsInFolder } from "../../../../kit/folder-scope";
+import { baseName } from "../../../../kit/rel-path";
 import { summarizeList } from "../../../../kit/list-summary";
 // Ordnernotiz (`_Tasks/_Tasks.md`): kommt aus dem Kit (`isFolderNote`, Vergleich ueber `foldCase`). Das Werkzeug erkennt sie selbst,
 // weil Koda sie am 2026-08-14 als 13. Aufgabe mitzaehlte, und markiert sie statt sie zu entfernen: ob sie zaehlt, entscheidet die Frage.
@@ -332,11 +333,11 @@ export function suggestFolders(allPaths: string[], folder: string, max: number =
   // sonst schlaegt ein korrekt geschriebener Ordner mit Umlaut ins Leere und der Nutzer
   // liest einen Vorschlag, der optisch identisch zu seiner Eingabe ist.
   const want = canonVaultDir(folder);
-  const wanted = (want.split("/").pop() ?? "").toLowerCase();
+  const wanted = baseName(want).toLowerCase();
 
   if (wanted !== "") {
     const near = folders.filter((f) => {
-      const last = (canonVaultDir(f).split("/").pop() ?? "").toLowerCase();
+      const last = baseName(canonVaultDir(f)).toLowerCase();
       return last !== "" && (last.includes(wanted) || wanted.includes(last));
     });
     if (near.length > 0) return byNearness(near, folder).slice(0, max);

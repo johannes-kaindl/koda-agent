@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/koda-agent/core/memory/memory.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/memory/memory.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 export const MEMORY_HEADER = "# Koda Memory\n\nVon Koda gepflegt — du kannst hier jederzeit editieren oder löschen.";
 
 /** Genau ein Zeilenumbruch am Ende. Frühere Fassung (Regex aus Zeilenumbruch-Folge vor dem Textende): ein Lauf von Zeilenumbrüchen mitten in der Datei wurde von jeder Startposition
