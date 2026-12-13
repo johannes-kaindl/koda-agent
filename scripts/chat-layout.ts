@@ -1,5 +1,5 @@
 /**
- * Layout-Messung des Chats (Welle 29, Chat-Zeile mit obsidian-kit 0.74.0): Mobil-Emulation 390 × 844 mit und ohne die Höhe einer iOS-Tastatur (336 pt) und der Desktop
+ * Layout-Messung des Chats (Welle 29, Chat-Zeile mit obsidian-kit 0.74.0; seit Welle 47 auf dem Dach-Baustein): Mobil-Emulation 390 × 844 mit und ohne die Höhe einer iOS-Tastatur (336 pt) und der Desktop
  * (1280 × 800), Standardtheme hell und dunkel, Bild und Maße je Zustand. Misst, was ein DOM-Smoke nicht sieht: Höhe des Antwortbereichs in Zeilen, Abstand der
  * Knopfreihe zum unteren Rand, Tippflächen (Neu, Verlauf, Neu laden, Senden), Überdeckung der Teile des Composers, Reihenfolge von oben nach unten.
  * Der Treiber startet und beendet seine Zweitinstanz selbst (nur die eigene PID). Vorlage: `settings-assistant/scripts/chat-layout.ts`.
@@ -23,6 +23,7 @@ import { argv, exit } from "node:process";
 
 import { Cdp, attachTo, bereiteInstanzVor, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
 import { zweitinstanzStartargumente } from "../../tools/obsidian-cdp/instanz.js";
+import { THEMEN, kurz, messeChatLayout, messeZustaende, mobilAus, mobilEin, type ChatLayoutSpec, type ChatMessung } from "../../tools/obsidian-cdp/chat-layout.js";
 import { startLlmStub } from "../../tools/obsidian-cdp/llm-stub.js";
 import { capture } from "../../tools/obsidian-cdp/shot.js";
 import { stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
@@ -32,10 +33,6 @@ const REPO_NAME = "koda-agent";
 const PLUGIN_ID = "koda-agent";
 const PROFILE = "/tmp/obs-test-koda-agent";
 const FAKE_MODEL = "qwen3-8b";
-const BREITE = 390;
-const HOEHE = 844;
-/** iOS-Tastatur mit Vorschlagsleiste, iPhone 6,1 Zoll, hochkant. */
-const TASTATUR = 336;
 
 const q = (s: string): string => JSON.stringify(s);
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -93,102 +90,18 @@ async function setzeEinstellungen(cdp: Cdp, url: string, keep: number): Promise<
 }
 
 // --- Messung -------------------------------------------------------------------------------------
-
-interface Box { x: number; y: number; w: number; h: number; bottom: number }
-interface Messung {
-  zustand: string; viewport: [number, number]; isMobile: boolean;
-  log: Box | null; zeilenhoehe: number; logZeilen: number;
-  teile: Record<string, Box | null>;
-  tiefster: number; abstandUnten: number;
-  tippflaechen: Record<string, [number, number] | null>;
-  ueberdeckung: string[];
-  reihenfolge: string[];
-  navbar: string;
-  hauptbereich: boolean; hostMarkiert: boolean; leereFlaeche: number; hostPadding: string;
-}
-
-/** Selektoren des neuen Aufbaus; der alte (vor Welle 29) hat `.koda-header`, `.koda-buttons` und die Modellzeile über dem Verlauf. Fehlt ein Teil, steht `null`. */
-const MESS_JS = `
-  const r = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); if (b.width === 0 && b.height === 0) return null; return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1), bottom: +b.bottom.toFixed(1) }; };
-  const root = ".koda-root ";
-  const teile = {
-    kopfzeile: r(root + ".koda-header"),
-    modellzeile: r(root + ".okit-model-bar"),
-    modellDropdown: r(root + ".okit-model-bar-select"),
-    denkStufe: r(root + ".okit-thinking-control"),
-    neuLaden: r(root + ".okit-model-bar-refresh"),
-    verlauf: r(root + ".koda-log"),
-    status: r(root + ".koda-status"),
-    composer: r(root + ".koda-input-bar"),
-    eingabe: r(root + ".koda-input"),
-    knopfreihe: r(root + ".koda-buttons-start") || r(root + ".koda-buttons"),
-    neu: r(root + ".koda-new"),
-    verlaufKnopf: r(root + ".koda-archive"),
-    modus: r(root + ".koda-mode"),
-    senden: r(root + ".koda-send") || r(root + ".koda-buttons button.mod-cta"),
-    stopp: r(root + ".koda-stop"),
-  };
-  const log = document.querySelector(root + ".koda-log");
-  const body = log && (log.querySelector(".koda-msg") || log);
-  const cs = body ? getComputedStyle(body) : null;
-  let lh = cs ? parseFloat(cs.lineHeight) : NaN; if (!Number.isFinite(lh)) lh = cs ? parseFloat(cs.fontSize) * 1.5 : 20;
-  const lb = log ? log.getBoundingClientRect() : null;
-  const unterGruppe = ["eingabe", "knopfreihe", "modus", "senden", "modellzeile", "status"];
-  const unten = unterGruppe.map((k) => teile[k]).filter(Boolean).map((b) => b.bottom);
-  const tiefster = unten.length ? Math.max(...unten) : 0;
-  const ueberdeckung = [];
-  const gruppe = ["modellzeile", "eingabe", "knopfreihe", "modus", "senden", "status"];
-  for (let i = 0; i < gruppe.length; i++) for (let j = i + 1; j < gruppe.length; j++) {
-    const a = teile[gruppe[i]], b = teile[gruppe[j]]; if (!a || !b) continue;
-    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y);
-    if (w > 0.5 && h > 0.5) ueberdeckung.push(gruppe[i] + " x " + gruppe[j] + " (" + w.toFixed(1) + "×" + h.toFixed(1) + ")");
-  }
-  const namen = Object.entries(teile).filter(([n, b]) => b && !["modellDropdown", "denkStufe", "neuLaden", "neu", "verlaufKnopf"].includes(n));
-  const reihe = namen.sort((a, b) => a[1].y - b[1].y || a[1].x - b[1].x).map(([n, b]) => n + "@" + Math.round(b.y) + "," + Math.round(b.x));
-  const flaeche = (b) => b ? [Math.round(b.w), Math.round(b.h)] : null;
-  const navb = document.querySelector(".mobile-navbar"); const nb = navb ? navb.getBoundingClientRect() : null;
-  return {
-    viewport: [innerWidth, innerHeight], isMobile: document.body.classList.contains("is-mobile"),
-    log: teile.verlauf, zeilenhoehe: +lh.toFixed(2), logZeilen: lb ? +(lb.height / lh).toFixed(1) : 0,
-    teile, tiefster, abstandUnten: +(innerHeight - tiefster).toFixed(1),
-    tippflaechen: { neu: flaeche(teile.neu), verlauf: flaeche(teile.verlaufKnopf), neuLaden: flaeche(teile.neuLaden), senden: flaeche(teile.senden) },
-    ueberdeckung, reihenfolge: reihe,
-    navbar: nb ? ("y " + Math.round(nb.y) + " h " + Math.round(nb.height)) : "keine",
-    hauptbereich: !!document.querySelector(root)?.closest(".mod-root"),
-    hostMarkiert: !!document.querySelector(root)?.closest(".view-content")?.classList.contains("okit-chat-host"),
-    hostPadding: document.querySelector(root) ? getComputedStyle(document.querySelector(root).closest(".view-content")).paddingBottom : "?",
-    leereFlaeche: +((document.querySelector(".app-container")?.getBoundingClientRect().bottom ?? innerHeight) - tiefster).toFixed(1),
-  };
-`;
-
-/** Setzt den Zustand der Tastatur wie Obsidian am iPhone (gemessen 2026-11-03): offen = App-Container um die Tastatur kleiner, `--keyboard-height` und `--safe-area-inset-bottom` auf der Tastaturhoehe, auf :root UND body;
- *  zu = voll, 0 px und die echte Safe-Area (34 px). Muster: obsidian-kit/pilot/chat-tastatur.ts. */
-const geraetJs = (offen: boolean): string => `
-  const r = document.documentElement; const app = document.querySelector(".app-container");
-  for (const el of [r, document.body]) {
-    el.style.setProperty("--keyboard-height", "${offen ? TASTATUR : 0}px"); el.style.setProperty("--safe-area-inset-bottom", "${offen ? TASTATUR : 34}px");
-  }
-  if (app) app.style.height = "${offen ? HOEHE - TASTATUR + "px" : ""}";
-  return true;`;
-
-async function messe(cdp: Cdp, zustand: string): Promise<Messung> {
-  const m = await cdp.evaluate<Omit<Messung, "zustand">>(MESS_JS);
-  return { zustand, ...m };
-}
-
-function kurz(m: Messung): string {
-  const b = (x: Box | null): string => (x ? `${x.y}–${x.bottom} (${x.w}×${x.h})` : "—");
-  const t = m.teile;
-  return [
-    `${m.zustand}: Viewport ${m.viewport.join("×")} mobil ${String(m.isMobile)}`,
-    `  Antwortbereich ${m.log?.h ?? "—"} px = ${m.logZeilen} Zeilen à ${m.zeilenhoehe} px · tiefstes Element ${m.tiefster}, Abstand zum unteren Rand ${m.abstandUnten} px`,
-    `  Kopfzeile ${b(t.kopfzeile ?? null)} · Modellzeile ${b(t.modellzeile ?? null)} · Eingabe ${b(t.eingabe ?? null)} · Knopfreihe ${b(t.knopfreihe ?? null)} · Modus ${b(t.modus ?? null)} · Senden ${b(t.senden ?? null)} · Status ${b(t.status ?? null)}`,
-    `  Tippflächen (B×H): Neu ${m.tippflaechen.neu?.join("×") ?? "—"} · Verlauf ${m.tippflaechen.verlauf?.join("×") ?? "—"} · Neu laden ${m.tippflaechen.neuLaden?.join("×") ?? "—"} · Senden ${m.tippflaechen.senden?.join("×") ?? "—"}`,
-    `  Überdeckung: ${m.ueberdeckung.length === 0 ? "keine" : m.ueberdeckung.join("; ")}`,
-    `  Reihenfolge: ${m.reihenfolge.join(" > ")} · Navigationsleiste ${m.navbar}`,
-    `  Hauptbereich ${String(m.hauptbereich)} · Host markiert ${String(m.hostMarkiert)} · Host-Abstand unten ${m.hostPadding} · leere Fläche unter dem tiefsten Element ${m.leereFlaeche} px`,
-  ].join("\n");
-}
+// Schleife, Emulation und Maße kommen aus dem Dach-Baustein (`tools/obsidian-cdp/chat-layout.ts`); hier stehen nur Kodas Selektoren. `chat` zeigt ins Leere: Koda hat kein
+// Kit-Chat-Fenster, die Wurzel ist `wurzel`.
+const SPEC: ChatLayoutSpec = {
+  wurzel: ".koda-root",
+  kit: {
+    chat: ".koda-kein-kit-chat", verlauf: ".koda-log", eingabe: ".koda-input", knopfreihe: ".koda-buttons-start", neu: ".koda-new",
+    verlaufKnopf: ".koda-archive", senden: ".koda-send", zustandszeile: ".koda-status",
+  },
+  teile: { kopfzeile: ".koda-header", composer: ".koda-input-bar", modus: ".koda-mode", stopp: ".koda-stop" },
+  antwortKoerper: ".koda-msg",
+  ohneUeberdeckung: ["chat", "verlauf", "knopfreihe", "composer"],
+};
 
 async function main(): Promise<void> {
   const port = Number(flag("--port"));
@@ -207,7 +120,7 @@ async function main(): Promise<void> {
   const stub = await startLlmStub({ models: [FAKE_MODEL, "qwen3-14b"], standard: { text: ANTWORT, teile: 2, model: FAKE_MODEL }, port: 0 });
   const inst = startInstanz(vaultDir, port);
   let cdp: Cdp | null = null;
-  const messungen: Messung[] = [];
+  const messungen: ChatMessung[] = [];
   try {
     cdp = await warteAufFenster(port, 60_000);
     await sleep(2500);
@@ -219,65 +132,45 @@ async function main(): Promise<void> {
     await cdp.evaluate(`const p = app.plugins.plugins[${q(PLUGIN_ID)}]; await p.ask("Welche Aufgaben sind offen?"); return true;`);
     await sleep(1200);
 
-    for (const [mobil, breite, hoehe] of [[false, 1280, 800], [true, BREITE, HOEHE]] as const) {
-      if (mobil) {
-        // Mobil-Emulation laedt Obsidian neu (der Aufruf endet mit „Execution context was destroyed“), danach neu anhaengen.
-        await cdp.evaluate(`app.emulateMobile(true); return true;`).catch(() => undefined);
-        try { cdp.close(); } catch { /* Kontext schon weg */ }
-        await sleep(4000);
-        const neu = await attachTo("workspace", port, REPO_NAME);
-        if (!neu) throw new Error("nach dem Neuladen kein Fenster");
-        cdp = neu;
-        await requireVisible(cdp);
-        await bereiteInstanzVor(cdp, { pluginIds: [PLUGIN_ID], nurVault: REPO_NAME, sprache: "en" });
-        await setzeEinstellungen(cdp, stub.url, keep);
-        await cdp.send("Emulation.setDeviceMetricsOverride", { width: breite, height: hoehe, deviceScaleFactor: 2, mobile: true });
-        await sleep(1200);
-        if (!(await cdp.evaluate<boolean>(`return document.body.classList.contains("is-mobile");`))) throw new Error("is-mobile nach emulateMobile(true) nicht gesetzt");
-      } else {
-        await cdp.send("Emulation.setDeviceMetricsOverride", { width: breite, height: hoehe, deviceScaleFactor: 1, mobile: false });
-      }
-      // Auf dem Handy oeffnet Koda als Tab im Hauptbereich (Welle 30): die Ansicht aus der Seitenleiste des Desktop-Laufs schliessen und neu oeffnen, wie ein Nutzer am Geraet.
-      if (mobil) await cdp.evaluate(`app.workspace.detachLeavesOfType("koda-agent-view"); await new Promise((r) => setTimeout(r, 400)); return true;`);
-      await cdp.evaluate(`const p = app.plugins.plugins[${q(PLUGIN_ID)}]; if (p.views().length === 0) await p.activateView(); app.commands.executeCommandById(${q(`${PLUGIN_ID}:tab-chat`)}); return true;`);
-      if (mobil) {
-        // Eine Antwort in den Verlauf (die Mobil-Instanz hat ein neues Fenster; das Gespraech liegt in current.jsonl).
-        await sleep(800);
-        const leer = await cdp.evaluate<boolean>(`return app.plugins.plugins[${q(PLUGIN_ID)}].chatLog.length === 0;`);
-        if (leer) await cdp.evaluate(`const p = app.plugins.plugins[${q(PLUGIN_ID)}]; await p.ask("Welche Aufgaben sind offen?"); return true;`);
-        await sleep(1500);
-      }
-      for (const [schema, name] of [["moonstone", "hell"], ["obsidian", "dunkel"]] as const) {
-        await cdp.evaluate(`app.vault.setConfig("theme", ${q(schema)}); app.updateTheme(); app.workspace.trigger("css-change"); await new Promise((r) => setTimeout(r, 600)); return true;`);
-        // "ohne" = Tastatur zu (390 x 844); "tastatur" = die alte Emulation (Viewport 390 x 508, die Falte greift); "geraet" = wie am iPhone gemessen (Viewport bleibt 844, nur der App-Container wird 508 hoch,
-        // --keyboard-height und --safe-area-inset-bottom stehen auf der Tastaturhoehe; die Falte per max-height greift dort nicht).
-        for (const modus of mobil ? ["ohne", "tastatur", "geraet"] as const : ["ohne"] as const) {
-          const mitTastatur = modus !== "ohne";
-          const h = modus === "tastatur" ? HOEHE - TASTATUR : hoehe;
-          await cdp.send("Emulation.setDeviceMetricsOverride", { width: breite, height: h, deviceScaleFactor: mobil ? 2 : 1, mobile: mobil });
-          if (mobil) await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 34, left: 0, right: 0 } });
-          await cdp.evaluate(geraetJs(modus === "geraet"));
-          await cdp.evaluate(mitTastatur ? `document.querySelector(".koda-input")?.focus(); return true;` : `document.activeElement?.blur?.(); return true;`);
-          await sleep(900);
-          const zustand = `${tag}-${mobil ? "mobil" : "desktop"}-${name}-${modus}`;
-          const m = await messe(cdp, zustand);
-          messungen.push(m);
-          console.log(kurz(m));
-          const pfad = join(out, `${zustand}.png`);
-          writeFileSync(pfad, await capture(cdp, undefined, 1));
-          console.log(`  Bild ${pfad}`);
-        }
-      }
+    const oeffneChat = async (c: Cdp): Promise<void> => {
+      await c.evaluate(`const p = app.plugins.plugins[${q(PLUGIN_ID)}]; if (p.views().length === 0) await p.activateView(); app.commands.executeCommandById(${q(`${PLUGIN_ID}:tab-chat`)}); return true;`);
+    };
+
+    // Desktop 1280 × 800: ein Zustand je Thema.
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await oeffneChat(cdp);
+    for (const [schema, name] of THEMEN) {
+      await cdp.evaluate(`app.vault.setConfig("theme", ${q(schema)}); app.updateTheme(); app.workspace.trigger("css-change"); await new Promise((r) => setTimeout(r, 600)); return true;`);
+      const m = await messeChatLayout(cdp, SPEC, `${tag}-desktop-${name}`);
+      messungen.push(m);
+      console.log(kurz(m));
+      const pfad = join(out, `${m.zustand}.png`);
+      writeFileSync(pfad, await capture(cdp, undefined, 1));
+      console.log(`  Bild ${pfad}`);
     }
+
+    // Telefon 390 × 844: ohne Tastatur, alte Emulation, Gerätelage (`MODI` des Bausteins).
+    cdp = await mobilEin(cdp, async () => {
+      const neu = await attachTo("workspace", port, REPO_NAME);
+      if (!neu) throw new Error("nach dem Neuladen kein Fenster");
+      await requireVisible(neu);
+      await bereiteInstanzVor(neu, { pluginIds: [PLUGIN_ID], nurVault: REPO_NAME, sprache: "en" });
+      await setzeEinstellungen(neu, stub.url, keep);
+      return neu;
+    });
+    // Auf dem Handy öffnet Koda als Tab im Hauptbereich (Welle 30): die Ansicht aus der Seitenleiste schließen und neu öffnen, wie ein Nutzer am Gerät.
+    await cdp.evaluate(`app.workspace.detachLeavesOfType("koda-agent-view"); await new Promise((r) => setTimeout(r, 400)); return true;`);
+    await oeffneChat(cdp);
+    await sleep(800);
+    if (await cdp.evaluate<boolean>(`return app.plugins.plugins[${q(PLUGIN_ID)}].chatLog.length === 0;`)) {
+      await cdp.evaluate(`const p = app.plugins.plugins[${q(PLUGIN_ID)}]; await p.ask("Welche Aufgaben sind offen?"); return true;`);
+    }
+    await sleep(1500);
+    messungen.push(...await messeZustaende(cdp, { spec: SPEC, tag: `${tag}-mobil`, out, bild: (c) => capture(c as Cdp, undefined, 1) }));
     writeFileSync(join(out, `${tag}-messung.json`), JSON.stringify(messungen, null, 2));
   } finally {
     if (cdp) {
-      await cdp.send("Emulation.clearDeviceMetricsOverride").catch(() => undefined);
-      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } }).catch(() => undefined);
-      await cdp.evaluate(geraetJs(false)).catch(() => undefined);
-      // Das Profil behaelt die Emulation (localStorage): zurueckstellen, sonst startet der naechste Lauf mobil.
-      await cdp.evaluate(`app.vault.setConfig("theme", "moonstone"); app.emulateMobile(false); return true;`).catch(() => undefined);
-      await sleep(1500);
+      await mobilAus(cdp);
       cdp.close();
     }
     await stopInstanz(inst);
