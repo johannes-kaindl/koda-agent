@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.47.0] — 2026-12-13
+
 ### Changed
 
 - Settings with many steps (tool rounds, list rows, image size, context limits and others) and **Chats to keep** are number fields instead of sliders, and their descriptions name the allowed range.
