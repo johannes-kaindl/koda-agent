@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
    Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
    ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
@@ -7,7 +7,7 @@
    Vorlage dieser Extraktion (Welle 11: rueckgetauscht).
    Kein Obsidian-Import: der Transport wird injiziert (`chat-transport` liefert XHR). */
 import { createChatClient, JIT_FIRST_CHUNK_TIMEOUT_MS, type ChatResult, type ChatWireMessage, type SseTransport } from "../../../kit-obsidian/chat-client";
-import { resolveRequestParams, type FamilyId, type ThinkingLevel } from "../../../kit/sampling-profiles";
+import { resolveRequestParams, type FamilyId, type ThinkingLevel, type BackendId } from "../../../kit/sampling-profiles";
 import { isAlwaysOnThinker, suppressParams } from "../../../kit/reasoning";
 import type { EndpointTransport } from "../../../kit/endpoint-source";
 import type { SseUsage } from "../../../kit/sse";
@@ -30,8 +30,10 @@ export interface ChatConfig {
   thinkingLevel?: ThinkingLevel | null;
   /** Verbindungsart des aufgelösten Endpunkts; fehlt sie, gilt HTTP (lokale Zeile). */
   transport?: EndpointTransport;
-  /** Familie des Modells (Manager-Tabelle oder Namensrater); nur für Anthropic gelesen. */
+  /** Familie des Modells (Manager-Tabelle oder Namensrater). Sie entscheidet über die Anfrage-Parameter (`paramsFor`) und darüber, ob ein Modell immer denkt. */
   family?: FamilyId | null;
+  /** Backend des Endpunkts (Manager, sonst `unknown`); nur mit bekannter Familie gelesen. */
+  backend?: BackendId;
   /** Bittet den Server um die Token-Zahlen (`usage` im Ergebnis). Das Plugin setzt es nie; der Messrahmen zählt damit. */
   includeUsage?: boolean;
 }
@@ -47,6 +49,8 @@ export type LlmResult = (
 ) & { usage?: SseUsage };
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
+/** Ausgabe-Budget je Anfrage über HTTP (die Kit-Tabelle hebt es je Familie und Stufe auf ihre Reserve an). */
+const HTTP_MAX_TOKENS = 8192;
 /** LM Studio streamt Tool-Call-Argumente nicht, es puffert sie: der Kopf-Chunk (`id`, `name`,
  *  leere Argumente) kommt, sobald der Name feststeht, danach kein Byte, bis die kompletten
  *  Argumente auf einmal folgen — die Stille entspricht der vollen Generierungszeit der
@@ -98,7 +102,9 @@ function toLlmResult(r: ChatResult): LlmResult {
   }
 }
 
-/** Anfrage-Parameter. HTTP-Endpunkte bekommen Kodas feste Werte. Für die Messages-API von Anthropic
+/** Anfrage-Parameter. HTTP-Endpunkte mit bekannter Familie bekommen die Werte der Kit-Tabelle (Modus `agent`: Temperatur mit Untergrenze beim Denken, `top_p` u. a.,
+ *  „aus“ je Familie, gpt-oss also `minimal` statt `none`); ohne Familie bleiben Kodas feste Werte, weil die Tabelle für ein unbekanntes Modell weder Denken abschalten noch
+ *  etwas Eigenes sagen kann. Ohne eigene Stufenwahl geht kein `reasoning_effort` mit (Modellstandard). Für die Messages-API von Anthropic
  *  baut das Profil `claude` sie: kein `temperature` (auf Claude 4.7 und neuer ein HTTP 400), die Tiefe
  *  des Denkens als `effort` — „aus“ ist dort `low`, weil Claude das Denken nicht abschalten lässt —
  *  und kein festes `max_tokens` (es schließt das adaptive Denken ein; fehlt es, setzt der Transport die
@@ -108,16 +114,44 @@ function paramsFor(cfg: ChatConfig, suppress: boolean): Record<string, unknown> 
   if (cfg.transport === "anthropic") {
     return resolveRequestParams({ family: cfg.family ?? null, mode: "agent", backend: "anthropic", thinking: suppress ? "off" : (chosen ?? "medium"), model: cfg.model }).params;
   }
+  if (cfg.family) return familyParams(cfg, cfg.family, chosen);
   return {
     temperature: 0.2,
     // 2048 reichte nicht fuer ein write_note mit ~9 KB Text (~2000 Tokens allein fuer den
     // Inhalt). Vorlaeufiger Wert — die Sampling-Spec (Design-Session obsidian-kit-d8) legt
     // Budgets spaeter je Modus fest; llm-setup empfahl mindestens 8192, siehe Befundnotiz
     // "Tool-Use-Budget und Gemma-Schemas" 2026-09-23.
-    max_tokens: 8192,
+    max_tokens: HTTP_MAX_TOKENS,
     ...suppressParams(suppress),
     ...httpEffort(cfg.model, suppress, chosen),
   };
+}
+
+/** Die Kit-Tabelle für HTTP. `thinking` ist die Absicht des Nutzers (`suppressThinking`), nicht `effectiveSuppress`: ein immer denkendes Modell bekommt bei „aus“ die
+ *  niedrigste Stufe seiner Liste (`minimal` bei gpt-oss), statt wie bisher `none`, das es mehr denken ließ. */
+function familyParams(cfg: ChatConfig, family: FamilyId, chosen: ThinkingLevel | null): Record<string, unknown> {
+  const { params } = resolveRequestParams({
+    family, mode: "agent", backend: cfg.backend ?? "unknown", model: cfg.model, maxTokens: HTTP_MAX_TOKENS,
+    thinking: cfg.suppressThinking ? "off" : (chosen ?? "medium"),
+  });
+  if (!cfg.suppressThinking && (chosen === null || chosen === "off")) delete params.reasoning_effort;
+  return cautious(params, cfg, family);
+}
+
+/** Werte, die nur dort gemessen sind, wo die Kit-Tabelle misst, gehen auch nur dorthin: ein strenger Server (vLLM, ältere Ollama-Fassungen, unbekanntes Backend) antwortet auf
+ *  `xhigh`/`minimal` oder ein an der Kontextgrenze scheiterndes `max_tokens` mit HTTP 400. Außerdem behält er beim Ausschalten die alten Aus-Felder: LM Studio ignoriert sie,
+ *  llama.cpp und vLLM schalten Qwen nur über `chat_template_kwargs` ab. */
+function cautious(params: Record<string, unknown>, cfg: ChatConfig, family: FamilyId): Record<string, unknown> {
+  const backend = cfg.backend ?? "unknown";
+  if (backend !== "openwebui" && params.reasoning_effort === "minimal") params.reasoning_effort = "low";
+  if (backend === "lmstudio" || backend === "openwebui") return params;
+  if (params.reasoning_effort === "xhigh" || params.reasoning_effort === "max") params.reasoning_effort = "high";
+  params.max_tokens = HTTP_MAX_TOKENS;
+  if (cfg.suppressThinking && family !== "gpt-oss") {
+    const { chat_template_kwargs, reasoning_budget } = suppressParams(true);
+    Object.assign(params, { chat_template_kwargs, reasoning_budget });
+  }
+  return params;
 }
 
 /** Eine gewaehlte Stufe geht an HTTP-Endpunkte als `reasoning_effort`, damit das Dropdown der Modellzeile nichts verspricht, was nicht ankommt. Ohne eigene Wahl und bei ausgeschaltetem Denken
@@ -182,7 +216,7 @@ export class KodaChatClient {
       return { ok: false, kind: "network", detail: `Der Endpunkt braucht eine Verbindungsart, die Koda nicht unterstützt (${transport}).`, partial: "" };
     }
     const chat = transport === "anthropic" && this.chatAnthropic !== null ? this.chatAnthropic : this.chat;
-    const suppress = effectiveSuppress(cfg.model, cfg.suppressThinking);
+    const suppress = effectiveSuppress(cfg.model, cfg.suppressThinking, cfg.family);
     const result = await chat.complete({
       endpoint: { url: cfg.endpoint, ...(cfg.apiKey === "" ? {} : { apiKey: cfg.apiKey }) },
       model: cfg.model,

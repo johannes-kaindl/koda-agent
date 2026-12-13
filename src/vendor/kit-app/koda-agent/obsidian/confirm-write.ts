@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, type App } from "obsidian";
 import "../strings";
 import { changeFeedbackText, createChangeReviewHook, openChangeReview, type ChangeReviewHookOptions, type ChangeReviewMode, type InNoteReview } from "../../../kit-obsidian/change-review";
@@ -13,6 +13,7 @@ import { diffLines } from "../../../kit/diff";
 import { renderRedline, type RedlineSegment } from "../../../kit-obsidian/redline";
 import { t } from "../../../kit/i18n";
 import type { ConfirmWritePort, DeleteRequest, MoveRequest, WriteFileRequest, WriteRequest, WriteVerdict } from "./vault-tools";
+import { normalizeVaultDir } from "../../../kit/vault-path";
 
 /** Wie viele Notizen hierher verlinken, als Satz. Getrennt nach Vorgang, weil die Zahl
  *  Verschiedenes bedeutet: beim Verschieben werden die Links MITGEZOGEN (eine Zusage),
@@ -169,7 +170,7 @@ function asksBeforeUpdatingLinks(app: App): boolean {
  *  als Marken geschrieben, sondern vor dem Schreiben geprüft: ein nicht angenommener Vorschlag darf nichts steuern. Gelesen wie das strengste Dateisystem (`Skills `, `memory.md`); ohne Koda-Ordner gelten
  *  die drei Namen an der Vault-Wurzel. */
 export function steersKoda(path: string, kodaFolder: string, contextNotes: readonly string[] = []): boolean {
-  const folder = kodaFolder.replace(/\/+$/, "");
+  const folder = normalizeVaultDir(kodaFolder);
   const prefix = folder === "" ? "" : `${folder}/`;
   return [folder, `${prefix}${SKILLS_SUBFOLDER}`, `${prefix}${ARBEITEN_SUBFOLDER}`, `${prefix}${MEMORY_FILE}`, ...contextNotes]
     .some((root) => root !== "" && isInFolder(path, root, { self: true, reading: "filesystem" }));

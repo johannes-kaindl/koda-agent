@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/arbeiten.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/arbeiten.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Arbeiten lesen und schreiben (Obsidian-Schicht zu `src/core/abilities/`). Gelesen wird ueber Obsidians
  * `metadataCache` — das Frontmatter ist dort schon geparst, verschachtelte Maps inklusive; der Kit-Parser
  * `parseFrontmatter` kennt nur flache Strings. Geschrieben wird per `processFrontMatter`: der Text unter dem
@@ -8,10 +8,11 @@ import { parseArbeit, type ParsedArbeit } from "../core/abilities/parse";
 import { ARBEIT_KEYS } from "../core/abilities/save";
 import { ARBEITEN_SUBFOLDER } from "../core/abilities/types";
 import { isInFolder } from "../../../kit/folder-scope";
+import { joinVaultPath } from "../../../kit/vault-path";
 
 /** `<Koda-Ordner>/Arbeiten` ohne schliessenden Schraegstrich. */
 export function arbeitenDir(kodaFolder: string): string {
-  return `${kodaFolder.replace(/\/+$/, "")}/${ARBEITEN_SUBFOLDER}`;
+  return joinVaultPath(kodaFolder, ARBEITEN_SUBFOLDER);
 }
 
 /** Liegt der Pfad direkt unter `Arbeiten/`? Flach, case-insensitiv wie `writePolicy` und `readSkills`. */

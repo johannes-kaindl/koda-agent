@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import "../strings";
 import { getLang, t } from "../../../kit/i18n";
@@ -9,7 +9,7 @@ import { openChatLeaf } from "../../../kit-obsidian/chat-leaf";
 import { openNote } from "../../../kit-obsidian/open-note";
 import { openLinked } from "./open-linked";
 import { baseName } from "../../../kit/rel-path";
-import { vaultDirname } from "../../../kit/vault-path";
+import { vaultDirname, joinVaultPath } from "../../../kit/vault-path";
 import { safeFileName } from "../../../kit-obsidian/safe-file-name";
 import { rowModel, type EndpointConfig } from "../../../kit/endpoint_config";
 import { loadKodaSettings } from "../core/settings-migration";
@@ -70,7 +70,8 @@ import { readRetrievalApi } from "./retrieval";
 import { readDescribeApi, readImageGenApi, readOcrApi } from "../../../kit-obsidian/capability-apis";
 import { createImageUrlResolver } from "./image-urls";
 import { chooseImageMode, textResult, type ImageMode } from "../core/tools/images";
-import { guessFromName } from "../../../kit/capabilities";
+import { modelTraits, visionFromName } from "../../../kit/capabilities";
+import { modelVision } from "../../../kit/endpoint-source";
 import { createWriteConfirm, untilStopped } from "./confirm-write";
 import { kodaRunLabel, NothingWritten, secureEditorWrite, securedVaultPort } from "./runs";
 import { registerCriticReview } from "../../../kit-obsidian/critic-review-view";
@@ -109,6 +110,7 @@ import type { CollapsibleStorage } from "../../../kit-obsidian/collapsible";
 import { errorMessage } from "../../../kit/error-message";
 import { cliState, kodaCliActions } from "./cli";
 import { registerCliActions } from "../../../kit-obsidian/cli-actions";
+import { pluginDir } from "../../../kit-obsidian/plugin-dir";
 
 /** Eine Skill-Datei, die NICHT in die Auswahl kam — mit Ursache statt Sammelbegriff:
  *  "read-error" (Datei liess sich nicht lesen) und "no-description" (Frontmatter ohne
@@ -576,7 +578,7 @@ export class KodaApp {
    *  Settings-Tab, kein Modell-Werkzeug — die Bestaetigungspflicht von `write_skill` gilt dafuer nicht. `processFrontMatter`
    *  laesst den uebrigen Frontmatter und den Body unberuehrt. */
   async setSkillDefault(name: string, mode: SkillMode): Promise<void> {
-    const dir = `${this.settings.kodaFolder.replace(/\/+$/, "")}/${SKILLS_SUBFOLDER}`;
+    const dir = joinVaultPath(this.settings.kodaFolder, SKILLS_SUBFOLDER);
     const file = this.app.vault.getMarkdownFiles().find((f) =>
       isInFolder(f.path, dir, { recursive: false, ignoreCase: true })
       && baseName(f.path).replace(/\.md$/i, "").toLowerCase() === name.toLowerCase());
@@ -770,6 +772,7 @@ export class KodaApp {
   thinkingBinding(): ThinkingBinding {
     return createThinkingBinding({
       model: () => this.sentModel(),
+      family: () => this.resolver.peekFamily(),
       backend: () => this.sentBackend(),
       suppress: () => this.settings.suppressThinking,
       level: () => this.settings.thinkingLevel,
@@ -888,7 +891,7 @@ export class KodaApp {
     this.applyLanguage();
     if (loaded.dropped.length > 0) new Notice(t("settings.endpoints.dropped", loaded.dropped.length));
 
-    const dir = normalizePath(`${this.manifest.dir ?? ""}/sessions`);
+    const dir = normalizePath(`${pluginDir(this.plugin)}/sessions`);
     const adapter = this.app.vault.adapter;
     this.store = new SessionStore(
       {
@@ -1154,11 +1157,19 @@ export class KodaApp {
     return reason === null ? t("error.noEndpoint") : t(`error.manager.${reason}`);
   }
 
-  /** Wie Koda ein Bild liest: Vision (Namens-Heuristik des Kits, `likely` genuegt), sonst OCR,
-   *  wenn image-to-markdown aktiv ist. Das Modell ist das gesendete (`sentModel()`) — dasselbe
-   *  wie beim Thinking-Schalter. */
+  /** Wie Koda ein Bild liest: kann das Modell Bilder, als Bild; sonst OCR, wenn image-to-markdown aktiv ist. Was der Manager zu `models[].vision` sagt, gilt; schweigt er,
+   *  entscheiden seine Familie (`modelTraits`, auch für einen Alias wie `verdigado-think`) oder ohne sie der Name. Nur ein `yes` schickt das Bild: „unbekannt“ ist nicht „ja“, ein Modell ohne Vision
+   *  antwortet auf ein Bild mit HTTP 400. Das Modell ist das gesendete (`sentModel()`) — dasselbe wie beim Thinking-Schalter. */
   imageMode(): ImageMode {
-    return chooseImageMode(guessFromName(this.sentModel()).vision, readOcrApi(this.app) !== null || readDescribeApi(this.app) !== null);
+    const model = this.sentModel();
+    const rows = this.resolver.peekModels();
+    let vision = modelVision(model, rows);
+    if (vision === "unknown") {
+      // Die Familie zählt hier nur, wenn der Manager sie nennt: aus dem Namen geraten, schickte sie Bilder an ein lokales Modell ohne Bild-Zusatz (mmproj).
+      const family = (rows?.find((m) => m.id === model) ?? rows?.find((m) => m.aliasOf === model))?.family;
+      vision = family ? modelTraits(model, family).vision : visionFromName(model);
+    }
+    return chooseImageMode(vision === "yes" ? "likely" : "no", readOcrApi(this.app) !== null || readDescribeApi(this.app) !== null);
   }
 
   /** Die Freigabe jedes Schreibens, einmal gebaut (die Prüfung merkt sich die Entscheidungen zum selben Vorschlag). */
@@ -1340,6 +1351,7 @@ export class KodaApp {
         message: [t("image.confirm.prompt", req.prompt), t("image.confirm.folder", req.folder === "" ? "/" : req.folder)],
         confirmLabel: t("image.confirm.ok"),
         warning: false,
+        signal: this.abort?.signal,
       })),
       confirmProvider: (preview) => untilStopped(this.abort?.signal, () => confirmAction(this.app, {
         title: t("provider.confirm.title"),
@@ -1350,6 +1362,7 @@ export class KodaApp {
         ],
         confirmLabel: t("provider.confirm.ok"),
         warning: false,
+        signal: this.abort?.signal,
       })),
     });
   }
@@ -1662,6 +1675,7 @@ export class KodaApp {
                 thinkingLevel: s.thinkingLevel,
                 transport: resolved.transport,
                 family: resolved.family,
+                backend: resolved.backend,
               };
               return client.complete(cfg, messages, defs, timedOnToken, timedOnReasoning, signal, onToolCallHead, urls, onContentReset).then((r) => {
                 // Der Anbieter kommt aus dem Transport der aufgelösten Quelle (`EndpointConfig` kennt ihn nicht): Claude nennt das Fenster über die Models-API.
@@ -1706,7 +1720,7 @@ export class KodaApp {
           this.resolver,
           (resolved) =>
             client.complete(
-              { endpoint: resolved.config.url, apiKey: resolved.config.apiKey ?? "", model: resolved.model, suppressThinking: true, transport: resolved.transport, family: resolved.family },
+              { endpoint: resolved.config.url, apiKey: resolved.config.apiKey ?? "", model: resolved.model, suppressThinking: true, transport: resolved.transport, family: resolved.family, backend: resolved.backend },
               messages, [], () => {}, () => {}, this.abort?.signal ?? new AbortController().signal,
             ),
           (r) => !r.ok && r.kind === "network" && r.partial === "",
@@ -1828,7 +1842,7 @@ export class KodaApp {
   }
 
   private async readMemory(): Promise<string> {
-    const path = `${this.settings.kodaFolder.replace(/\/+$/, "")}/${MEMORY_FILE}`;
+    const path = joinVaultPath(this.settings.kodaFolder, MEMORY_FILE);
     const f = this.app.vault.getFileByPath(path);
     return f === null ? "" : noteForModel(f.path, await this.app.vault.cachedRead(f));
   }
@@ -1843,7 +1857,7 @@ export class KodaApp {
    *  aus dem alten Ordner in den System-Prompt, waehrend `writePolicy` ihn nicht mehr
    *  als bestaetigungspflichtig erkennt — ein stiller Bestaetigungs-Bypass. */
   async readSkills(): Promise<{ skills: Skill[]; selection: Selection; failed: SkillFailure[] }> {
-    const dir = `${this.settings.kodaFolder.replace(/\/+$/, "")}/${SKILLS_SUBFOLDER}`;
+    const dir = joinVaultPath(this.settings.kodaFolder, SKILLS_SUBFOLDER);
     const skills: Skill[] = [];
     const failed: SkillFailure[] = [];
     for (const f of this.app.vault.getMarkdownFiles()) {

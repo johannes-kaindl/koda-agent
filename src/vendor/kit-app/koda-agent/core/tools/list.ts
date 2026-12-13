@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // list.ts — deterministisches Ordner-Listing. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es dieses Werkzeug gibt: gemessen am 2026-08-13 liess Koda die teuren
@@ -19,7 +19,7 @@ import { baseName } from "../../../../kit/rel-path";
 import { summarizeList } from "../../../../kit/list-summary";
 // Ordnernotiz (`_Tasks/_Tasks.md`): kommt aus dem Kit (`isFolderNote`, Vergleich ueber `foldCase`). Das Werkzeug erkennt sie selbst,
 // weil Koda sie am 2026-08-14 als 13. Aufgabe mitzaehlte, und markiert sie statt sie zu entfernen: ob sie zaehlt, entscheidet die Frage.
-import { canonVaultDir, isFolderNote } from "../../../../kit/vault-path";
+import { canonVaultDir, isFolderNote, normalizeVaultDir } from "../../../../kit/vault-path";
 import type { TreeBlock } from "./tree";
 
 /** NFC fuer DATEINAMEN und Pfadlisten (wo Backslash und Schraegstriche nichts zu normalisieren haben). Ein Ordnerstring geht
@@ -119,7 +119,7 @@ export interface Subfolder { path: string; notes: number; others?: number }
 export function knownFolders(allPaths: string[], folderPaths: string[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const f of [...folderPaths, ...allFolders(allPaths)]) {
-    const clean = f.replace(/^\/+|\/+$/g, "");
+    const clean = normalizeVaultDir(f);
     if (clean !== "" && !out.has(canonVaultDir(clean))) out.set(canonVaultDir(clean), clean);
   }
   return out;

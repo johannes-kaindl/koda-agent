@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Settings with many steps (tool rounds, list rows, image size, context limits and others) and **Chats to keep** are number fields instead of sliders, and their descriptions name the allowed range.
+- With an empty Koda folder, saving a memory asks first: `Memory.md` in the vault root is then one of your own files.
+- Internal: shared library updated to obsidian-kit 0.151.0 and code-kit 0.124.0.
+
+### Fixed
+
+- Vision, the thinking switch and request parameters follow the model family, so model aliases work.
+- The **Review changes**, link and chat-history settings show the stored value after closing and reopening the settings.
+- **Stop** also closes the open confirmation dialogs for image generation and for tools of other plugins.
+
 ## [0.46.0] — 2026-12-11
 
 ### Added

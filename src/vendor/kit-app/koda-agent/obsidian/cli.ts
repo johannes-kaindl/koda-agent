@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`koda-agent:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface or the agent makes and the result into an answer; the work stays in
 // the plugin. No action here writes to the vault: what Koda asks about before writing is not offered at the CLI. The answers are
@@ -11,6 +11,7 @@ import { parseWhere, WHERE_OPS } from "../core/tools/where";
 import { cliTargetLabel, cliTargetNote, type CliAction, type CliCall } from "../../../kit-obsidian/cli-actions";
 import { CliActionError, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
 import { splitList } from "../../../kit/split-list";
+import { visibleLine } from "../../../kit/visible-line";
 
 const LIST_TOOL = "list_notes";
 
@@ -92,7 +93,7 @@ async function listFolder(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
 function modeParam(call: CliCall): ContextMode {
   const given = call.values.mode ?? "";
   const mode = AVAILABLE_MODES.find((m) => m === given);
-  if (mode === undefined) throw new CliActionError("usage", `"${given.slice(0, 40)}" is not a context mode`, `mode= is one of ${AVAILABLE_MODES.join(", ")}.`);
+  if (mode === undefined) throw new CliActionError("usage", `"${visibleLine(given, 40)}" is not a context mode`, `mode= is one of ${AVAILABLE_MODES.join(", ")}.`);
   return mode;
 }
 

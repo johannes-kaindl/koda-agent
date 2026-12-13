@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { t, getLang } from "../../../kit/i18n";
 import { confirmAction } from "../../../kit-obsidian/confirm";
@@ -31,6 +31,7 @@ import { promptText } from "../../../kit-obsidian/prompt-text";
 import { formatBytes } from "../../../kit/format-bytes";
 import { arbeitNameValid } from "./arbeiten";
 import type { KodaApp } from "./app";
+import { visibleLine } from "../../../kit/visible-line";
 
 // uebernommen aus vault-rag/src/chat_view.ts:103-106 (scheduleQuery, 400 ms), 2026-09-25
 const CONTEXT_QUERY_DEBOUNCE_MS = 400;
@@ -631,7 +632,7 @@ export class KodaView extends ItemView {
       } else if (m.role === "tool") {
         const name = toolNames.get(m.toolCallId ?? "") ?? m.toolCallId ?? "tool";
         const d = this.logEl.createEl("details", { cls: "koda-tool" });
-        d.createEl("summary", { text: t("view.toolStep", name, m.content.slice(0, 60)) });
+        d.createEl("summary", { text: t("view.toolStep", name, visibleLine(m.content, 60, { ellipsis: true })) });
         d.createEl("pre", { text: m.content });
       }
     }

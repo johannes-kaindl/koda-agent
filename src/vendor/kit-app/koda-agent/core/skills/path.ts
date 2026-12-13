@@ -1,5 +1,6 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/skills/path.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/skills/path.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { SKILLS_SUBFOLDER } from "../tools/write-policy";
+import { joinVaultPath } from "../../../../kit/vault-path";
 
 // Pfadtrenner plus die von Obsidian in Dateinamen verbotenen Zeichen.
 const FORBIDDEN = /[\\/:*?"<>|#^[\]]/g;
@@ -25,5 +26,5 @@ export function sanitizeSkillName(raw: string): string {
 /** Den Pfad baut das Plugin, nicht das Modell: kein Traversal, kein vergessenes .md,
  *  keine Ordner-Verirrung. */
 export function skillPath(kodaFolder: string, name: string): string {
-  return `${kodaFolder.replace(/\/+$/, "")}/${SKILLS_SUBFOLDER}/${name}.md`;
+  return joinVaultPath(joinVaultPath(kodaFolder, SKILLS_SUBFOLDER), `${name}.md`);
 }

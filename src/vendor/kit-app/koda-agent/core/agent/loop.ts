@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import {
   isChatMessage,
   type ChatMessage,
@@ -16,6 +16,7 @@ import { estimateTokens } from "./compaction/estimate";
 import { planStage1 } from "./compaction/stage1";
 import { splitTurns, summarizeTurns, makeStage2Record, PACK_RATIO } from "./compaction/stage2";
 import { RAHMEN_STANDARD, WIEDERHOLUNGS_HINWEIS, type RahmenSchalter } from "./rahmen";
+import { visibleLine } from "../../../../kit/visible-line";
 
 export interface LoopLlm {
   complete(
@@ -320,7 +321,7 @@ async function runOne(tools: ToolRunner, call: ToolCall): Promise<ToolOutcome> {
   try {
     args = JSON.parse(call.arguments);
   } catch {
-    return { ok: false, error: `ungültige Tool-Argumente (kein JSON): ${call.arguments.slice(0, 120)}` };
+    return { ok: false, error: `ungültige Tool-Argumente (kein JSON): ${visibleLine(call.arguments, 120, { ellipsis: true })}` };
   }
   try {
     return await tools.run(call.name, args);

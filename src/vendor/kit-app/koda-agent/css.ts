@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Koda Agent — Plugin-CSS (UI-STANDARD § 4). `styles.css` im Plugin ist die erzeugte Kopie (`npm run styles`); dort nicht ändern. Die eingebetteten Kit-Blöcke stehen verbatim hier, der Test `kit_css` hält sie gegen die Kit-Konstanten.
 // Die Konstante bleibt ohne Rückstrich (Wächter `kit-css-literal`): Namen in CSS-Kommentaren stehen in einfachen Anführungszeichen, nicht in Backticks.
 export const KODA_AGENT_CSS = `.koda-root { display: flex; flex-direction: column; height: 100%; }
@@ -1281,6 +1281,14 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .koda-input-bar.koda-input-top { border-top: 0; }
 /* Kit: SETTINGS_OVERVIEW_CSS (settings-overview.ts) — wortgleich, nicht von Hand ändern. */
 .okit-overview-warning .okit-status { font-size: var(--font-ui-medium); color: var(--text-normal); }
+.okit-overview-jump { cursor: var(--cursor-link); }
+.okit-overview-jump:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); border-radius: var(--radius-s); }
+.okit-overview-jump .setting-item-control { flex: 0 0 auto; gap: var(--size-4-2); }
+.okit-overview-value { color: var(--text-muted); font-size: var(--font-ui-small); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.okit-overview-chevron { display: flex; color: var(--text-muted); }
+.is-phone .setting-item.okit-overview-jump { flex-direction: row; align-items: center; }
+.is-phone .setting-item.okit-overview-jump .setting-item-info { flex: 1 1 0; min-width: 0; }
+.is-phone .setting-item.okit-overview-jump .setting-item-control { width: auto; justify-content: flex-end; }
 /* Kit: SETTING_STATUS_CSS (setting-status.ts) — wortgleich, nicht von Hand ändern. */
 .okit-setting-status-host { flex-wrap: wrap; }
 .okit-setting-status-host > .setting-item-info { flex: 1 1 0; }

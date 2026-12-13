@@ -1,14 +1,13 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/providers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/providers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ProviderOffer, ToolLang, ToolProviderApi } from "../../../kit/tool-provider";
 import { findToolProvider, readProviderOffers } from "../../../kit-obsidian/tool-providers";
 import { createTaskNotesProvider, isTaskNotesApi, TASKNOTES_ID, type TaskNotesApi } from "../core/tools/tasknotes";
+import { readPluginApi } from "../../../kit-obsidian/plugin-api";
 
 /** Die In-App-Schnittstelle von TaskNotes, frisch aus dem Plugin-Register; `null`, wenn das Plugin fehlt, abgeschaltet ist oder die Form nicht stimmt.
  *  Fremdes Plugin ohne eigenen Werkzeug-Anbieter-Vertrag: Koda adaptiert es selbst (`core/tools/tasknotes.ts`), weich gekoppelt wie vault-rag. */
 export function readTaskNotesApi(app: unknown): TaskNotesApi | null {
-  const reg = (app as { plugins?: { plugins?: Record<string, { api?: unknown } | undefined> } } | null | undefined)?.plugins?.plugins;
-  const api = reg?.[TASKNOTES_ID]?.api;
-  return isTaskNotesApi(api) ? api : null;
+  return readPluginApi(app, TASKNOTES_ID, isTaskNotesApi);
 }
 
 const tasknotes = (app: unknown): ToolProviderApi => createTaskNotesProvider(() => readTaskNotesApi(app));

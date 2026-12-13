@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/chat/thinking-binding.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/chat/thinking-binding.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Denk-Steuerung in der Modellzeile (Kit `thinking-control`, ueber `buildModelBar({ thinking })`): Kodas Zustand auf die Optionen des Kit-Knopfs abgebildet.
 // Obsidian-frei, in Node getestet (`tests/thinking_control_bindung.test.ts` misst den echten Kit-Knopf dagegen).
 //
@@ -15,6 +15,8 @@ export { effectiveSuppress } from "../../../../kit/think-toggle";
 export interface ThinkingBindingDeps {
   /** Das Modell, ueber das der Chat tatsaechlich sendet (`KodaApp.sentModel()`). */
   model(): string;
+  /** Familie des gemerkten Modells (Manager oder Namensrater); `null` vor der ersten Aufloesung: dann entscheidet der Name. */
+  family?(): FamilyId | null;
   /** Backend des gemerkten Endpunkts (`KodaApp.sentBackend()`); vor der ersten Aufloesung `unknown`. */
   backend(): string;
   suppress(): boolean;
@@ -41,9 +43,10 @@ export interface ThinkingBinding {
 }
 
 export function createThinkingBinding(d: ThinkingBindingDeps): ThinkingBinding {
-  const alwaysOn = (): boolean => thinkToggleState(d.model(), d.suppress()).mode === "always";
+  const family = (): FamilyId | null => d.family?.() ?? null;
+  const alwaysOn = (): boolean => thinkToggleState(d.model(), d.suppress(), family()).mode === "always";
   return {
-    family: () => describeModel(d.model(), undefined).family,
+    family: () => family() ?? describeModel(d.model(), undefined).family,
     // `unknown` und jede unbekannte Kennung behandelt das Kit wie die Familie als solche.
     backend: () => d.backend() as BackendId,
     // Ohne eigene Wahl gilt wie bisher `medium` als Anzeige; das Kit legt sie auf die Liste des Modells (`resolveThinkingLevel`), geschrieben wird erst bei einer Wahl.
@@ -53,7 +56,7 @@ export function createThinkingBinding(d: ThinkingBindingDeps): ThinkingBinding {
     setLevel: (level) => d.setThinking(level === "off" ? { suppress: true } : { suppress: false, level }),
     levelPicker: () => false,
     alwaysOn,
-    guessAlways: () => thinkToggleState(d.model(), d.suppress()).hint === "alwaysGuess",
+    guessAlways: () => thinkToggleState(d.model(), d.suppress(), family()).hint === "alwaysGuess",
     // Wie der Klick auf den Kit-Knopf, plus die Sperre: ein gerade gesperrter Zustand darf nicht durchschlagen (Muster canActivatePack).
     toggle: () => (alwaysOn() ? Promise.resolve() : d.setThinking({ suppress: !d.suppress() })),
   };

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -59,13 +59,10 @@ import {
   TIMEOUT_SEC_MAX,
   SKILL_BUDGET_MIN,
   SKILL_BUDGET_MAX,
-  SKILL_BUDGET_STEP,
   LIST_ROWS_MIN,
   LIST_ROWS_MAX,
-  LIST_ROWS_STEP,
   IMAGE_MAX_KB_MIN,
   IMAGE_MAX_KB_MAX,
-  IMAGE_MAX_KB_STEP,
   COMPACT_AT_MIN,
   COMPACT_AT_MAX,
   COMPACT_AT_STEP,
@@ -75,15 +72,12 @@ import {
   SUMMARY_PCT_MAX,
   CONTEXT_SELECTION_MIN,
   CONTEXT_SELECTION_MAX,
-  CONTEXT_SELECTION_STEP,
   CONTEXT_TABS_MIN,
   CONTEXT_TABS_MAX,
   CONTEXT_FRONTMATTER_MIN,
   CONTEXT_FRONTMATTER_MAX,
-  CONTEXT_FRONTMATTER_STEP,
   CONTEXT_BUDGET_MIN,
   CONTEXT_BUDGET_MAX,
-  CONTEXT_BUDGET_STEP,
   CONTEXT_LINK_DEPTH_MIN,
   CONTEXT_LINK_DEPTH_MAX,
   CONTEXT_AUTO_K_MIN,
@@ -138,7 +132,7 @@ export class KodaSettingsTab extends PluginSettingTab {
         items: [
       // „Änderungen prüfen“ (Kit `change-review`): wie ein Ersetzen geprüft wird. Der Stand davor wird immer gesichert („Gesicherte Läufe“).
       changeReviewSettingDefinition({
-        value: this.koda.settings.changeReview,
+        value: () => this.koda.settings.changeReview,
         strings: { lang: getLang() === "de" ? "de" : "en" },
         inNoteAvailable: true,
         onChange: async (mode) => { this.koda.settings.changeReview = mode; await this.koda.saveSettings(); },
@@ -146,7 +140,7 @@ export class KodaSettingsTab extends PluginSettingTab {
       {
         name: t("settings.rounds"),
         desc: t("settings.rounds.desc"),
-        control: { type: "slider", key: "maxRounds", min: 1, max: MAX_ROUNDS_LIMIT, step: 1 },
+        control: { type: "number", key: "maxRounds", min: 1, max: MAX_ROUNDS_LIMIT, step: 1, defaultValue: DEFAULT_SETTINGS.maxRounds },
       },
       {
         name: t("settings.skills"),
@@ -163,35 +157,17 @@ export class KodaSettingsTab extends PluginSettingTab {
       {
         name: t("settings.listRows"),
         desc: t("settings.listRows.desc"),
-        control: {
-          type: "slider",
-          key: "listNotesMaxRows",
-          min: LIST_ROWS_MIN,
-          max: LIST_ROWS_MAX,
-          step: LIST_ROWS_STEP,
-        },
+        control: { type: "number", key: "listNotesMaxRows", min: LIST_ROWS_MIN, max: LIST_ROWS_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.listNotesMaxRows },
       },
       {
         name: t("settings.imageMax"),
         desc: t("settings.imageMax.desc"),
-        control: {
-          type: "slider",
-          key: "imageMaxKb",
-          min: IMAGE_MAX_KB_MIN,
-          max: IMAGE_MAX_KB_MAX,
-          step: IMAGE_MAX_KB_STEP,
-        },
+        control: { type: "number", key: "imageMaxKb", min: IMAGE_MAX_KB_MIN, max: IMAGE_MAX_KB_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.imageMaxKb },
       },
       {
         name: t("settings.skillBudget"),
         desc: t("settings.skillBudget.desc"),
-        control: {
-          type: "slider",
-          key: "skillBudgetChars",
-          min: SKILL_BUDGET_MIN,
-          max: SKILL_BUDGET_MAX,
-          step: SKILL_BUDGET_STEP,
-        },
+        control: { type: "number", key: "skillBudgetChars", min: SKILL_BUDGET_MIN, max: SKILL_BUDGET_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.skillBudgetChars },
       },
       {
         type: "group",
@@ -231,8 +207,8 @@ export class KodaSettingsTab extends PluginSettingTab {
         type: "group",
         heading: resolveLinkSettingsStrings({ lang: getLang() }).heading,
         items: linkSettingDefinitions({
-          allowObsidianLinks: this.koda.settings.allowObsidianLinks,
-          allowLocalImages: this.koda.settings.allowLocalImages,
+          allowObsidianLinks: () => this.koda.settings.allowObsidianLinks,
+          allowLocalImages: () => this.koda.settings.allowLocalImages,
           strings: { lang: getLang() },
           onChange: async (key: LinkSettingKey, value: boolean) => { this.koda.settings[key] = value; await this.koda.saveSettings(); },
         }),
@@ -262,22 +238,22 @@ export class KodaSettingsTab extends PluginSettingTab {
           {
             name: t("settings.contextSelection"),
             desc: t("settings.contextSelection.desc"),
-            control: { type: "slider", key: "contextSelectionChars", min: CONTEXT_SELECTION_MIN, max: CONTEXT_SELECTION_MAX, step: CONTEXT_SELECTION_STEP },
+            control: { type: "number", key: "contextSelectionChars", min: CONTEXT_SELECTION_MIN, max: CONTEXT_SELECTION_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.contextSelectionChars },
           },
           {
             name: t("settings.contextTabs"),
             desc: t("settings.contextTabs.desc"),
-            control: { type: "slider", key: "contextTabsMax", min: CONTEXT_TABS_MIN, max: CONTEXT_TABS_MAX, step: 1 },
+            control: { type: "number", key: "contextTabsMax", min: CONTEXT_TABS_MIN, max: CONTEXT_TABS_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.contextTabsMax },
           },
           {
             name: t("settings.contextFrontmatter"),
             desc: t("settings.contextFrontmatter.desc"),
-            control: { type: "slider", key: "contextFrontmatterChars", min: CONTEXT_FRONTMATTER_MIN, max: CONTEXT_FRONTMATTER_MAX, step: CONTEXT_FRONTMATTER_STEP },
+            control: { type: "number", key: "contextFrontmatterChars", min: CONTEXT_FRONTMATTER_MIN, max: CONTEXT_FRONTMATTER_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.contextFrontmatterChars },
           },
           {
             name: t("settings.contextBudget"),
             desc: t("settings.contextBudget.desc"),
-            control: { type: "slider", key: "contextBudgetChars", min: CONTEXT_BUDGET_MIN, max: CONTEXT_BUDGET_MAX, step: CONTEXT_BUDGET_STEP },
+            control: { type: "number", key: "contextBudgetChars", min: CONTEXT_BUDGET_MIN, max: CONTEXT_BUDGET_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.contextBudgetChars },
           },
           {
             name: t("settings.contextLinkDepth"),
@@ -326,7 +302,7 @@ export class KodaSettingsTab extends PluginSettingTab {
           {
             name: t("settings.summaryLen"),
             desc: t("settings.summaryLen.desc"),
-            control: { type: "slider", key: "summaryPercent", min: SUMMARY_PCT_MIN, max: SUMMARY_PCT_MAX, step: 1 },
+            control: { type: "number", key: "summaryPercent", min: SUMMARY_PCT_MIN, max: SUMMARY_PCT_MAX, step: 1, defaultValue: DEFAULT_SETTINGS.summaryPercent },
           },
         ],
       },
@@ -346,8 +322,8 @@ export class KodaSettingsTab extends PluginSettingTab {
         heading: resolveChatArchiveStrings({ lang: getLang() }).settingsHeading,
         items: chatArchiveSettingDefinitions({
           app: this.app,
-          folder: this.koda.settings.chatFolder,
-          keep: this.koda.settings.chatKeep,
+          folder: () => this.koda.settings.chatFolder,
+          keep: () => this.koda.settings.chatKeep,
           defaultFolder: `${this.koda.manifest.name}/Chats`,
           configDir: this.app.vault.configDir,
           strings: { lang: getLang() },

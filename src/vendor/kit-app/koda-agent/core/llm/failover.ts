@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Failover über die Endpunkt-Liste — pure.
 
    Der Kit macht bewusst nur EINEN Durchlauf (`resolveActiveEndpointConfig`) und überlässt
@@ -90,6 +90,16 @@ export class EndpointResolver {
   /** Transport und Backend des gemerkten Endpunkts, synchron; davor HTTP und unbekannt. */
   peekTransport(): { transport: EndpointTransport; backend: BackendId } {
     return this.cached === null ? { transport: "http", backend: "unknown" } : { transport: this.cached.transport, backend: this.cached.backend };
+  }
+
+  /** Familie des gemerkten Modells (Manager, sonst Namensrater), synchron; `null` vor der ersten Auflösung oder ohne Familie. */
+  peekFamily(): FamilyId | null {
+    return this.cached?.family ?? null;
+  }
+
+  /** Die Modellzeilen des gemerkten Endpunkts (nur Manager), synchron: aus ihnen liest die Vision-Frage (`modelVision`). */
+  peekModels(): ResolvedEndpoint["models"] {
+    return this.cached?.models;
   }
 
   /** Der Manager-Eintrag der gemerkten Auflösung, synchron (`undefined`: noch nicht aufgelöst, lokal oder ohne Kennung). */

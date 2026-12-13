@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";
@@ -42,6 +42,7 @@ import type { DescribeProviderApi } from "../../../kit/describe-provider";
 import type { ImageGenProviderApi, ImageGenProviderError } from "../../../kit/image-gen-provider";
 import { imageGenErrorText } from "../../../kit/provider-error-texts";
 import { errorMessage } from "../../../kit/error-message";
+import { joinVaultPath } from "../../../kit/vault-path";
 
 /** Wie ein Überschreiben geschrieben hat, wenn davon abhängt, was danach in der Datei steht: über den offenen Quell-Editor (LF ohne BOM), über den Vault in den Zeilenenden der Datei,
  *  oder gar nicht (`none`: die Datei trug den Text schon). Ohne Angabe steht dort der übergebene Text. */
@@ -697,7 +698,7 @@ export class VaultTools implements ToolRunner {
   private async loadSkill(name: string): Promise<ToolOutcome> {
     const ref = cleanSkillRef(name);
     if (ref === null) return { ok: false, error: `Ungueltiger Skill-Name: "${name}" — nur der Name aus der Liste unter ## Skills, ohne Pfad.` };
-    const dir = `${this.opts.kodaFolder().replace(/\/+$/, "")}/${SKILLS_SUBFOLDER}`;
+    const dir = joinVaultPath(this.opts.kodaFolder(), SKILLS_SUBFOLDER);
     const files = this.vault.listMarkdownPaths().filter((p) => isInFolder(p, dir, { recursive: false, ignoreCase: true }));
     const nameOf = (p: string): string => p.slice(dir.length + 1).replace(/\.md$/i, "");
     const hit = files.find((p) => nameOf(p).toLowerCase() === ref.toLowerCase());
@@ -733,13 +734,14 @@ export class VaultTools implements ToolRunner {
     // landen. Daher innere Zeilenumbrueche (+ das sie umgebende Whitespace) auf
     // ein Leerzeichen kollabieren.
     const clean = oneLine(text);
-    const path = `${this.opts.kodaFolder().replace(/\/+$/, "")}/${MEMORY_FILE}`;
+    const path = joinVaultPath(this.opts.kodaFolder(), MEMORY_FILE);
     const read = async (): Promise<string> => ((await this.vault.exists(path)) ? this.vault.read(path) : "");
-    if (this.foreignRead) {
+    // Ein leerer Koda-Ordner enthaelt nichts: dann ist `Memory.md` an der Wurzel eine Datei des Nutzers und wird wie jede andere nur mit Rueckfrage ergaenzt.
+    if (this.foreignRead || writePolicy(path, this.opts.kodaFolder()) === "confirm") {
       const old = await read();
       const next = appendMemoryLine(old, clean, this.opts.today());
       const added = next.startsWith(old) ? next.slice(old.length) : next;
-      const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, effect: t("confirm.memory.afterReading") });
+      const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, ...(this.foreignRead ? { effect: t("confirm.memory.afterReading") } : {}) });
       if (!verdict.ok) return verdict;
     }
     // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt.
