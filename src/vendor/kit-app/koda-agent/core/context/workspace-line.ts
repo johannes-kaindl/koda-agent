@@ -1,7 +1,8 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/context/workspace-line.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/context/workspace-line.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Der Arbeitsplatz-Block (Modus „Arbeitsplatz"): nur Zeiger, keine Inhalte — Inhalte holt
  * das Modell mit read_note oder get_workspace (Spec E1/E3). Kappungen sind Einstellungen
  * und melden sich im Block; nichts verschwindet still. Pure. */
+import { clipWithin } from "../../../../kit/text-clip";
 import { summarizeList } from "../../../../kit/list-summary";
 import type { WorkspaceSnapshot } from "./ports";
 import type { ContextAttachment, ContextItem } from "./types";
@@ -65,7 +66,7 @@ export function renderFrontmatter(fm: Record<string, unknown> | null, max: numbe
     .filter(([k]) => k !== "position")
     .map(([k, v]) => `${k}: ${scalar(v)}`)
     .join(" · ");
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return clipWithin(text, max);
 }
 
 /** Derselbe Pfad in zwei Tabs (Split, zweites Fenster) ist fuer das Modell null

@@ -1,5 +1,8 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
+import { isRecord } from "../../../kit/is-record";
+import { probeModelList } from "../../../kit-obsidian/endpoint-probe";
+import { clamp } from "../../../kit/num";
 import "../strings";
 import { getLang, t } from "../../../kit/i18n";
 import { ensureDir } from "../../../kit/ensure-dir";
@@ -8,17 +11,17 @@ import { initPluginLanguage } from "../../../kit-obsidian/plugin-language";
 import { openChatLeaf } from "../../../kit-obsidian/chat-leaf";
 import { openNote } from "../../../kit-obsidian/open-note";
 import { openLinked } from "./open-linked";
-import { baseName } from "../../../kit/rel-path";
+import { noteName } from "../../../kit/rel-path";
 import { vaultDirname, joinVaultPath } from "../../../kit/vault-path";
 import { safeFileName } from "../../../kit-obsidian/safe-file-name";
 import { rowModel, type EndpointConfig } from "../../../kit/endpoint_config";
 import { loadKodaSettings } from "../core/settings-migration";
 import type { EndpointStatus } from "../../../kit/endpoint_diagnostics";
 import { realClock } from "../../../kit-obsidian/clock";
-import { hydrateLocalEndpoints, migrateStoredEndpoints, prepareLocalEndpoints } from "../../../kit-obsidian/endpoint-secrets";
+import { hydrateLocalEndpoints, migrateRawEndpointKeys, prepareLocalEndpoints } from "../../../kit-obsidian/endpoint-secrets";
 import { redactExchange } from "../../../kit-obsidian/chat-client";
 import { KodaChatClient, type AnthropicTransports, type LlmResult } from "./KodaChatClient";
-import { probeEndpoint, probeModels } from "../core/llm/probe";
+import { PROBE_TIMEOUT_MS } from "../core/llm/probe";
 import { probeModelContextInfo } from "../core/llm/context-probe";
 import { effectiveContext, type ModelContext } from "../../../kit/model-context";
 import {
@@ -37,22 +40,24 @@ import { abilitiesViewModel, type AbilitiesVM } from "../core/abilities/panel-vm
 import { expandPathEntries, isInFolder, pathsInFolder } from "../../../kit/folder-scope";
 import { providerToolGroups, toolRows } from "../core/prompt/view-model";
 import { arbeitenDir, arbeitName, isArbeitPath, readArbeiten, writeArbeitFrontmatter } from "./arbeiten";
-import { EndpointResolver, withFailover } from "../core/llm/failover";
+import { createKodaResolver } from "../core/llm/failover";
+import { withEndpointRetry } from "../../../kit/endpoint-resolver";
 import { createModelBarLlm, type ModelBarLlm } from "../core/llm/model-bar-llm";
 import { createThinkingBinding, type ThinkingBinding } from "../core/chat/thinking-binding";
 import { requestUrlProbe } from "./http-probe";
+import { createSessionSink } from "./session-sink";
 import { requestUrlTransport, xhrSseTransport } from "../../../kit-obsidian/chat-transport";
 import { createAnthropicChatTransport, createAnthropicState } from "../../../kit-obsidian/anthropic-transport";
 import { findEndpointManager, onEndpointManagerChanged } from "../../../kit-obsidian/endpoint-source";
 import { runAgent, type LoopLlm, type CompactionDeps } from "../core/agent/loop";
 import { isChatMessage, type ChatMessage, type ErrorRecord, type LogEntry, type SessionStateRecord } from "../core/agent/types";
 import { HOST_TOOL_NAMES, toolSet, toWireTools, type ToolDef, type ToolSet } from "../core/tools/defs";
-import { findProvider, readOffers } from "./providers";
+import { findProviderWithTaskNotes, readOffersWithTaskNotes } from "../../../kit-obsidian/tasknotes-tool-provider";
 import type { ProviderOffer } from "../../../kit/tool-provider";
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { MEMORY_FILE, SKILLS_SUBFOLDER } from "../core/tools/write-policy";
 import { buildSystemPrompt } from "../core/prompt/build";
-import { renderLocalDate } from "../core/prompt/now";
+import { zonedDate } from "../../../kit/time-text";
 import { contextHintFromModelName, lowerContextHint } from "../../../kit/model-context";
 import { effectiveRules, renderRules } from "../core/prompt/rules";
 import { toLabMessages, describeLlmFailure, readNotePathOf } from "../core/agent/lab-trace";
@@ -66,13 +71,14 @@ import { parseSkill, type Skill } from "../core/skills/skill";
 import type { Selection } from "../core/skills/select";
 import { CONTEXT_AUTO_K_MAX, CONTEXT_AUTO_K_MIN, CONTEXT_LINK_DEPTH_MAX, CONTEXT_LINK_DEPTH_MIN, DEFAULT_SETTINGS, type KodaSettings } from "../core/settings-types";
 import { VaultTools, type ConfirmWritePort, type VaultPort } from "./vault-tools";
-import { readRetrievalApi } from "./retrieval";
+import { isVaultRetrievalApi, VAULT_RETRIEVAL_PLUGIN_ID } from "../../../kit/vault-retrieval-source";
+import { readPluginApi } from "../../../kit-obsidian/plugin-api";
 import { readDescribeApi, readImageGenApi, readOcrApi } from "../../../kit-obsidian/capability-apis";
 import { createImageUrlResolver } from "./image-urls";
 import { chooseImageMode, textResult, type ImageMode } from "../core/tools/images";
 import { modelTraits, visionFromName } from "../../../kit/capabilities";
 import { modelVision } from "../../../kit/endpoint-source";
-import { createWriteConfirm, untilStopped } from "./confirm-write";
+import { createWriteConfirm } from "./confirm-write";
 import { kodaRunLabel, NothingWritten, secureEditorWrite, securedVaultPort } from "./runs";
 import { registerCriticReview } from "../../../kit-obsidian/critic-review-view";
 import { createInNoteReview } from "../../../kit-obsidian/in-note-review";
@@ -111,6 +117,10 @@ import { errorMessage } from "../../../kit/error-message";
 import { cliState, kodaCliActions } from "./cli";
 import { registerCliActions } from "../../../kit-obsidian/cli-actions";
 import { pluginDir } from "../../../kit-obsidian/plugin-dir";
+
+/** TaskNotes-Werkzeuge verweisen auf Kodas Lese-Werkzeug. */
+// Kodas Bestätigung liest ein Mensch; für `create` zeigt sie keine Pfadzeile.
+const TASKNOTES_OPTIONS = { readTool: "read_note", createPaths: () => [] };
 
 /** Eine Skill-Datei, die NICHT in die Auswahl kam — mit Ursache statt Sammelbegriff:
  *  "read-error" (Datei liess sich nicht lesen) und "no-description" (Frontmatter ohne
@@ -204,10 +214,10 @@ export class KodaApp {
   }
 
   /** Ist vault-rags API da (Version und Form geprueft)? Je Aufruf frisch — vault-rag kann zur
-   *  Laufzeit an- oder abgeschaltet werden (Muster `readRetrievalApi`). Ob ein Index geladen
+   *  Laufzeit an- oder abgeschaltet werden (Muster `readPluginApi`). Ob ein Index geladen
    *  ist, entscheidet diese Frage NICHT: das meldet die Suche selbst als Grund. */
   vaultAvailable(): boolean {
-    return readRetrievalApi(this.app) !== null;
+    return readPluginApi(this.app, VAULT_RETRIEVAL_PLUGIN_ID, isVaultRetrievalApi) !== null;
   }
 
   /** Wuerde `setContextMode` den Modus gerade ablehnen? Eine Frage fuer Befehl, Dropdown und CLI (dessen Probelauf fragt, ohne umzuschalten). */
@@ -284,14 +294,14 @@ export class KodaApp {
 
   /** vault-rag fragen, falls der Modus es verlangt. Ein Weg fuer Vorschau und Senden. */
   private semanticHits(mode: ContextMode, query: string, snap: WorkspaceSnapshot): Promise<SemanticHits> {
-    return fetchSemanticHits(readRetrievalApi(this.app), {
+    return fetchSemanticHits(readPluginApi(this.app, VAULT_RETRIEVAL_PLUGIN_ID, isVaultRetrievalApi), {
       mode, query, activePath: snap.active?.path ?? null, k: this.effectiveContextNow().autoK,
     });
   }
 
   /** Regler „Nachbarn“: gilt fuer dieses Gespraech, nicht mehr dauerhaft (Spec § 3); der Default steht im Settings-Tab. */
   setContextAutoK(n: number): void {
-    const geklemmt = Math.min(CONTEXT_AUTO_K_MAX, Math.max(CONTEXT_AUTO_K_MIN, Math.round(n)));
+    const geklemmt = clamp(Math.round(n), CONTEXT_AUTO_K_MIN, CONTEXT_AUTO_K_MAX);
     if (geklemmt === this.effectiveContextNow().autoK) return;
     this.session = { ...this.session, overlay: withOverlayKontext(this.session.overlay, "nachbarn", geklemmt, this.contextBase().autoK) };
     for (const v of this.views()) v.syncContextPanel();
@@ -400,7 +410,7 @@ export class KodaApp {
 
   /** Regler „Tiefe“: wie `setContextAutoK` ein Wert fuer dieses Gespraech. */
   setContextLinkDepth(n: number): void {
-    const geklemmt = Math.min(CONTEXT_LINK_DEPTH_MAX, Math.max(CONTEXT_LINK_DEPTH_MIN, Math.round(n)));
+    const geklemmt = clamp(Math.round(n), CONTEXT_LINK_DEPTH_MIN, CONTEXT_LINK_DEPTH_MAX);
     if (geklemmt === this.effectiveContextNow().depth) return;
     this.session = { ...this.session, overlay: withOverlayKontext(this.session.overlay, "tiefe", geklemmt, this.contextBase().depth) };
     for (const v of this.views()) v.syncContextPanel();
@@ -581,7 +591,7 @@ export class KodaApp {
     const dir = joinVaultPath(this.settings.kodaFolder, SKILLS_SUBFOLDER);
     const file = this.app.vault.getMarkdownFiles().find((f) =>
       isInFolder(f.path, dir, { recursive: false, ignoreCase: true })
-      && baseName(f.path).replace(/\.md$/i, "").toLowerCase() === name.toLowerCase());
+      && noteName(f.path).toLowerCase() === name.toLowerCase());
     if (file === undefined) return;
     await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
       delete fm["enabled"];
@@ -604,7 +614,7 @@ export class KodaApp {
     const a = this.currentArbeit();
     if (a === null) return [t("abilities.hint.notFound", name)];
     const { skills } = await this.readSkills();
-    const offers = readOffers(this.app, this.promptLang());
+    const offers = readOffersWithTaskNotes(this.app, this.promptLang(), TASKNOTES_OPTIONS);
     const unknown = unknownEntries(a, { skills: skills.map((x) => x.name), ownTools: [...HOST_TOOL_NAMES], providers: offers.map((o) => o.id) });
     return [
       ...(this.arbeitParseInvalid.get(a.name) ?? []).map((e) => t("abilities.hint.invalid", e)),
@@ -618,7 +628,7 @@ export class KodaApp {
 
   /** Fremde Werkzeuge je Anbieter, wie sie wirklich montiert sind (Kollisionen mit Kodas eigenen Namen fallen
    *  heraus — ein „Anbieter aus“ darf kein eigenes Werkzeug mit abschalten). Dieselbe Gruppierung wie der Settings-Tab. */
-  providerTools(offers: ProviderOffer[] = readOffers(this.app, this.promptLang())): ProviderTools[] {
+  providerTools(offers: ProviderOffer[] = readOffersWithTaskNotes(this.app, this.promptLang(), TASKNOTES_OPTIONS)): ProviderTools[] {
     return providerToolGroups({ toolsDisabled: [], toolDescriptions: {} }, offers, HOST_TOOL_NAMES)
       .groups.map((g) => ({ id: g.id, tools: g.rows.map((r) => r.name) }));
   }
@@ -626,7 +636,7 @@ export class KodaApp {
   /** Speist den Tab „Fähigkeiten“: dieselben Quellen, die `ask()` liest — es gibt keinen zweiten Weg zu dem, was gilt. */
   async abilitiesViewModel(): Promise<AbilitiesVM> {
     const { skills, failed } = await this.readSkills();
-    const offers = readOffers(this.app, this.promptLang());
+    const offers = readOffersWithTaskNotes(this.app, this.promptLang(), TASKNOTES_OPTIONS);
     const eigene = toolRows(
       this.settings,
       { read: this.imageMode() !== "none", generate: readImageGenApi(this.app) !== null },
@@ -728,7 +738,7 @@ export class KodaApp {
   /** Loest "erster erreichbarer Endpunkt" auf und merkt sich das Ergebnis fuer die Sitzung.
    *  Liest `this.settings` bei jedem Durchlauf frisch — eine im Editor geaenderte Liste
    *  wirkt dadurch ohne Neustart, sobald `saveSettings()` den Zwischenstand verwirft. */
-  private readonly resolver = new EndpointResolver(
+  private readonly resolver = createKodaResolver(
     // Die Liste liegt mit Schlüssel-IDs in den Settings; `apiKey` steht nur im Speicher
     // (Schlüsselbund). Ein noch vorhandener Klartext-Schlüssel wandert hier beim ersten
     // Auflösen in den Schlüsselbund, auch wenn der Settings-Tab nie geöffnet wird.
@@ -795,12 +805,12 @@ export class KodaApp {
   /** Erreichbarkeits-Probe einer Endpunkt-Zeile (Settings-Testknopf). Liegt am Plugin,
    *  weil der Failover sie spaeter ebenfalls braucht. */
   probe(ep: EndpointConfig): Promise<EndpointStatus> {
-    return probeEndpoint(this.hydrated(ep), requestUrlProbe, realClock);
+    return this.probeModels(ep).then((r) => r.status);
   }
 
   /** Erreichbarkeit UND Modell-Liste aus einem Aufruf (Settings-Modellauswahl). */
   probeModels(ep: EndpointConfig): Promise<{ status: EndpointStatus; models: string[] }> {
-    return probeModels(this.hydrated(ep), requestUrlProbe, realClock);
+    return probeModelList(this.hydrated(ep), { timeoutMs: PROBE_TIMEOUT_MS, timers: realClock });
   }
 
   /** Endpunkt|Modell, fuer die in dieser Laufzeit schon geprueft wurde — „einmal je Sitzung"
@@ -860,8 +870,23 @@ export class KodaApp {
   private archiveLang = "";
   private convo!: ConvoArchive;
 
+  /** Klartext-Schlüssel der lokalen Liste wandern vor jeder Prüfung in den Schlüsselbund (Kit `migrateRawEndpointKeys`), auch wenn der Endpoint-Manager liefert und die
+   *  Liste nie aufgelöst wird. Auf den Rohzeilen: eine ungültige Zeile geht unverändert zurück nach data.json. */
+  private async moveStoredKeys(stored: unknown): Promise<unknown> {
+    if (!isRecord(stored) || !Array.isArray(stored.endpoints)) return stored;
+    let saving: Promise<void> = Promise.resolve();
+    const moved = migrateRawEndpointKeys({
+      app: this.app,
+      pluginId: this.manifest.id,
+      rows: stored.endpoints,
+      persist: (rows) => (saving = this.saveData({ ...stored, endpoints: rows })),
+    });
+    await saving.catch(() => undefined); // gemeldet hat es das Kit schon
+    return moved.changed ? { ...stored, endpoints: moved.rows } : stored;
+  }
+
   async onload(): Promise<void> {
-    const loaded = loadKodaSettings(await this.loadData());
+    const loaded = loadKodaSettings(await this.moveStoredKeys(await this.loadData()));
     this.settings = loaded.settings;
     // Das globale Modell-Feld ist weg: sein Wert ist einmal in die Zeilen gewandert, der
     // Schlüssel fliegt beim Speichern aus data.json (sonst liefe die Migration bei jedem Start).
@@ -893,20 +918,7 @@ export class KodaApp {
 
     const dir = normalizePath(`${pluginDir(this.plugin)}/sessions`);
     const adapter = this.app.vault.adapter;
-    this.store = new SessionStore(
-      {
-        read: async (p) => ((await adapter.exists(p)) ? adapter.read(p) : null),
-        write: async (p, d) => {
-          await this.ensureDir(dir);
-          await adapter.write(p, d);
-        },
-        append: async (p, d) => {
-          await this.ensureDir(dir);
-          await adapter.append(p, d);
-        },
-      },
-      dir,
-    );
+    this.store = new SessionStore(createSessionSink(adapter, () => this.ensureDir(dir)), dir);
     this.convo = new ConvoArchive({ enabled: () => this.chatArchive().enabled(), save: (input) => this.chatArchive().save(input) });
     const stored = await this.store.load();
     this.chatLog = stored.entries;
@@ -1025,20 +1037,6 @@ export class KodaApp {
     if (this.settings.openSidebarOnStartup) {
       this.app.workspace.onLayoutReady(() => void this.activateView());
     }
-
-    // Klartext-Schlüssel der lokalen Liste wandern in den Schlüsselbund, auch wenn der Endpoint-Manager liefert und die Liste nie
-    // aufgelöst wird (sonst bliebe der Schlüssel in data.json). Mit verworfenen Zeilen nicht: das Laden speichert dann nicht von sich aus.
-    if (loaded.dropped.length === 0) {
-      migrateStoredEndpoints({
-        app: this.app,
-        pluginId: this.manifest.id,
-        list: () => this.settings.endpoints,
-        persist: (list) => {
-          this.settings.endpoints = list;
-          return this.saveSettings();
-        },
-      });
-    }
   }
 
   /** Kit `initPluginLanguage`: liest Obsidians Sprache (D1: keine eigene Wahl mehr); scheitert das Lesen, bleibt die bisherige Sprache (nie still
@@ -1126,7 +1124,7 @@ export class KodaApp {
    *  — ein zweiter Aufbau waere eine zweite Wahrheit. */
   currentToolSet(): ToolSet {
     const lang = this.promptLang();
-    const providers = readOffers(this.app, lang);
+    const providers = readOffersWithTaskNotes(this.app, lang, TASKNOTES_OPTIONS);
     const opts = {
       readImage: this.imageMode() !== "none",
       generateImage: readImageGenApi(this.app) !== null,
@@ -1306,13 +1304,14 @@ export class KodaApp {
     // Jeder Schreibvorgang bekommt vorher einen Lauf (Kit `run-snapshot`): „Gesicherte Läufe“ und „Stände dieser Datei“ holen ihn zurück.
     return new VaultTools(securedVaultPort(this.app, this.manifest.id, vaultPort, () => this.settings.kodaFolder), this.writeConfirm(), {
       kodaFolder: () => this.settings.kodaFolder,
-      today: () => renderLocalDate(realClock.now()),
+      today: () => zonedDate(realClock.now()),
       now: () => realClock.now(),
       // Bewusst als Callback, nicht als Wert: zwischen Prompt-Bau und Tool-Aufruf
       // kann vault-rag deaktiviert worden sein. Der Adapter prueft dann erneut und
       // meldet Klartext, statt zu werfen.
-      retrieval: () => readRetrievalApi(this.app),
+      retrieval: () => readPluginApi(this.app, VAULT_RETRIEVAL_PLUGIN_ID, isVaultRetrievalApi),
       listMaxRows: () => this.settings.listNotesMaxRows,
+      signal: () => this.abort?.signal,
       // Aus derselben Quelle wie die gesendete Liste — es gibt keinen zweiten Weg, auf
       // dem sie entsteht. Ebenfalls als Callback: eine Aenderung in den Einstellungen
       // wirkt damit ab dem naechsten Werkzeug-Aufruf, nicht erst im naechsten Gespraech.
@@ -1334,7 +1333,7 @@ export class KodaApp {
       provider: (name) => {
         const id = this.currentToolSet().routes.get(name);
         if (id === undefined) return null;
-        return findProvider(this.app, id);
+        return findProviderWithTaskNotes(this.app, id, TASKNOTES_OPTIONS);
       },
       skillMode: (name) => skillModeLookup(this.skillsCache, this.currentArbeit(), this.session.overlay)(name),
       // Dateinamen, die das Modell erfindet (write_note create, move_note): erst die API von filename-sanitizer, sonst die Kit-Regeln.
@@ -1346,14 +1345,14 @@ export class KodaApp {
       imageSize: (p) => this.app.vault.getFileByPath(p)?.stat.size ?? null,
       imageMaxKb: () => this.settings.imageMaxKb,
       // Beide Freigaben achten „Stopp“ wie die Schreib-Freigabe: ein Bestätigen im noch offenen Dialog nach dem Stopp legt keine Aufgabe an und erzeugt kein Bild.
-      confirmImage: (req) => untilStopped(this.abort?.signal, () => confirmAction(this.app, {
+      confirmImage: (req) => confirmAction(this.app, {
         title: t("image.confirm.title"),
         message: [t("image.confirm.prompt", req.prompt), t("image.confirm.folder", req.folder === "" ? "/" : req.folder)],
         confirmLabel: t("image.confirm.ok"),
         warning: false,
         signal: this.abort?.signal,
-      })),
-      confirmProvider: (preview) => untilStopped(this.abort?.signal, () => confirmAction(this.app, {
+      }),
+      confirmProvider: (preview) => confirmAction(this.app, {
         title: t("provider.confirm.title"),
         message: [
           preview.summary,
@@ -1363,7 +1362,7 @@ export class KodaApp {
         confirmLabel: t("provider.confirm.ok"),
         warning: false,
         signal: this.abort?.signal,
-      })),
+      }),
     });
   }
 
@@ -1658,7 +1657,7 @@ export class KodaApp {
       const llm: LoopLlm = {
         complete: async (messages, onToken, onReasoning, signal, onToolCallHead, onContentReset) => {
           const urls = await imageUrls(messages);
-          return withFailover(
+          return withEndpointRetry(
             this.resolver,
             (resolved) => {
               const ep = resolved.config;
@@ -1670,7 +1669,7 @@ export class KodaApp {
               const cfg = {
                 endpoint: ep.url,
                 apiKey: ep.apiKey ?? "",
-                model: resolved.model,
+                model: resolved.sentModel,
                 suppressThinking: s.suppressThinking,
                 thinkingLevel: s.thinkingLevel,
                 transport: resolved.transport,
@@ -1703,7 +1702,7 @@ export class KodaApp {
             // wiederholt (der Server antwortet ja), ein Abbruch schon gar nicht.
             (r) => !r.ok && r.kind === "network" && r.partial === "",
             () => ({ ok: false, kind: "network", detail: this.noEndpointText(), partial: "" }),
-            // Probe gruen, Chat rot: „Server aus" waere der falsche Rat (siehe withFailover).
+            // Probe gruen, Chat rot: „Server aus" waere der falsche Rat (siehe withEndpointRetry).
             () => ({ ok: false, kind: "network", detail: this.resolver.peekTransport().transport === "anthropic" ? t("error.anthropicUnreachable") : t("error.chatBlocked"), partial: "" }),
           );
         },
@@ -1716,11 +1715,11 @@ export class KodaApp {
         // Explizites Typargument: ohne Kontext-Typ (anders als bei `llm.complete`, das
         // gegen `LoopLlm` typgeprueft wird) waehlt die Inferenz sonst die Objektform von
         // `onNoEndpoint` statt `LlmResult` — `r.content` wuerde dann nicht existieren.
-        const r = await withFailover<LlmResult>(
+        const r = await withEndpointRetry<LlmResult>(
           this.resolver,
           (resolved) =>
             client.complete(
-              { endpoint: resolved.config.url, apiKey: resolved.config.apiKey ?? "", model: resolved.model, suppressThinking: true, transport: resolved.transport, family: resolved.family, backend: resolved.backend },
+              { endpoint: resolved.config.url, apiKey: resolved.config.apiKey ?? "", model: resolved.sentModel, suppressThinking: true, transport: resolved.transport, family: resolved.family, backend: resolved.backend },
               messages, [], () => {}, () => {}, this.abort?.signal ?? new AbortController().signal,
             ),
           (r) => !r.ok && r.kind === "network" && r.partial === "",
@@ -1863,7 +1862,7 @@ export class KodaApp {
     for (const f of this.app.vault.getMarkdownFiles()) {
       // Flach (keine Unterordner), Gross/klein egal — Ordnerzugehoerigkeit aus code-kit `folder-scope`.
       if (!isInFolder(f.path, dir, { recursive: false, ignoreCase: true })) continue;
-      const name = baseName(f.path).replace(/\.md$/i, "");
+      const name = noteName(f.path);
       const raw = await this.app.vault.cachedRead(f).catch(() => null);
       if (raw === null) { failed.push({ name, reason: "read-error" }); continue; }
       const r = parseSkill(name, noteForModel(f.path, raw));

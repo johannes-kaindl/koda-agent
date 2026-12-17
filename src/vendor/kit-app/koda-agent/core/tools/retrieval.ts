@@ -1,40 +1,5 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/tools/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// uebernommen aus vault-rag/src/plugin_api.ts, 2026-08-13
-// Bewusst KOPIERT statt importiert: koda-agent und vault-rag sind eigenstaendige Repos
-// (PROF-OBS-09), ein Import waere ein Build-Coupling. Aendert vault-rag den Vertrag,
-// steigt dort `apiVersion` — `readRetrievalApi` (src/obsidian/retrieval.ts) prueft sie
-// und liefert lieber `null` als zu raten.
-
-
-export interface ApiHit {
-  path: string;
-  /** Roher Cosinus-Wert, ungerundet — gerundet wird erst bei der Anzeige. */
-  score: number;
-}
-
-/** Erwartbare Zustaende sind WERTE, keine Ausnahmen. `reason` ist ein maschinenlesbarer
- *  Code ohne uebersetzten Text — die Formulierung gehoert dem Aufrufer, also uns.
- *  Deshalb hier nie ein Textvergleich auf `reason`, sondern immer ein Union-Zweig. */
-export type ApiResult =
-  | { ok: true; hits: ApiHit[] }
-  | { ok: false; reason: "no-index" }
-  | { ok: false; reason: "offline" }
-  | { ok: false; reason: "paused" }
-  | { ok: false; reason: "not-indexed"; path: string };
-
-export interface ApiStatus { apiVersion: number; indexed: boolean; noteCount: number }
-
-export interface RetrievalApi {
-  readonly apiVersion: number;
-  /** Synchron und netzfrei. Beantwortet NUR „ist ein Index geladen" — nicht, ob der
-   *  Embedding-Endpunkt erreichbar ist. Ein `search` kann trotz `indexed: true`
-   *  jederzeit `offline` liefern. */
-  status(): ApiStatus;
-  search(query: string, opts?: { k?: number; minSim?: number }): Promise<ApiResult>;
-  /** Nach aussen async, obwohl vault-rag intern synchron rechnet — der Vertrag haelt
-   *  einen spaeteren Lazy-Load des Index offen. */
-  related(path: string, opts?: { k?: number; minSim?: number }): Promise<ApiResult>;
-}
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/tools/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import type { VaultRetrievalResult } from "../../../../kit/vault-retrieval-source";
 
 /** Ein Volltext-Treffer, wie ihn Kodas eigene Suche erzeugt. */
 export interface TextHit { path: string; snippet: string }
@@ -64,7 +29,7 @@ const score = (n: number): string => n.toFixed(2);
 /** Klartext zu einem Ausfall der semantischen Seite. `null`, solange nichts ausfiel —
  *  ein Nutzer ohne vault-rag soll keine Meldung ueber eine Faehigkeit lesen, die er
  *  nie hatte. */
-function outageNote(r: ApiResult | null): string | null {
+function outageNote(r: VaultRetrievalResult | null): string | null {
   if (r === null || r.ok) return null;
   switch (r.reason) {
     case "no-index":
@@ -81,7 +46,7 @@ function outageNote(r: ApiResult | null): string | null {
 /** Die Ausfallnotiz fuer den Fall OHNE jeden Treffer. „Keine Treffer. (semantisch: …)“ las sich schief: die Klammer wirkt wie eine
  *  Randbemerkung zu einer leeren Suche, obwohl nur der Volltext leer blieb und die semantische Seite gar nicht lief. Hier steht
  *  deshalb beides als Satz: was leer war und warum der Rest fehlt. */
-function outageNoteWhenEmpty(r: ApiResult | null): string | null {
+function outageNoteWhenEmpty(r: VaultRetrievalResult | null): string | null {
   if (r === null || r.ok) return null;
   const head = "Keine Volltext-Treffer. ";
   switch (r.reason) {
@@ -100,7 +65,7 @@ function outageNoteWhenEmpty(r: ApiResult | null): string | null {
  *  semantische Treffer haben keinen Snippet — eine gemeinsame Sortierung waere
  *  erfunden. Und ein Volltext-Treffer BELEGT ein woertliches Vorkommen, ein
  *  semantischer nicht; diese Unterscheidung ist fuer die Antwort wertvoll. */
-export function formatSearchResult(text: TextHit[], semantic: ApiResult | null): string {
+export function formatSearchResult(text: TextHit[], semantic: VaultRetrievalResult | null): string {
   const semHits = semantic?.ok === true ? semantic.hits : [];
   const scoreByPath = new Map(semHits.map((h) => [h.path, h.score]));
   const note = outageNote(semantic);

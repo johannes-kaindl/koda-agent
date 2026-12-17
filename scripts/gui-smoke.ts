@@ -1536,8 +1536,9 @@ async function main(): Promise<void> {
                 cdp,
                 settings18,
                 `
-                  const pre = document.querySelector(".koda-prompt-preview");
-                  return pre && pre.textContent.trim() !== "" ? pre.textContent : null;
+                  const el = document.querySelector("textarea.okit-show-text, .koda-prompt-preview");
+                  const t = el ? (typeof el.value === "string" ? el.value : el.textContent) : "";
+                  return t && t.trim() !== "" ? t : null;
                 `,
                 8000,
               )
@@ -1548,7 +1549,7 @@ async function main(): Promise<void> {
             geklickt === true && text.includes("## Memory") && text.includes("## Skills"),
             gefunden
               ? `Modal im ${gefunden.from === "a" ? "Hauptfenster" : "Einstellungsfenster"} · ${text.length} Zeichen · Memory: ${String(text.includes("## Memory"))} · Skills: ${String(text.includes("## Skills"))}`
-              : "kein .koda-prompt-preview mit Text in einem der beiden Fenster",
+              : "kein textarea.okit-show-text mit Text in einem der beiden Fenster",
           );
           // In welchem Fenster auch immer es entstand — auf beiden schliessen ist billiger
           // als vorher zu klaeren, in welchem es sicher steht.

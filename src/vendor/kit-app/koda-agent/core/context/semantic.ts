@@ -1,6 +1,6 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/context/semantic.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/context/semantic.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Semantische Kandidaten aus vault-rag — Treffer zur Frage (Modus Vault) und Nachbarn der
- * aktiven Notiz (Modus Notiz). Pure: die API kommt als Port herein (`readRetrievalApi` im
+ * aktiven Notiz (Modus Notiz). Pure: die API kommt als Port herein (`readPluginApi` mit `isVaultRetrievalApi` im
  * Adapter liefert sie oder null).
  *
  * Zwei Haltungen, bewusst verschieden (Spec, Etappe-3-Zuschnitt Punkte 2 und 4):
@@ -10,7 +10,7 @@
  *
  * Koda beurteilt Treffer nicht (Dach-AGENTS.md, Zustaendigkeits-Zuschnitt): keine Schwelle,
  * kein Score im Block — die Reihenfolge der API ist die Reihenfolge der Kandidaten. */
-import type { RetrievalApi } from "../tools/retrieval";
+import type { VaultRetrievalReadApi } from "../../../../kit/vault-retrieval-source";
 import type { ContextMode } from "./types";
 
 // uebernommen aus vault-rag/src/context_panel.ts:10 (MIN_QUERY), 2026-09-18
@@ -31,7 +31,7 @@ export interface SemanticRequest {
   k: number;
 }
 
-export async function fetchSemanticHits(api: RetrievalApi | null, req: SemanticRequest): Promise<SemanticHits> {
+export async function fetchSemanticHits(api: VaultRetrievalReadApi | null, req: SemanticRequest): Promise<SemanticHits> {
   if (req.k <= 0) return NO_HITS;
 
   if (req.mode === "vault") {

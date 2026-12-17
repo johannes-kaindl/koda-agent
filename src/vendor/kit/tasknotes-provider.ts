@@ -1,29 +1,27 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/tools/tasknotes.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// Werkzeug-Anbieter für TaskNotes (fremdes Plugin) — Koda besitzt keine Aufgabenverwaltung (Dach-AGENTS, Zuständigkeiten: Aufgaben gehören
-// TaskNotes). Dieser Adapter macht aus der In-App-Schnittstelle von TaskNotes (`app.plugins.plugins.tasknotes.api`, gemessen an 4.18.4,
-// `isDesktopOnly: false`) einen Werkzeug-Anbieter nach dem Kit-Vertrag `tool-provider`; er legt NICHTS selbst an, sondern reicht durch.
-// Rein: kein obsidian-Import (`check:pure`). Fehlt TaskNotes oder die Schnittstelle, ist `tools()` leer und Koda verhält sich wie ohne.
-// Die Schreibregeln liegen bei TaskNotes (Feld-Mapping, Standardwerte, Ordner, Dateiname); Koda fragt vor jedem Schreibvorgang nach
-// (`confirm`, Vertrag (d)) und löscht nur über `api.deleteTask` (TaskNotes beachtet die Papierkorb-Einstellung des Vaults).
-import type { ProviderCallOptions, ProviderResult, ProviderToolDef, ToolLang, ToolProviderApi } from "../../../../kit/tool-provider";
-
-/** Plugin-Id von TaskNotes und Id dieses Anbieters in der Werkzeugliste. */
-export const TASKNOTES_ID = "tasknotes";
+// vendored from obsidian-kit@0.159.2, src/pure/tasknotes-provider.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/** Werkzeug-Anbieter für das fremde Plugin TaskNotes (W48 F11/E32, gehoben aus app `koda-agent`): macht aus dessen direkter In-App-Schnittstelle
+ *  (`plugin.api.listTasks`, `createTask`, …; gemessen an 4.18.4, `isDesktopOnly: false`) einen Anbieter nach dem Kit-Vertrag `tool-provider`.
+ *  Er legt NICHTS selbst an, sondern reicht durch: Feld-Mapping, Standardwerte, Ordner und Dateiname gehören TaskNotes. Jeder Schreibvorgang fragt
+ *  vorher (`confirm`, Vertrag (d)); gelöscht wird nur über `api.deleteTask` (TaskNotes beachtet die Papierkorb-Einstellung des Vaults).
+ *  Fehlt TaskNotes oder die Schnittstelle, ist `tools()` leer. Anbindung an das Plugin-Register: `obsidian/tasknotes-tool-provider`.
+ *
+ *  `tasknotes-source` ist ein anderer Zugang zum selben Plugin (`apiVersion 1`, `tasks.create`, `model.config`): nur lesen und anlegen. */
+import type { ProviderCallOptions, ProviderResult, ProviderToolDef, ToolLang, ToolProviderApi } from "./tool-provider";
 
 /** Die Teilmenge der TaskNotes-API, die der Adapter braucht. Bewusst locker getippt: es ist ein fremder Vertrag, der Adapter prüft die Form selbst. */
-export interface TaskNotesApi {
-  listTasks(query?: unknown): Promise<TaskInfo[]>;
-  createTask(data: Record<string, unknown>): Promise<TaskInfo>;
-  updateTask(path: string, patch: Record<string, unknown>): Promise<TaskInfo>;
-  completeTask(path: string): Promise<TaskInfo>;
+export interface TaskNotesDirectApi {
+  listTasks(query?: unknown): Promise<TaskNotesTaskInfo[]>;
+  createTask(data: Record<string, unknown>): Promise<TaskNotesTaskInfo>;
+  updateTask(path: string, patch: Record<string, unknown>): Promise<TaskNotesTaskInfo>;
+  completeTask(path: string): Promise<TaskNotesTaskInfo>;
   deleteTask(path: string): Promise<void>;
-  getTask?(path: string): Promise<TaskInfo | null>;
+  getTask?(path: string): Promise<TaskNotesTaskInfo | null>;
   /** Kataloge (synchron). Gemessen an 4.18.4: `updateTask` prüft den Status NICHT, ein unbekannter Wert landet in der Datei: der Adapter prüft selbst. */
   getStatuses?(): Array<{ value: string; isCompleted?: boolean }>;
   getPriorities?(): Array<{ value: string }>;
 }
 
-export interface TaskInfo {
+export interface TaskNotesTaskInfo {
   path: string;
   title: string;
   status?: string;
@@ -38,7 +36,7 @@ export interface TaskInfo {
 }
 
 /** `true`, wenn `x` die Methoden hat, die der Adapter ruft. Form prüfen, nicht Vorhandensein (LESSONS 2026-09-25). */
-export function isTaskNotesApi(x: unknown): x is TaskNotesApi {
+export function isTaskNotesDirectApi(x: unknown): x is TaskNotesDirectApi {
   if (x === null || typeof x !== "object") return false;
   const o = x as Record<string, unknown>;
   return ["listTasks", "createTask", "updateTask", "completeTask", "deleteTask"].every((m) => typeof o[m] === "function");
@@ -69,7 +67,7 @@ function catalog(read: (() => Array<{ value: string }>) | undefined): string[] {
   }
 }
 
-function defs(lang: ToolLang, api: TaskNotesApi | null = null): ProviderToolDef[] {
+function defs(lang: ToolLang, api: TaskNotesDirectApi | null, readTool: string | undefined): ProviderToolDef[] {
   const d = (de: string, en: string): string => pick(T(de, en), lang);
   const statuses = catalog(api?.getStatuses?.bind(api));
   const priorities = catalog(api?.getPriorities?.bind(api));
@@ -78,12 +76,13 @@ function defs(lang: ToolLang, api: TaskNotesApi | null = null): ProviderToolDef[
     status: { type: "string", description: statuses.length > 0 ? d(`Status. Erlaubt: ${statuses.join(", ")}. Optional.`, `Status. Allowed: ${statuses.join(", ")}. Optional.`) : SCHEMA_FIELDS.status.description },
     priority: { type: "string", description: priorities.length > 0 ? d(`Priorität. Erlaubt: ${priorities.join(", ")}. Optional.`, `Priority. Allowed: ${priorities.join(", ")}. Optional.`) : SCHEMA_FIELDS.priority.description },
   };
+  const readHint = readTool === undefined ? "" : d(` Den Inhalt einer Aufgabe liest du danach mit ${readTool}.`, ` Read a task's content afterwards with ${readTool}.`);
   return [
     {
       name: "tasknotes_list",
       description: d(
-        `Listet Aufgaben aus TaskNotes (Pfad, Titel, Status, Priorität, Fälligkeit). Höchstens ${LIST_CAP} Zeilen; die Kopfzeile nennt die Gesamtzahl. Den Inhalt einer Aufgabe liest du danach mit read_note.`,
-        `Lists tasks from TaskNotes (path, title, status, priority, due). At most ${LIST_CAP} lines; the first line gives the total. Read a task's content afterwards with read_note.`,
+        `Listet Aufgaben aus TaskNotes (Pfad, Titel, Status, Priorität, Fälligkeit). Höchstens ${LIST_CAP} Zeilen; die Kopfzeile nennt die Gesamtzahl.${readHint}`,
+        `Lists tasks from TaskNotes (path, title, status, priority, due). At most ${LIST_CAP} lines; the first line gives the total.${readHint}`,
       ),
       parameters: {
         type: "object",
@@ -159,7 +158,7 @@ function pickFields(args: Record<string, unknown>): { ok: true; fields: Record<s
 }
 
 /** Status und Priorität gegen die Kataloge von TaskNotes: kanonischer Wert (Schreibweise des Katalogs) oder ein Fehler mit den erlaubten Werten. */
-function checkCatalogs(fields: Record<string, unknown>, api: TaskNotesApi, lang: ToolLang): { ok: true } | { ok: false; field: string; message: string } {
+function checkCatalogs(fields: Record<string, unknown>, api: TaskNotesDirectApi, lang: ToolLang): { ok: true } | { ok: false; field: string; message: string } {
   for (const [field, read] of [["status", api.getStatuses?.bind(api)], ["priority", api.getPriorities?.bind(api)]] as const) {
     const given = fields[field];
     if (typeof given !== "string") continue;
@@ -179,26 +178,33 @@ function errorText(e: unknown): { code?: string; message: string } {
   return { ...(typeof o.code === "string" ? { code: o.code } : {}), message: typeof o.message === "string" && o.message !== "" ? o.message : String(e) };
 }
 
-const line = (t: TaskInfo): string =>
+const line = (t: TaskNotesTaskInfo): string =>
   [t.path, t.title, t.status ?? "-", t.priority ?? "-", t.due ?? "-"].map((s) => String(s).replace(/\s+/g, " ")).join(" | ");
 
-const isDone = (t: TaskInfo, completed: ReadonlySet<string>): boolean =>
+const isDone = (t: TaskNotesTaskInfo, completed: ReadonlySet<string>): boolean =>
   (t.completedDate !== undefined && t.completedDate !== "") || t.archived === true || (t.status !== undefined && completed.has(t.status));
+
+export interface TaskNotesProviderOptions {
+  /** Name des Lese-Werkzeugs des Wirts; die Beschreibung von `tasknotes_list` verweist darauf. Ohne ihn entfällt der Satz. */
+  readTool?: string;
+  /** Pfade (oder Muster), die `tasknotes_create` anfasst; Vertrag (e) verlangt eine vollständige Liste, und TaskNotes wählt den Dateinamen selbst. Ohne Angabe `**`. Ein Wirt, dessen Bestätigung ein Mensch liest und der die Zeile nicht zeigen will, gibt `[]`. */
+  createPaths?: () => string[];
+}
 
 /** Der Anbieter. `getApi` liest bei JEDEM Aufruf frisch (das Plugin kann zur Laufzeit an- oder abgeschaltet werden); `isCompleted(status)`
  *  fragt, ob ein Status als erledigt gilt (TaskNotes kennt sie in `statusManager`, der Adapter nicht). */
-export function createTaskNotesProvider(getApi: () => TaskNotesApi | null): ToolProviderApi {
+export function createTaskNotesProvider(getApi: () => TaskNotesDirectApi | null, options: TaskNotesProviderOptions = {}): ToolProviderApi {
   return {
     version: 1,
     tools(opts) {
       const api = getApi();
-      return api === null ? [] : defs(opts?.lang ?? "en", api);
+      return api === null ? [] : defs(opts?.lang ?? "en", api, options.readTool);
     },
     async executeTool(name: string, args: Record<string, unknown>, opts?: ProviderCallOptions): Promise<ProviderResult> {
       const lang: ToolLang = opts?.lang ?? "en";
       const api = getApi();
       if (api === null) return { ok: false, reason: "unavailable", detail: "tasknotes-missing", message: pick(T("TaskNotes ist nicht geladen.", "TaskNotes is not loaded."), lang) };
-      const known = defs(lang, api).find((d) => d.name === name);
+      const known = defs(lang, api, options.readTool).find((d) => d.name === name);
       if (known === undefined) return { ok: false, reason: "unknown-tool", message: `${name}` };
       const confirm = async (summary: string, paths: string[]): Promise<ProviderResult | null> => {
         const yes = opts?.confirm ? await opts.confirm({ summary, paths }).catch(() => false) : false;
@@ -231,7 +237,7 @@ export function createTaskNotesProvider(getApi: () => TaskNotesApi | null): Tool
             if (!f.ok) return { ok: false, reason: "bad-args", field: f.field, message: `${f.field}` };
             const c = checkCatalogs(f.fields, api, lang);
             if (!c.ok) return { ok: false, reason: "bad-args", field: c.field, message: c.message };
-            const no = await confirm(pick(T(`Aufgabe anlegen: ${title}`, `Create task: ${title}`), lang), []);
+            const no = await confirm(pick(T(`Aufgabe anlegen: ${title}`, `Create task: ${title}`), lang), options.createPaths?.() ?? ["**"]);
             if (no) return no;
             const t = await api.createTask({ ...f.fields, title });
             return { ok: true, content: pick(T(`Aufgabe angelegt: ${line(t)}`, `Task created: ${line(t)}`), lang), data: t };

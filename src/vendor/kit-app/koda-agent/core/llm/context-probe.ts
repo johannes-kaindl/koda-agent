@@ -1,11 +1,11 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/llm/context-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/llm/context-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Best-effort-Abfrage des Kontextfensters (LM Studio, dann Ollama; bei Claude die Models-API). Die Abfolge, das Timeout je
    Versuch und das Lesen der Antworten liegen im Kit (`fetchModelContext`, code-kit 0.23.0);
    hier bleibt, was der Baustein nicht wissen kann: Auth-Kopfzeilen, die Basis-URL aus der Zeile
    und der Statusfilter des Transports (nur 2xx zaehlt, sonst `null`). Rein informativ — wirft nie;
    null heisst „dieser Endpunkt meldet es nicht“ (OpenWebUI, vLLM, gehostete Anbieter). */
 import { normalizeEndpoint } from "../../../../kit/endpoint";
-import { authHeaders, type EndpointConfig } from "../../../../kit/endpoint_config";
+import { anthropicAuthHeaders, authHeaders, type EndpointConfig } from "../../../../kit/endpoint_config";
 import type { CapabilityFetch } from "../../../../kit/capabilities";
 import { effectiveContext, fetchModelContext, type ModelContext } from "../../../../kit/model-context";
 import type { ClockPort } from "../../../../kit-obsidian/clock";
@@ -22,9 +22,10 @@ export async function probeModelContextInfo(
 ): Promise<ModelContext | null> {
   const key = ep.apiKey?.trim() ?? "";
   // Claude will den Schlüssel als `x-api-key` statt als Bearer (Kit-Hülle `fetchEndpointContext`, derselbe Kopfzeilen-Satz); `anthropic-version` setzt der reine Zweig.
+  const target = { url: ep.url, allowInsecureHttp: ep.allowInsecureHttp };
   const headers: Record<string, string> = provider === "anthropic"
-    ? { ...(key !== "" ? { "x-api-key": key } : {}), "anthropic-dangerous-direct-browser-access": "true" }
-    : authHeaders(key === "" ? undefined : ep.apiKey);
+    ? { ...anthropicAuthHeaders(key, target), "anthropic-dangerous-direct-browser-access": "true" }
+    : authHeaders(key === "" ? undefined : ep.apiKey, target);
   const fetchJson: CapabilityFetch = async (req) => {
     const r = req.method === "POST"
       ? await http.postJson(req.url, JSON.parse(req.body ?? "null") as unknown, { ...headers, ...req.headers })

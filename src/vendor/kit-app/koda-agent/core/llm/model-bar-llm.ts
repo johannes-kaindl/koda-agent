@@ -1,8 +1,8 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/llm/model-bar-llm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/llm/model-bar-llm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Verbindung der Modellzeile (Kit `buildModelBar`) für Koda (Welle 27, K3). Obsidian-frei, in Node getestet.
  *
  *  Warum ein Adapter: die Zeile braucht zehn Methoden (`models`, `setModel`, `modelInUse`, `source`; seit obsidian-kit 0.87.0 dazu `endpoints`, `activeEndpointId`, `modelsOf`, `choice`, `setChoice`, `subscribe`; `ModelBarConnection`). Koda hat keine `LlmConnection`
- *  (kein globales Modell-Feld, ein eigener `EndpointResolver`), und die Einstellungen haben schon eine Stelle, an der ein Modell geschrieben wird: die Zeile des
+ *  (kein globales Modell-Feld, ein eigener `KodaResolver`), und die Einstellungen haben schon eine Stelle, an der ein Modell geschrieben wird: die Zeile des
  *  gesendeten Endpunkts, mit Endpoint Manager `choice.model`. Der Adapter schreibt dorthin und hält keinen zweiten Zustand ausser der ausstehenden Wahl;
  *  Dropdown und Einstellungen zeigen damit dasselbe.
  *
@@ -14,13 +14,14 @@
  *  `peekTransport` das Backend „unbekannt“, bis wieder aufgelöst wurde. War die zweite Zeile die gesendete, spränge die Anzeige nach jedem Wechsel. Darum löst `setModel`
  *  nach dem Speichern neu auf. (ii) Die Liste: bei einem Manager kommt sie aus dessen Modelltabelle (Claude: eine Messages-API ohne `/v1/models` mit Bearer), lokal aus dem
  *  Abruf des aufgelösten Endpunkts. */
+import { createSignal } from "../../../../kit/typed-emitter";
 import type { ModelBarEndpoint } from "../../../../kit-obsidian/model-bar";
 import { applyEndpointEdit, type EndpointConfig } from "../../../../kit/endpoint_config";
 import type { EndpointChoice, LlmEndpointManagerApi } from "../../../../kit/endpoint-source";
 import type { ModelBarConnection } from "../../../../kit-obsidian/model-bar";
 import type { ModelListResult } from "../../../../kit/model-list-cache";
 import { normalizeEndpoint } from "../../../../kit/endpoint";
-import type { EndpointResolver } from "./failover";
+import type { KodaResolver } from "./failover";
 
 /** Was der Adapter von den Einstellungen braucht: lesen, und eine Änderung SYNCHRON in die Einstellungen schreiben und speichern (das Speichern verwirft den Zwischenstand
  *  des Resolvers, wie `saveSettings()`). */
@@ -31,7 +32,7 @@ export interface ModelBarSettingsPort {
 }
 
 export interface ModelBarLlmDeps {
-  resolver: Pick<EndpointResolver, "resolve" | "peekSelected" | "peekDefault" | "peekKind" | "peekReason" | "peekEndpointId">;
+  resolver: Pick<KodaResolver, "resolve" | "peekSelected" | "peekDefault" | "peekKind" | "peekReason" | "peekEndpointId">;
   settings: ModelBarSettingsPort;
   /** Erreichbarkeit und Liste einer lokalen Zeile (ein Abruf, mit Schlüssel aus dem Schlüsselbund). */
   listModels(ep: EndpointConfig): Promise<ModelListResult>;
@@ -50,11 +51,9 @@ const MANAGER_FILTER = { capability: "chat" as const, transports: ["http", "anth
 
 export function createModelBarLlm(d: ModelBarLlmDeps): ModelBarLlm {
   let pending: string | null = null;
-  const subscribers = new Set<() => void>();
+  const changed = createSignal();
 
-  function notify(): void {
-    for (const cb of [...subscribers]) { try { cb(); } catch { /* ein Zuhörer stört die anderen nicht */ } }
-  }
+  function notify(): void { changed.emit(); }
 
   /** Die wählbaren Endpunkte: nur mit Manager (Opt-in). Ohne ihn `[]`, dann zeichnet die Zeile eine flache Liste ohne Gruppen wie vor 0.87.0. */
   function endpoints(): ModelBarEndpoint[] {
@@ -140,7 +139,7 @@ export function createModelBarLlm(d: ModelBarLlmDeps): ModelBarLlm {
     modelsOf,
     choice: () => d.settings.getChoice(),
     setChoice,
-    subscribe: (cb) => { subscribers.add(cb); return () => { subscribers.delete(cb); }; },
+    subscribe: (cb) => changed.on(cb),
     notify,
   };
 }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
    Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
    ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
@@ -17,7 +17,9 @@ import { effectiveSuppress } from "../core/chat/thinking-binding";
 import { realClock, type ClockPort } from "../../../kit-obsidian/clock";
 import { toWireMessages, type ChatMessage, type ToolCall } from "../core/agent/types";
 import { toWireTools, type ToolDef } from "../core/tools/defs";
-import { ChatHttpError, chatErrorMessage } from "../core/llm/chat-error";
+import { chatErrorText, type ChatFailureFacts } from "../../../kit-obsidian/chat-error-text";
+import { resolveChatWindowStrings } from "../../../kit-obsidian/chat-window-strings";
+import { getLang } from "../../../kit/i18n";
 
 export type { SseTransport };
 
@@ -65,7 +67,8 @@ const HTTP_MAX_TOKENS = 8192;
 
 /** Kit-Ergebnis → Kodas `LlmResult`. Der Text von `detail` ist hier deutsch und bleibt es: der
  *  Kit-Client liefert Servermeldung bzw. englischen Kurztext, den Satz baut der Konsument. */
-function toLlmResult(r: ChatResult): LlmResult {
+/** Ergebnis des Kit-Clients → Ergebnis des Agenten-Loops; `detail` ist der Satz für den Nutzer. */
+export function toLlmResult(r: ChatResult): LlmResult {
   if (r.ok) {
     return {
       ok: true,
@@ -82,24 +85,25 @@ function toLlmResult(r: ChatResult): LlmResult {
   switch (r.kind) {
     case "aborted":
       return { ok: false, kind: "aborted", detail: "stream aborted", partial };
-    case "timeout": {
-      const seconds = /^no data for (.+)s$/.exec(r.detail)?.[1];
-      return { ok: false, kind: "timeout", detail: seconds !== undefined ? `keine Antwort seit ${seconds}s` : r.detail, partial };
-    }
+    case "timeout":
     case "network":
-      return { ok: false, kind: "network", detail: chatErrorMessage(new Error(r.detail)), partial };
+      return { ok: false, kind: r.kind, detail: userText(r), partial };
     case "truncated":
-      return { ok: false, kind: "truncated", detail: "finish_reason: length, kein Text", partial: "" };
+      return { ok: false, kind: "truncated", detail: userText(r), partial: "" };
     case "http":
     case "overflow": {
-      // Ein echter Nicht-2xx-Status bekommt Kodas deutschen Text samt Serverbegruendung.
+      // Ein echter Nicht-2xx-Status bekommt den Satz des Kits samt Serverbegruendung.
       // Status 2xx heisst „der Server meldete Erfolg, der Koerper ist ein Fehler" — dort waere
       // „Anfrage abgelehnt (HTTP 200)" falsch, die Servermeldung selbst ist die Auskunft.
       const failedStatus = r.status !== undefined && (r.status < 200 || r.status >= 300);
-      const detail = failedStatus ? chatErrorMessage(new ChatHttpError(r.status ?? 0, r.body ?? "")) : r.detail;
-      return { ok: false, kind: r.kind, detail, partial };
+      return { ok: false, kind: r.kind, detail: failedStatus ? userText({ ...r, kind: "http" }) : r.detail, partial };
     }
   }
+}
+
+/** Der Satz zum Fehlschlag in der Sprache der Oberfläche (Kit `chatErrorText`). */
+function userText(failure: ChatFailureFacts): string {
+  return chatErrorText(failure, resolveChatWindowStrings({ lang: getLang() }));
 }
 
 /** Anfrage-Parameter. HTTP-Endpunkte mit bekannter Familie bekommen die Werte der Kit-Tabelle (Modus `agent`: Temperatur mit Untergrenze beim Denken, `top_p` u. a.,

@@ -1,6 +1,6 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Selection } from "../skills/select";
-import { renderNow } from "./now";
+import { zonedDateTime } from "../../../../kit/time-text";
 import { effectiveRules, renderRules } from "./rules";
 import { RAHMEN_STANDARD, kappeMemory, type RahmenSchalter } from "../agent/rahmen";
 
@@ -28,7 +28,7 @@ export function buildSystemPrompt(opts: {
   const skillsBlock = renderSkills(opts.skills);
   if (skillsBlock !== "") parts.push(skillsBlock);
   if (opts.now !== undefined) {
-    const now = renderNow(opts.now, opts.timeZone);
+    const now = zonedDateTime(opts.now, { timeZone: opts.timeZone });
     // (a): `2026-09-30 (Wednesday) 23:45, Europe/Berlin` → `2026-09-30 (Wednesday), Europe/Berlin`.
     parts.push(`## Now\n${rahmen.nowNurDatum ? now.replace(/ \d{2}:\d{2},/, ",") : now}`);
   }

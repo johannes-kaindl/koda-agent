@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -45,12 +45,13 @@ import { ENDPOINT_PRESETS } from "../../../kit/endpoint_diagnostics";
 import type { EndpointStatus } from "../../../kit/endpoint_diagnostics";
 import { endpointStatusView } from "../core/llm/endpoint-status-view";
 import { readToolProviderRejections } from "../../../kit-obsidian/tool-providers";
-import { readOffers } from "./providers";
+import { readOffersWithTaskNotes } from "../../../kit-obsidian/tasknotes-tool-provider";
 import { renderSkillDefaults } from "./skill-defaults";
 import { renderPromptRow, renderToolList, type ModelControlCtx } from "./model-control";
-import { PromptPreviewModal } from "./prompt-modal";
+import { openPromptPreview } from "./prompt-modal";
 import { readImageGenApi } from "../../../kit-obsidian/capability-apis";
-import { readRetrievalApi } from "./retrieval";
+import { isVaultRetrievalApi, VAULT_RETRIEVAL_PLUGIN_ID } from "../../../kit/vault-retrieval-source";
+import { readPluginApi } from "../../../kit-obsidian/plugin-api";
 import {
   DEFAULT_SETTINGS,
   validateKodaSettings,
@@ -262,7 +263,7 @@ export class KodaSettingsTab extends PluginSettingTab {
           },
           {
             name: t("settings.contextAutoK"),
-            desc: readRetrievalApi(this.app) === null ? `${t("settings.contextAutoK.desc")} ${t("settings.contextAutoK.noRag")}` : t("settings.contextAutoK.desc"),
+            desc: readPluginApi(this.app, VAULT_RETRIEVAL_PLUGIN_ID, isVaultRetrievalApi) === null ? `${t("settings.contextAutoK.desc")} ${t("settings.contextAutoK.noRag")}` : t("settings.contextAutoK.desc"),
             control: { type: "slider", key: "contextAutoK", min: CONTEXT_AUTO_K_MIN, max: CONTEXT_AUTO_K_MAX, step: 1 },
           },
           {
@@ -416,7 +417,7 @@ export class KodaSettingsTab extends PluginSettingTab {
    *  die bei JEDEM Aufruf frisch gelesen werden, weil vault-rag zur Laufzeit an- und ausgehen
    *  kann — ein einmal gebauter Kontext wuerde das nicht mehr sehen. */
   private modelCtx(): ModelControlCtx {
-    const offers = readOffers(this.app, this.koda.promptLang());
+    const offers = readOffersWithTaskNotes(this.app, this.koda.promptLang(), { readTool: "read_note" });
     return {
       settings: this.koda.settings,
       save: () => this.koda.saveSettings(),
@@ -428,7 +429,7 @@ export class KodaSettingsTab extends PluginSettingTab {
         offers,
         rejections: readToolProviderRejections(this.app),
       },
-      openPreview: () => { new PromptPreviewModal(this.app, this.koda).open(); },
+      openPreview: () => { void openPromptPreview(this.app, this.koda); },
     };
   }
 

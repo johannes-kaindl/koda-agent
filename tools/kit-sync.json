@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.151.0"
+      "ref": "0.159.2"
     },
     "code-kit": {
-      "ref": "0.124.0"
+      "ref": "0.129.2"
     }
   },
   "targets": [
@@ -37,7 +37,12 @@
         "drawpad-provider",
         "link-sources",
         "image-generation-api",
-        "tasknotes-source"
+        "tasknotes-source",
+        "endpoint-resolver",
+        "output-target",
+        "shared-settings",
+        "tasknotes-provider",
+        "vault-retrieval-source"
       ],
       "rewrite": [
         [
@@ -128,7 +133,16 @@
         "visible-line",
         "crop",
         "decode-entities",
-        "iso-date"
+        "iso-date",
+        "agent-compaction",
+        "agent-loop",
+        "agent-messages",
+        "json-value",
+        "loopback",
+        "similarity",
+        "time-text",
+        "typed-emitter",
+        "run-slot"
       ]
     },
     {
@@ -228,7 +242,25 @@
         "resolve-link",
         "non-utf8-linkers",
         "number-setting",
-        "plugin-dir"
+        "plugin-dir",
+        "chat-error-text",
+        "chat-window",
+        "chat-window-strings",
+        "choice-modal",
+        "desktop-require",
+        "endpoint-probe",
+        "endpoint-status-text",
+        "expose-seam",
+        "llm-connection-strings",
+        "once-per-app",
+        "replace-file-safely",
+        "request",
+        "request-section",
+        "request-session",
+        "safe-redirect-request",
+        "shared-settings",
+        "show-text",
+        "tasknotes-tool-provider"
       ],
       "rewrite": [
         [

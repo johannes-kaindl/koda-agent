@@ -1,9 +1,10 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Koda als App im Kit (Welle 42): die Chat-Sidebar, die Notizen sucht, liest und schreibt (mit Rückfrage vor jeder Änderung) und mit einem OpenAI-kompatiblen Modell des Nutzers spricht, samt Werkzeugen, Arbeitskontext,
  *  Fähigkeiten und Arbeiten, Bases-Übernahme, Chat-Verlauf, Einstellungs-Tab und Obsidian-CLI. Das Plugin trägt nur noch Manifest, `main.ts` (`extends Plugin`, ruft `mountKoda`), `styles.css` (Kopie von `KODA_AGENT_CSS` aus `./css`,
  *  nicht aus diesem Index), Doku, den GUI-Smoke und den Messrahmen; vendort wird `src/apps/koda-agent/` über `tools/kit-sync` nach `src/vendor/kit-app/koda-agent/`. Kein Export über das Haupt-Barrel.
  *
  *  Die Naht für Treiber bleibt, wie sie am Plugin war: alle Felder und Methoden der App stehen unter denselben Namen am Plugin-Objekt ({@link SEAM}). */
+import { exposeSeam } from "../../kit-obsidian/expose-seam";
 import type { Plugin } from "obsidian";
 import { KodaApp } from "./obsidian/app";
 
@@ -28,27 +29,10 @@ export const SEAM = [
   "skillStatusText", "steeringNotes", "reviseInChat", "openRuns",
 ] as const;
 
-/** Legt je Name aus {@link SEAM} eine Durchreiche ans Plugin-Objekt: Lesen liefert das Feld der App (eine Methode an die App gebunden), Schreiben setzt es dort. */
-function exposeSeam(plugin: Plugin, app: KodaApp): void {
-  const target = app as unknown as Record<string, unknown>;
-  const props: PropertyDescriptorMap = {};
-  for (const name of SEAM) {
-    props[name] = {
-      get: (): unknown => {
-        const value = target[name];
-        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(app) : value;
-      },
-      set: (value: unknown): void => { target[name] = value; },
-      configurable: true,
-    };
-  }
-  Object.defineProperties(plugin, props);
-}
-
 /** Baut die App und legt die Naht ans Plugin; geladen ist damit noch nichts. */
 export function attachKoda(plugin: Plugin): KodaApp {
   const app = new KodaApp(plugin);
-  exposeSeam(plugin, app);
+  exposeSeam(plugin, app, SEAM);
   return app;
 }
 

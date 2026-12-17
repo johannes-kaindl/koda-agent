@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/lang.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/lang.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Welche Sprache gilt — und wann sie ermittelt wird.
  *
  * Anlass (gemessen 2026-08-30 im laufenden Obsidian): Koda sprach Englisch, obwohl Obsidian

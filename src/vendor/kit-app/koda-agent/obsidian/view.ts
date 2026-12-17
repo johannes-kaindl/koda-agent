@@ -1,5 +1,6 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
+import { watchTyping } from "../../../kit-obsidian/chat-window";
 import { t, getLang } from "../../../kit/i18n";
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { buildHubInto, type HubController, type HubPanel } from "../../../kit-obsidian/hub";
@@ -74,6 +75,7 @@ export class KodaView extends ItemView {
   private bar: ModelBar | null = null;
   /** Nimmt die Host-Markierung des Kits (`okit-chat-host`, 0.76.1) zurueck: der Abstand unten am Handy kommt vom Kit, nicht von einer eigenen Regel. */
   private releaseHost: (() => void) | null = null;
+  private releaseTyping: (() => void) | null = null;
   /** Modus-Dropdown in der Knopfzeile — null vor onOpen. */
   private modeEl: HTMLSelectElement | null = null;
   /** Knopfreihe des Composers (Kit-Aufbau, von Hand): Neu und Verlauf links, Senden/Stopp rechts. */
@@ -184,6 +186,8 @@ export class KodaView extends ItemView {
     this.bar = null;
     this.releaseHost?.();
     this.releaseHost = null;
+    this.releaseTyping?.();
+    this.releaseTyping = null;
     this.hub?.destroy();
     this.hub = null;
     this.disposeCopyButtons();
@@ -284,6 +288,9 @@ export class KodaView extends ItemView {
       },
     });
     this.inputEl = composer.createEl("textarea", { cls: "koda-input", attr: { placeholder: t("view.placeholder"), rows: "2" } });
+    // Kit `watchTyping`: `okit-chat-typing` an Chat und Hub, solange die Eingabe den Fokus hat; was am Telefon dann ausgeblendet wird, steht in der CSS.
+    this.releaseTyping?.();
+    this.releaseTyping = watchTyping(container, this.inputEl);
     // Ein ungesendeter Text liegt im Feld dieser Ansicht; wandert das Blatt (Handy: Schublade → Tab), stirbt die Ansicht mit ihm. `onClose` legt ihn im Plugin ab, die nächste Ansicht nimmt ihn hier wieder auf.
     this.inputEl.value = this.plugin.draft;
     this.plugin.draft = "";

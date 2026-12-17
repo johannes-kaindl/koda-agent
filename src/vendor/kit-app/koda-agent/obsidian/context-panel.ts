@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { ContextMode, ContextSource } from "../core/context/types";
 import type { PanelViewModel } from "../core/context/panel-vm";

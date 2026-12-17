@@ -1,5 +1,6 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
+import { clamp } from "../../../kit/num";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";
 import { callProviderTool, outcomeFromProvider, type ProviderConfirmPreview, type ToolProviderApi } from "../../../kit/tool-provider";
@@ -16,10 +17,8 @@ import { isInFolder } from "../../../kit/folder-scope";
 import { baseName } from "../../../kit/rel-path";
 import { t } from "../../../kit/i18n";
 import type { SkillMode } from "../core/abilities/types";
-import {
-  formatSearchResult,
-  type RetrievalApi, type TextHit,
-} from "../core/tools/retrieval";
+import { formatSearchResult, type TextHit } from "../core/tools/retrieval";
+import type { VaultRetrievalReadApi } from "../../../kit/vault-retrieval-source";
 import {
   collectFolderNotes, pickFields, formatListResult, suggestFolders, formatEmptyFolder,
   collectSubfolders, folderExists,
@@ -31,7 +30,7 @@ import { decodeByteTokens } from "../core/tools/decode-byte-tokens";
 import { splitSelectionAffix } from "../../../kit/editor-span";
 import type { ProposalScope } from "../../../kit/critic-proposal";
 import { sameNoteText } from "../../../kit/note-edit";
-import { renderNow } from "../core/prompt/now";
+import { zonedDateTime } from "../../../kit/time-text";
 import { RAHMEN_STANDARD, kappeLesen, type RahmenSchalter } from "../core/agent/rahmen";
 import type { EditorPort, WorkspacePort } from "../core/context/ports";
 import { renderWorkspaceReport } from "../core/context/workspace-line";
@@ -158,9 +157,11 @@ export class VaultTools implements ToolRunner {
       today(): string;
       /** Frisch je Aufruf gelesen — vault-rag kann zur Laufzeit an- oder abgeschaltet
        *  werden. Fehlt das Feld ganz, verhaelt sich Koda wie vor der Andockung. */
-      retrieval?: () => RetrievalApi | null;
+      retrieval?: () => VaultRetrievalReadApi | null;
       /** Frisch je Aufruf gelesen, damit eine Aenderung in den Einstellungen sofort greift. */
       listMaxRows(): number;
+      /** Das Abbruchsignal des laufenden Laufs (Stopp). Fehlt es, wartet `move_note` wie bisher, bis Obsidian fertig ist. */
+      signal?: () => AbortSignal | undefined;
       /** Die Namen, die gerade angeboten werden — Quelle ist `currentToolNames()`.
        *  Bewusst als Funktion und nicht als Wert: schaltet der Nutzer mitten im Gespraech
        *  ein Werkzeug ab, greift das ab dem naechsten Aufruf, statt bis zum Neustart auf
@@ -337,13 +338,13 @@ export class VaultTools implements ToolRunner {
           // behandelt 0 als "fehlt" — around_cursor: 0 ("nur die Cursor-Zeile") ist aber ein
           // gueltiger, ausdruecklicher Wert.
           const radius = typeof a.around_cursor === "number" && Number.isFinite(a.around_cursor)
-            ? Math.min(Math.max(Math.trunc(a.around_cursor), 0), 200)
+            ? clamp(Math.trunc(a.around_cursor), 0, 200)
             : 20;
           return this.getWorkspace(radius);
         }
         case "load_skill": return await this.loadSkill(str(a.name));
         case "open_note": return await this.openNote(str(a.path), a.heading === undefined ? "" : str(a.heading));
-        case "get_datetime": return { ok: true, content: renderNow((this.opts.now ?? Date.now)(), this.opts.timeZone?.()) };
+        case "get_datetime": return { ok: true, content: zonedDateTime((this.opts.now ?? Date.now)(), { timeZone: this.opts.timeZone?.() }) };
         case "read_image": return await this.readImage(str(a.path));
         case "generate_image": return await this.generateImage(str(a.prompt), a.folder === undefined ? undefined : str(a.folder));
         case "edit_active_note": return await this.editActiveNote(str(a.path), str(a.mode), str(a.text));
@@ -605,7 +606,26 @@ export class VaultTools implements ToolRunner {
       if (!verdict.ok) return verdict;
     }
 
-    await this.vault.move(plan.source, plan.destination);
+    // `renameFile` wartet, solange Obsidians Dialog „Update links“ offen ist, und kennt kein Abbruchsignal: Stopp löst den Aufruf hier, die Datei ist dann schon verschoben.
+    const signal = this.opts.signal?.();
+    if (signal?.aborted) return { ok: false, error: `abgebrochen, nicht verschoben: ${plan.source}` };
+    const moving = this.vault.move(plan.source, plan.destination);
+    if (signal !== undefined) {
+      const stopped = await Promise.race([
+        moving.then(() => false),
+        new Promise<boolean>((resolve) => {
+          if (signal.aborted) resolve(true);
+          else signal.addEventListener("abort", () => resolve(true), { once: true });
+        }),
+      ]);
+      if (stopped) {
+        moving.catch(() => undefined);
+        // Der Zustand wird gemessen, nicht angenommen: ein späteres Scheitern von `renameFile` ließe die Datei an der Quelle.
+        const moved = !(await this.vault.exists(plan.source)) && (await this.vault.exists(plan.destination));
+        if (!moved) return { ok: false, error: `abgebrochen: ${plan.source} → ${plan.destination} — Zustand unklar, bitte prüfen, wo die Datei liegt` };
+        return { ok: false, error: `abgebrochen: ${plan.source} → ${plan.destination} — die Datei ist verschoben, Obsidian hat die Verweise noch nicht nachgezogen (Dialog „Update links“ offen)` };
+      }
+    } else await moving;
     const verb = plan.kind === "rename" ? "umbenannt" : "verschoben";
     return { ok: true, content: `${verb}: ${plan.source} → ${plan.destination}${VaultTools.renamedNote(askedDestination, plan.destination)}` };
   }
@@ -739,13 +759,13 @@ export class VaultTools implements ToolRunner {
     // Ein leerer Koda-Ordner enthaelt nichts: dann ist `Memory.md` an der Wurzel eine Datei des Nutzers und wird wie jede andere nur mit Rueckfrage ergaenzt.
     if (this.foreignRead || writePolicy(path, this.opts.kodaFolder()) === "confirm") {
       const old = await read();
-      const next = appendMemoryLine(old, clean, this.opts.today());
+      const next = appendMemoryLine(old, clean, this.opts.today(), t("memory.header"));
       const added = next.startsWith(old) ? next.slice(old.length) : next;
       const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, ...(this.foreignRead ? { effect: t("confirm.memory.afterReading") } : {}) });
       if (!verdict.ok) return verdict;
     }
     // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt.
-    await this.vault.overwrite(path, appendMemoryLine(await read(), clean, this.opts.today()));
+    await this.vault.overwrite(path, appendMemoryLine(await read(), clean, this.opts.today(), t("memory.header")));
     return { ok: true, content: `gemerkt: ${clean}` };
   }
 

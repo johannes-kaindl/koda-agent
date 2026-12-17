@@ -1,10 +1,11 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was der Kontext-Tab zeigt — als reine Funktion des Zustands (UI-STANDARD §4).
  * Der Renderer im Panel baut daraus DOM und trifft keine eigene Entscheidung.
  *
  * Die Größenmessung ruft denselben `renderWorkspaceContext`/`buildFullContext` wie
  * `currentContext()`: die Summenzeile misst damit den Block, der wirklich gesendet wird,
  * statt ihn nachzurechnen. Zwei Wege zu einer Zahl wären zwei Wahrheiten. */
+import { CHARS_PER_TOKEN } from "../../../../kit/model-context";
 import { baseName } from "../../../../kit/rel-path";
 import type { ContentPort, LinkPort, WorkspaceSnapshot } from "./ports";
 import type { Candidate } from "./select";
@@ -132,9 +133,7 @@ function chipLabel(path: string): string {
   return base.endsWith(".md") ? base.slice(0, -3) : base;
 }
 
-/** Dieselbe grobe Schätzung wie die Verdichtung (`context-usage.ts`): 4 Zeichen ≈ 1 Token.
- *  Genauer wäre ein Tokenizer, den Koda nicht hat und für eine Anzeige nicht braucht. */
-const CHARS_PER_TOKEN = 4;
+/** Ab diesem Anteil des Kontextfensters wird die Anzeige gelb. Die Schätzung (4 Zeichen ≈ 1 Token, `CHARS_PER_TOKEN.optimistic`) ist dieselbe wie bei der Verdichtung. */
 const WARN_AT = 0.8;
 
 function workspaceSection(
@@ -333,7 +332,7 @@ export async function buildPanelViewModel(
   sections.push(manualSection(opts.manual, kandidatenByPath, off, groessen, manualEnabled, t));
   sections.push(basesSection(bases, mode !== "workspace", t));
 
-  const pct = Math.min(100, Math.round((text.length / CHARS_PER_TOKEN / Math.max(1, opts.windowTokens)) * 100));
+  const pct = Math.min(100, Math.round((text.length / CHARS_PER_TOKEN.optimistic / Math.max(1, opts.windowTokens)) * 100));
   return {
     sections,
     chars: text.length,

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // list.ts — deterministisches Ordner-Listing. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es dieses Werkzeug gibt: gemessen am 2026-08-13 liess Koda die teuren
@@ -14,8 +14,10 @@
  *  leerer Ordner, also wieder ein Befund, der wie eine Tatsache aussieht.
  *  Nur fuer den VERGLEICH: ausgegeben wird immer der Originalpfad, denn mit dem muss
  *  `read_note` anschliessend die Datei finden. */
+import { editDistance } from "../../../../kit/similarity";
 import { countInFolders, pathsInFolder } from "../../../../kit/folder-scope";
 import { baseName } from "../../../../kit/rel-path";
+import { clipWithin } from "../../../../kit/text-clip";
 import { summarizeList } from "../../../../kit/list-summary";
 // Ordnernotiz (`_Tasks/_Tasks.md`): kommt aus dem Kit (`isFolderNote`, Vergleich ueber `foldCase`). Das Werkzeug erkennt sie selbst,
 // weil Koda sie am 2026-08-14 als 13. Aufgabe mitzaehlte, und markiert sie statt sie zu entfernen: ob sie zaehlt, entscheidet die Frage.
@@ -47,7 +49,7 @@ export function formatFieldValue(v: unknown): string {
   if (v === null || v === undefined) return "—";
   if (Array.isArray(v)) {
     const joined = v.map((x) => (typeof x === "object" && x !== null ? "{…}" : String(x))).join(", ");
-    return joined.trim() === "" ? "—" : clip(collapse(joined));
+    return joined.trim() === "" ? "—" : clipWithin(collapse(joined), VALUE_MAX);
   }
   // Positive Typprüfungen statt einer Ausschluss-Kette: `typeof v === "object"` würde
   // `unknown` fürs TS-Narrowing auf `{}` reduzieren statt auf eine String(...)-taugliche
@@ -56,7 +58,7 @@ export function formatFieldValue(v: unknown): string {
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean"
     || typeof v === "bigint" || typeof v === "symbol") {
     const s = collapse(String(v));
-    return s === "" ? "—" : clip(s);
+    return s === "" ? "—" : clipWithin(s, VALUE_MAX);
   }
   // Alles, was kein Skalar und kein Array ist — Objekte ebenso wie Funktionen —, wird zum
   // Platzhalter `{…}`. Aus `metadataCache` kommt praktisch nie eine Funktion, aber die
@@ -69,14 +71,6 @@ export function formatFieldValue(v: unknown): string {
  *  griff jede Startposition den ganzen Rest des Laufs und lief zurück (quadratisch, 50 000 Zeichen rund 2 s); der Fuzz in `tests/linear-fuzz.test.ts` fand es. */
 function collapse(s: string): string {
   return s.replace(/\s+/g, (run) => (run.includes("\n") ? " " : run)).trim();
-}
-
-/** Gekuerzt wird nach CODEPOINTS, nicht nach UTF-16-Einheiten: `slice` mitten durch ein
- *  Surrogatpaar (Emoji, viele CJK-Erweiterungen) hinterlaesst ein halbes Zeichen, das je
- *  nach Leser als Ersatzzeichen oder als Muell erscheint. */
-function clip(s: string): string {
-  const cps = [...s];
-  return cps.length <= VALUE_MAX ? s : `${cps.slice(0, VALUE_MAX).join("")}…`;
 }
 
 /** Genau die angeforderten Felder, in der angeforderten Reihenfolge. Kein erratener
@@ -254,24 +248,6 @@ export function formatListResult(args: {
 }
 
 const SUGGEST_MAX = 5;
-
-/** Editierdistanz zweier kurzer Strings (Wagner-Fischer, eine Zeile Speicher).
- *  Bewusst hier statt aus einer Bibliothek: die Funktion ist zwoelf Zeilen und `src/core`
- *  ist abhaengigkeitsfrei. Sie bewertet NUR Schreibweisen — nicht Bedeutung; ein
- *  inhaltliches Urteil ueber Ordner waere Retrieval und gehoert nicht in dieses Repo. */
-function editDistance(a: string, b: string): number {
-  if (a === b) return 0;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + cost);
-    }
-    prev = row;
-  }
-  return prev[b.length]!;
-}
 
 /** Vorschlaege nach Naehe zum Wunschpfad ordnen, absteigend.
  *

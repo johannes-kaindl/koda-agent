@@ -1,9 +1,9 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { ButtonComponent, Modal, Notice, type App } from "obsidian";
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { Notice, type App } from "obsidian";
 import "../strings";
 import { changeFeedbackText, createChangeReviewHook, openChangeReview, type ChangeReviewHookOptions, type ChangeReviewMode, type InNoteReview } from "../../../kit-obsidian/change-review";
 import { resolveCriticReviewStrings } from "../../../kit-obsidian/critic-review-strings";
-import { applyDestructive } from "../../../kit-obsidian/confirm";
+import { askChoice } from "../../../kit-obsidian/choice-modal";
 import { compareTexts } from "../../../kit/change-review";
 import { markRevision } from "../../../kit/critic-proposal";
 import { isInFolder } from "../../../kit/folder-scope";
@@ -43,121 +43,85 @@ function pathPair(parent: HTMLElement, from: string, to: string): void {
  *  create/append zeigen den neuen Text, replace den Zeilen-Diff, move/delete die
  *  betroffenen Pfade und die Reichweite ueber die Backlinks.
  *  Esc/Wegklicken = Ablehnung (loest genau einmal auf). */
-export function confirmWrite(app: App, req: WriteRequest, signal?: AbortSignal): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal?.aborted === true) { resolve(false); return; }
-    let settled = false;
-    let stop: (() => void) | null = null;
-    const done = (v: boolean): void => {
-      if (!settled) {
-        settled = true;
-        if (stop !== null) signal?.removeEventListener("abort", stop);
-        resolve(v);
-      }
-    };
-    const modal = new (class extends Modal {
-      onOpen(): void {
-        const btns = req.kind === "write"
-          ? this.renderWrite(req)
-          : req.kind === "move" ? this.renderMove(req) : this.renderDelete(req);
-        btns();
-      }
-
-      /** Button-Reihenfolge und -Container folgen UI-STANDARD §2 (verbindlich): Cancel links,
-       *  Bestaetigen rechts, beide im nativen modal-button-container — wie im vendorten
-       *  kit-obsidian/confirm.ts. mod-cta und destructive schliessen sich gegenseitig aus
-       *  (Kit-Konvention). */
-      private buttons(okLabel: string, destructive: boolean): () => void {
-        return () => {
-          const row = this.contentEl.createDiv({ cls: "modal-button-container" });
-          new ButtonComponent(row).setButtonText(t("confirm.cancel")).onClick(() => { done(false); this.close(); });
-          const ok = new ButtonComponent(row).setButtonText(okLabel).onClick(() => { done(true); this.close(); });
-          if (destructive) applyDestructive(ok); else ok.setCta();
-        };
-      }
-
-      private renderWrite(r: WriteFileRequest): () => void {
-        this.titleEl.setText(t("confirm.title", r.mode, r.path));
-        // Additiv, nie ersetzend: die vollstaendige Vorschau darunter bleibt die
-        // Grundlage der Freigabe (Invariante "Vorschau == geschriebener Inhalt").
-        if (r.effect !== undefined && r.effect !== "") {
-          const eff = this.contentEl.createDiv({ cls: "koda-effect" });
-          eff.createEl("strong", { text: t("confirm.effect") });
-          eff.createSpan({ text: ` ${r.effect}` });
-        }
-        const box = this.contentEl.createDiv({ cls: "koda-preview" });
-        if (r.mode === "replace") {
-          // Die Zeilen des Diffs als Segmente (Kit `renderRedline`, vorher eigene Farbflaechen): Loeschung durchgestrichen, Einfuegung
-          // unterstrichen — die Art der Aenderung traegt die Form, nicht allein die Farbe (Rot-Gruen-Schwaeche).
-          const segmente: RedlineSegment[] = diffLines(r.oldText, r.newText).map((l) => ({
-            kind: l.kind === "add" ? "ins" : l.kind === "del" ? "del" : "same", text: `${l.text}\n`,
-          }));
-          renderRedline(box, segmente, { labels: { del: t("confirm.diff.del"), ins: t("confirm.diff.ins") } });
-        } else {
-          box.createEl("pre", { text: r.newText });
-        }
-        // replace ist destruktiv (ueberschreibt bestehenden Inhalt), create/append sind additiv.
-        return this.buttons(t("confirm.write"), r.mode === "replace");
-      }
-
-      /** Kein Diff und keine Textvorschau: der Inhalt aendert sich beim Verschieben nicht.
-       *  Was sich aendert, ist der Ort — und wie weit die Aenderung reicht. */
-      private renderMove(r: MoveRequest): () => void {
-        this.titleEl.setText(t(r.rename ? "confirm.rename.title" : "confirm.move.title"));
-        pathPair(this.contentEl, r.path, r.destination);
-        // Additiv, nach den Pfaden und vor der Zahl der Verweise: was sich kuenftig aendert (`<Koda>/Memory.md` verlaesst den Prompt).
-        if (r.effect !== undefined && r.effect !== "") {
-          const eff = this.contentEl.createDiv({ cls: "koda-effect" });
-          eff.createEl("strong", { text: t("confirm.effect") });
-          eff.createSpan({ text: ` ${r.effect}` });
-        }
-        this.contentEl.createDiv({ cls: "koda-move-note", text: backlinkLine(r.backlinks, false) });
-        if (r.backlinks > 0 && asksBeforeUpdatingLinks(app)) this.contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.move.linkPrompt") });
-        // Ein Move ist nicht destruktiv: nichts geht verloren, und Obsidian zieht die Links nach.
-        return this.buttons(t(r.rename ? "confirm.rename.ok" : "confirm.move.ok"), false);
-      }
-
-      private renderDelete(r: DeleteRequest): () => void {
-        this.titleEl.setText(t("confirm.delete.title"));
-        this.contentEl.createDiv({ cls: "koda-move-path", text: r.path });
-        const warn = backlinkLine(r.backlinks, true);
-        if (warn !== "") this.contentEl.createDiv({ cls: "koda-delete-warn", text: warn });
-        // Der Hinweis auf den Papierkorb ist keine Beschwichtigung, sondern die Information,
-        // die den Unterschied zwischen "weg" und "wiederherstellbar" ausmacht.
-        this.contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.delete.hint") });
-        return this.buttons(t("confirm.delete.ok"), true);
-      }
-
-      onClose(): void {
-        done(false);
-        this.contentEl.empty();
-      }
-    })(app);
+export async function confirmWrite(app: App, req: WriteRequest, signal?: AbortSignal): Promise<boolean> {
+  const view = req.kind === "write" ? writeView(req) : req.kind === "move" ? moveView(app, req) : deleteView(req);
+  const answer = await askChoice(app, {
+    title: view.title,
+    render: view.render,
+    cancelLabel: t("confirm.cancel"),
+    options: [{ value: "ok", label: view.ok, ...(view.destructive ? { destructive: true } : { cta: true }) }],
     // „Stopp“ während der Dialog offen steht: ablehnen und schließen, sonst schriebe ein späteres „Schreiben“ für einen beendeten Lauf.
-    stop = (): void => { done(false); modal.close(); };
-    signal?.addEventListener("abort", stop, { once: true });
-    modal.open();
+    ...(signal === undefined ? {} : { signal }),
   });
+  return answer === "ok";
 }
 
-/** Eine Ja/Nein-Freigabe außerhalb von {@link createWriteConfirm} (Anbieter-Werkzeuge wie TaskNotes, Bild erzeugen), die „Stopp“ achtet: nach dem Stopp antwortet sie sofort `false`, und ein
- *  „Bestätigen“ im noch offenen Dialog gibt nichts mehr frei (Hinweis „nichts geschrieben“). Ohne Signal (kein Lauf) fragt sie wie bisher. */
-export function untilStopped(signal: AbortSignal | undefined, ask: () => Promise<boolean>): Promise<boolean> {
-  if (signal === undefined) return ask();
-  if (signal.aborted) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const stop = (): void => { resolve(false); };
-    signal.addEventListener("abort", stop, { once: true });
-    ask().then((yes) => {
-      signal.removeEventListener("abort", stop);
-      if (!signal.aborted) { resolve(yes); return; }
-      if (yes) new Notice(t("confirm.stopped"));
-      resolve(false);
-    }, () => {
-      signal.removeEventListener("abort", stop);
-      resolve(false);
-    });
-  });
+interface ConfirmView { title: string; ok: string; destructive: boolean; render: (contentEl: HTMLElement) => void }
+
+/** Additiv, nie ersetzend: die vollstaendige Vorschau bzw. die Pfade bleiben die Grundlage der Freigabe. */
+function effectLine(parent: HTMLElement, effect: string | undefined): void {
+  if (effect === undefined || effect === "") return;
+  const eff = parent.createDiv({ cls: "koda-effect" });
+  eff.createEl("strong", { text: t("confirm.effect") });
+  eff.createSpan({ text: ` ${effect}` });
+}
+
+function writeView(r: WriteFileRequest): ConfirmView {
+  return {
+    title: t("confirm.title", r.mode, r.path),
+    ok: t("confirm.write"),
+    // replace ist destruktiv (ueberschreibt bestehenden Inhalt), create/append sind additiv.
+    destructive: r.mode === "replace",
+    render: (contentEl) => {
+      // Invariante "Vorschau == geschriebener Inhalt".
+      effectLine(contentEl, r.effect);
+      const box = contentEl.createDiv({ cls: "koda-preview" });
+      if (r.mode === "replace") {
+        // Die Zeilen des Diffs als Segmente (Kit `renderRedline`, vorher eigene Farbflaechen): Loeschung durchgestrichen, Einfuegung
+        // unterstrichen — die Art der Aenderung traegt die Form, nicht allein die Farbe (Rot-Gruen-Schwaeche).
+        const segmente: RedlineSegment[] = diffLines(r.oldText, r.newText).map((l) => ({
+          kind: l.kind === "add" ? "ins" : l.kind === "del" ? "del" : "same", text: `${l.text}\n`,
+        }));
+        renderRedline(box, segmente, { labels: { del: t("confirm.diff.del"), ins: t("confirm.diff.ins") } });
+      } else {
+        box.createEl("pre", { text: r.newText });
+      }
+    },
+  };
+}
+
+/** Kein Diff und keine Textvorschau: der Inhalt aendert sich beim Verschieben nicht.
+ *  Was sich aendert, ist der Ort — und wie weit die Aenderung reicht. */
+function moveView(app: App, r: MoveRequest): ConfirmView {
+  return {
+    title: t(r.rename ? "confirm.rename.title" : "confirm.move.title"),
+    ok: t(r.rename ? "confirm.rename.ok" : "confirm.move.ok"),
+    // Ein Move ist nicht destruktiv: nichts geht verloren, und Obsidian zieht die Links nach.
+    destructive: false,
+    render: (contentEl) => {
+      pathPair(contentEl, r.path, r.destination);
+      // Nach den Pfaden und vor der Zahl der Verweise: was sich kuenftig aendert (`<Koda>/Memory.md` verlaesst den Prompt).
+      effectLine(contentEl, r.effect);
+      contentEl.createDiv({ cls: "koda-move-note", text: backlinkLine(r.backlinks, false) });
+      if (r.backlinks > 0 && asksBeforeUpdatingLinks(app)) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.move.linkPrompt") });
+    },
+  };
+}
+
+function deleteView(r: DeleteRequest): ConfirmView {
+  return {
+    title: t("confirm.delete.title"),
+    ok: t("confirm.delete.ok"),
+    destructive: true,
+    render: (contentEl) => {
+      contentEl.createDiv({ cls: "koda-move-path", text: r.path });
+      const warn = backlinkLine(r.backlinks, true);
+      if (warn !== "") contentEl.createDiv({ cls: "koda-delete-warn", text: warn });
+      // Der Hinweis auf den Papierkorb ist keine Beschwichtigung, sondern die Information,
+      // die den Unterschied zwischen "weg" und "wiederherstellbar" ausmacht.
+      contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.delete.hint") });
+    },
+  };
 }
 
 /** Steht „Interne Links automatisch aktualisieren“ aus? Dann fragt Obsidian beim Verschieben selbst nach, und der Lauf wartet auf die Antwort. */

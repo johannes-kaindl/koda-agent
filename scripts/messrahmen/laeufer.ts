@@ -9,7 +9,8 @@ import { isChatMessage, type ChatMessage, type LogEntry } from "../../src/vendor
 import { RAHMEN_STANDARD, type RahmenSchalter } from "../../src/vendor/kit-app/koda-agent/core/agent/rahmen";
 import { buildSystemPrompt } from "../../src/vendor/kit-app/koda-agent/core/prompt/build";
 import { toolSet, toWireTools } from "../../src/vendor/kit-app/koda-agent/core/tools/defs";
-import { createTaskNotesProvider, TASKNOTES_ID } from "../../src/vendor/kit-app/koda-agent/core/tools/tasknotes";
+import { createTaskNotesProvider } from "../../src/vendor/kit/tasknotes-provider";
+const TASKNOTES_ID = "tasknotes";
 import { parseSkill, type Skill } from "../../src/vendor/kit-app/koda-agent/core/skills/skill";
 import { selectSkills } from "../../src/vendor/kit-app/koda-agent/core/skills/select";
 import { SKILLS_SUBFOLDER, MEMORY_FILE } from "../../src/vendor/kit-app/koda-agent/core/tools/write-policy";

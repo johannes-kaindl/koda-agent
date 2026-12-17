@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/skills/skill.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/skills/skill.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { parseFrontmatter } from "../../../../kit/frontmatter";
 
 /** Ein Skill: benannte Verhaltensanweisung aus <Koda-Ordner>/Skills/<name>.md.

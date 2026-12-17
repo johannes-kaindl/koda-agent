@@ -1,7 +1,7 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/core/context/labels.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/context/labels.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isSemanticNotice } from "./semantic";
 import { AVAILABLE_MODES, type ContextAttachment, type ContextMode } from "./types";
-import { baseName, splitFileName } from "../../../../kit/rel-path";
+import { noteName } from "../../../../kit/rel-path";
 
 type Lang = "de" | "en";
 
@@ -29,17 +29,14 @@ export function modeOptions(lang: Lang, vaultAvailable: boolean): ModeOption[] {
   });
 }
 
-function basename(path: string): string {
-  const { stem, ext } = splitFileName(path);
-  return ext === "md" ? stem : baseName(path);
-}
+
 
 /** Eine Zeile fuer die Kontextzeile unter der Nutzer-Blase. NICHT fuer den gui:ask-Bericht —
  *  der baut sein eigenes Label. */
 export function contextSummary(ctx: ContextAttachment, lang: Lang): string {
   const parts = [modeLabel(ctx.mode, lang)];
   const active = ctx.items.find((i) => i.source === "active");
-  if (active !== undefined) parts.push(basename(active.path));
+  if (active !== undefined) parts.push(noteName(active.path));
   const sel = ctx.items.find((i) => i.source === "selection");
   if (sel !== undefined) {
     // Die URSPRUENGLICHE Laenge, nicht die gekuerzte: fuer den Nutzer zaehlt, wie viel er
@@ -70,5 +67,5 @@ export function contextSummary(ctx: ContextAttachment, lang: Lang): string {
 export function sourceChips(ctx: ContextAttachment): { path: string; label: string; chars: number }[] {
   return ctx.items
     .filter((i) => i.kind === "full")
-    .map((i) => ({ path: i.path, label: basename(i.path), chars: i.chars }));
+    .map((i) => ({ path: i.path, label: noteName(i.path), chars: i.chars }));
 }

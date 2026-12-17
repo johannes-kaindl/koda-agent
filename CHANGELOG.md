@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+
+- Security: the endpoint key is only sent over https, to this device, or when the endpoint is allowed in the LLM Endpoint Manager.
+
+### Fixed
+
+- Stopping a run now also ends a move_note call waiting on Obsidian's Update-links dialog (and reports the real state).
+- A new Memory.md gets its header in the interface language.
+- A tool call skipped by Stop now gets an error result in the history.
+
 ## [0.47.0] — 2026-12-13
 
 ### Changed

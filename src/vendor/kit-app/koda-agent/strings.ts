@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -17,6 +17,7 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "view.thinkingCopied": "Thinking copied",
   "view.answerCopy": "Copy answer",
   "view.answerCopied": "Answer copied",
+  "memory.header": "Maintained by Koda — you can edit or delete this at any time.",
   "confirm.memory.afterReading": "Koda read notes in this run before writing to its memory. The memory goes into every future conversation.",
   "view.messageCopy": "Copy your message",
   "view.messageCopied": "Message copied",
@@ -390,6 +391,7 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "prompt.modal.title": "Active instructions",
   "prompt.modal.subtitle": "This is how the next conversation starts — including memory and skills.",
   "prompt.modal.copy": "Copy",
+  "prompt.modal.close": "Close",
   "prompt.modal.copied": "Instructions copied",
 };
 
@@ -407,6 +409,7 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "view.thinkingCopied": "Denken kopiert",
   "view.answerCopy": "Antwort kopieren",
   "view.answerCopied": "Antwort kopiert",
+  "memory.header": "Von Koda gepflegt — du kannst hier jederzeit editieren oder löschen.",
   "confirm.memory.afterReading": "Koda hat in diesem Lauf Notizen gelesen, bevor es ins Gedächtnis schreibt. Das Gedächtnis geht in jedes künftige Gespräch.",
   "view.messageCopy": "Eigene Nachricht kopieren",
   "view.messageCopied": "Nachricht kopiert",
@@ -771,6 +774,7 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "prompt.modal.title": "Aktive Anweisung",
   "prompt.modal.subtitle": "So beginnt das nächste Gespräch — mit Memory und Skills.",
   "prompt.modal.copy": "Kopieren",
+  "prompt.modal.close": "Schließen",
   "prompt.modal.copied": "Anweisung kopiert",
 };
 
