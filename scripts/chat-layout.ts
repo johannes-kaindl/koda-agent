@@ -21,13 +21,13 @@ import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv, exit } from "node:process";
 
-import { Cdp, attachTo, bereiteInstanzVor, requireVisible } from "../../../tools/obsidian-cdp/cdp.js";
-import { zweitinstanzStartargumente } from "../../../tools/obsidian-cdp/instanz.js";
-import { THEMEN, kurz, messeChatLayout, messeZustaende, mobilAus, mobilEin, type ChatLayoutSpec, type ChatMessung } from "../../../tools/obsidian-cdp/chat-layout.js";
-import { startLlmStub } from "../../../tools/obsidian-cdp/llm-stub.js";
-import { capture } from "../../../tools/obsidian-cdp/shot.js";
-import { stagingVaultDir } from "../../../tools/obsidian-cdp/vault.js";
-import { beendeZweitinstanzMitHome, starteZweitinstanzMitHome, type ZweitinstanzMitHome } from "../../../tools/obsidian-cdp/zweitinstanz.js";
+import { Cdp, attachTo, bereiteInstanzVor, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
+import { zweitinstanzStartargumente } from "../../tools/obsidian-cdp/instanz.js";
+import { THEMEN, kurz, messeChatLayout, messeZustaende, mobilAus, mobilEin, type ChatLayoutSpec, type ChatMessung } from "../../tools/obsidian-cdp/chat-layout.js";
+import { startLlmStub } from "../../tools/obsidian-cdp/llm-stub.js";
+import { capture } from "../../tools/obsidian-cdp/shot.js";
+import { stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
+import { beendeZweitinstanzMitHome, starteZweitinstanzMitHome, type ZweitinstanzMitHome } from "../../tools/obsidian-cdp/zweitinstanz.js";
 
 const REPO_NAME = "koda-agent";
 const PLUGIN_ID = "koda-agent";

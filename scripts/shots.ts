@@ -36,10 +36,10 @@
 import { join } from "node:path";
 import { argv, cwd, exit } from "node:process";
 
-import { attachTo, bereiteInstanzVor, Cdp, clearNotices, closeExtraLeaves, openExisting, pollUntil, requireUntil, schliesseEinstellungen, setAppConfig } from "../../../tools/obsidian-cdp/cdp.js";
-import { startLlmStub, type Antwort, type StubAnfrage } from "../../../tools/obsidian-cdp/llm-stub.js";
-import { boxOf, capture, setWindowSize, writeShot, type Rect } from "../../../tools/obsidian-cdp/shot.js";
-import { buildVault, stagingVaultDir } from "../../../tools/obsidian-cdp/vault.js";
+import { attachTo, bereiteInstanzVor, Cdp, clearNotices, closeExtraLeaves, openExisting, pollUntil, requireUntil, schliesseEinstellungen, setAppConfig } from "../../tools/obsidian-cdp/cdp.js";
+import { startLlmStub, type Antwort, type StubAnfrage } from "../../tools/obsidian-cdp/llm-stub.js";
+import { boxOf, capture, setWindowSize, writeShot, type Rect } from "../../tools/obsidian-cdp/shot.js";
+import { buildVault, stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
 
 const PLUGIN_ID = "koda-agent";
 const REPO_NAME = "koda-agent";
