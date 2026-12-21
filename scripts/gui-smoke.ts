@@ -88,7 +88,7 @@
  * ```bash
  * export REPO=koda-agent PORT=<PORT> SMOKE_ARGS="--vault koda-agent" \
  *   && python3 ~/.claude/hooks/obsidian-cdp-lock.py acquire --label koda-agent --intent "Smoke :<PORT>" --exclusive all --port <PORT> --ttl 900 \
- *   && ../tools/obsidian-cdp/messlauf.sh
+ *   && ../../tools/obsidian-cdp/messlauf.sh
  * ```
  *
  * Der erste Lauf nach der Profilanlage ist ein Aufwaermlauf und zaehlt nicht.
@@ -129,14 +129,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cwd } from "node:process";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, entferneFakeManager, installFakeManager, istAbgebrochen, pollUntil, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
-import { messeFolge, zeichneFolge } from "../../tools/obsidian-cdp/folge.js";
-import { createBilanz, parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
-import { gegenprobeErreichbarkeit, gegenprobeFokus, messeDenkblockKopierbar, messeErreichbarkeit, messeFokusErhalt, mitHoehe, zeichnePflicht, type PflichtTeilurteil } from "../../tools/obsidian-cdp/pflichtpunkte.js";
-import { startLlmStub } from "../../tools/obsidian-cdp/llm-stub.js";
-import { boxOf, capture } from "../../tools/obsidian-cdp/shot.js";
-import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
-import { lehneLaunchAb } from "../../tools/obsidian-cdp/zweitinstanz.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, entferneFakeManager, installFakeManager, istAbgebrochen, pollUntil, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
+import { messeFolge, zeichneFolge } from "../../../tools/obsidian-cdp/folge.js";
+import { createBilanz, parseArgs, runDriver } from "../../../tools/obsidian-cdp/bilanz.js";
+import { gegenprobeErreichbarkeit, gegenprobeFokus, messeDenkblockKopierbar, messeErreichbarkeit, messeFokusErhalt, mitHoehe, zeichnePflicht, type PflichtTeilurteil } from "../../../tools/obsidian-cdp/pflichtpunkte.js";
+import { startLlmStub } from "../../../tools/obsidian-cdp/llm-stub.js";
+import { boxOf, capture } from "../../../tools/obsidian-cdp/shot.js";
+import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../../tools/obsidian-cdp/vault.js";
+import { lehneLaunchAb } from "../../../tools/obsidian-cdp/zweitinstanz.js";
 import { errorMessage } from "../src/vendor/kit/error-message";
 
 const PLUGIN_ID = "koda-agent";

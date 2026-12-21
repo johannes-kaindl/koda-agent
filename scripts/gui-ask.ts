@@ -73,7 +73,7 @@
 // Die CDP-Bruecke liegt seit 2026-08-16 zentral im Dach (tools/obsidian-cdp/) und wird
 // importiert, nicht vendored — sie ist plugin-neutral. Fehlt das Dach (fremder
 // Checkout), bricht esbuild beim Aufloesen ab: das ist die gewollte Meldung.
-import { Cdp, attachTo, bereiteInstanzVor, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
+import { Cdp, attachTo, bereiteInstanzVor, requireVisible } from "../../../tools/obsidian-cdp/cdp.js";
 import { errorMessage } from "../src/vendor/kit/error-message";
 
 const PLUGIN_ID = "koda-agent";
