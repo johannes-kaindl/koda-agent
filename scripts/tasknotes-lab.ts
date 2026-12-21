@@ -4,7 +4,7 @@
  * Grundlage für den Zuschnitt des TaskNotes-Werkzeugs (Task „TaskNotes über die In-App-Schnittstelle …“). Kein Modell, kein Netz.
  *
  *   npm run lab:tasknotes -- --setup                 # Staging-Vault `koda-agent-tasknotes` mit TaskNotes herstellen
- *   npm run lab:tasknotes -- --port <p>              # messen (Zweitinstanz mit eigenem Profil, Lock; Rezept: ../tools/obsidian-cdp/messlauf.sh,
+ *   npm run lab:tasknotes -- --port <p>              # messen (Zweitinstanz mit eigenem Profil, Lock; Rezept: ../../tools/obsidian-cdp/messlauf.sh,
  *                                                    #   VAULT=koda-agent-tasknotes RUNNER=lab:tasknotes OHNE_SETUP=1)
  *
  * TaskNotes wird aus dem Plugin-Ordner des Arbeits-Vaults kopiert (`$CODING_COCKPIT_VAULT`), ohne `data.json`:
@@ -12,7 +12,7 @@
  */
 import { cpSync, existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { Cdp, bereiteInstanzVor, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
+import { Cdp, bereiteInstanzVor, requireVisible } from "../../../tools/obsidian-cdp/cdp.js";
 import { errorMessage } from "../src/vendor/kit/error-message";
 
 const VAULT = "koda-agent-tasknotes";

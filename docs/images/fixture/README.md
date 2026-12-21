@@ -16,7 +16,7 @@ Two of the checks **write settings**: check 16 sets `systemPromptOverride`, chec
 is killed hard still leaves a foreign state behind — in a working vault that state would be
 the user's own configuration. On top of that, a working vault carries the *store build*
 rather than the repo build, which is how four green runs elsewhere in this workspace turned
-out to be unproven (see `../../../../AGENTS.md`, § Staging-Vaults).
+out to be unproven (see `../../../../../AGENTS.md`, § Staging-Vaults).
 
 ## What the checks need from the scenery
 

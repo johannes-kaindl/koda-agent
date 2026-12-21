@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Conventions for AI agents (Claude Code, Codex, …) working on this repository. `CLAUDE.md` importiert diese Datei (`@AGENTS.md`); der Stand steht in `CHANGELOG.md` und im Coding-Cockpit, nicht hier. Es gilt außerdem das Dach-`AGENTS.md` (`../AGENTS.md`): Kit-first (`REGISTRY.md` vor jeder Neuentwicklung), `UI-STANDARD.md` vor UI-Arbeit, und seine Regeln unter `../.claude/rules/` laden mit den passenden Dateien.
+Conventions for AI agents (Claude Code, Codex, …) working on this repository. `CLAUDE.md` importiert diese Datei (`@AGENTS.md`); der Stand steht in `CHANGELOG.md` und im Coding-Cockpit, nicht hier. Es gilt außerdem das Dach-`AGENTS.md` (`../../AGENTS.md`): Kit-first (`REGISTRY.md` vor jeder Neuentwicklung), `UI-STANDARD.md` vor UI-Arbeit, und seine Regeln unter `../../.claude/rules/` laden mit den passenden Dateien.
 
 ## Project character
 
@@ -36,7 +36,7 @@ Aufbau im Einzelnen: `docs/internal/architecture.md`.
 - `npm run gui:ask -- --vault <name> --ask "<Frage>" [--expect <text>] --full` — Praxistest gegen ein echtes Modell (langsam, nicht deterministisch; bei Gegenproben immer `--full`)
 - `npm run lab:tools` — Sondieren des Tool-Callings gegen einen laufenden Endpoint
 - `npm run shots -- --port <p> --vault koda-agent` und `npm run shots:check` — README-Bilder (Vertrag `docs/images/README.md`)
-- `npm run release` — Minor/Patch-Release über das zentrale Tooling `../tools/release/`; das Repo muss im Dach `obsidian-plugins/` liegen. Ein Release ist kein Minion-Auftrag.
+- `npm run release` — Minor/Patch-Release über das zentrale Tooling `../../tools/release/`; das Repo muss im Dach `obsidian-plugins/` liegen. Ein Release ist kein Minion-Auftrag.
 - `python3 ~/Projects/jkaindl/workspace/_docs/readme/readme_lint.py . --strict` — README- und Doku-Standard
 
 ## Conventions
