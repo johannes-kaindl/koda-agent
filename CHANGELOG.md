@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.48.0] — 2026-12-22
+
 ### Added
 
 - Command line actions `read`, `skill-read`, `workspace` and `datetime`.
