@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import { isRecord } from "../../../kit/is-record";
 import { probeModelList } from "../../../kit-obsidian/endpoint-probe";
@@ -80,6 +80,7 @@ import { modelTraits, visionFromName } from "../../../kit/capabilities";
 import { modelVision } from "../../../kit/endpoint-source";
 import { createWriteConfirm } from "./confirm-write";
 import { kodaRunLabel, NothingWritten, secureEditorWrite, securedVaultPort } from "./runs";
+import { createExclusive } from "../../../kit-obsidian/path-reservation";
 import { registerCriticReview } from "../../../kit-obsidian/critic-review-view";
 import { createInNoteReview } from "../../../kit-obsidian/in-note-review";
 import { registerThinkingCommand } from "../../../kit-obsidian/model-bar";
@@ -864,6 +865,7 @@ export class KodaApp {
   probeContextInfo(ep: EndpointConfig, model: string = rowModel(ep), provider?: "anthropic"): Promise<ModelContext | null> {
     return probeModelContextInfo(this.hydrated(ep), model, requestUrlProbe, realClock, undefined, provider);
   }
+  private settingTab: KodaSettingsTab | null = null;
   private store!: SessionStore;
   /** Der Verlauf vergangener Chats (Kit `chat-archive`); Getter-Verdrahtung, damit eine geänderte Einstellung ohne Neuaufbau wirkt. Je Sprache neu gebaut (die Meldungen des Speichers). */
   private archiveStore: ChatArchive | null = null;
@@ -883,6 +885,16 @@ export class KodaApp {
     });
     await saving.catch(() => undefined); // gemeldet hat es das Kit schon
     return moved.changed ? { ...stored, endpoints: moved.rows } : stored;
+  }
+
+  /** data.json kam von außen (Sync): derselbe Prüfweg wie beim Start; abhängige Zustände und der Einstellungs-Tab ziehen nach. */
+  async reloadSettings(data: Record<string, unknown>): Promise<void> {
+    const loaded = loadKodaSettings(await this.moveStoredKeys(data));
+    Object.assign(this.settings, loaded.settings);
+    this.applyLanguage();
+    this.resolver.invalidate();
+    for (const v of this.views()) v.syncModelBar({ models: true });
+    this.settingTab?.update();
   }
 
   async onload(): Promise<void> {
@@ -1029,7 +1041,8 @@ export class KodaApp {
         menu.addItem((item) => item.setTitle(t("menu.askKoda")).setIcon("dog").onClick(() => void this.askWithSelection()));
       }),
     );
-    this.addSettingTab(new KodaSettingsTab(this.app, this));
+    this.settingTab = new KodaSettingsTab(this.app, this);
+    this.addSettingTab(this.settingTab);
 
     // Die Befehle am Obsidian-CLI (`koda-agent:status` und die Aktionen aus `obsidian/cli.ts`); auf einer App ohne diese API passiert nichts.
     registerCliActions(this.plugin, kodaCliActions(this), { state: () => cliState(this) });
@@ -1213,6 +1226,12 @@ export class KodaApp {
     return this.currentToolDefs().map((d) => d.name);
   }
 
+  /** Legt `path` an und überschreibt nie: `vault.create` überschriebe still, was nach der Prüfung an den Pfad kam (Kit `path-reservation`). */
+  private async createExclusive(path: string, content: string): Promise<void> {
+    await this.ensureParents(path);
+    if ((await createExclusive(this.app, path, content)) === null) throw new NothingWritten(`Die Notiz ist inzwischen angelegt worden — nichts geschrieben: ${path}`);
+  }
+
   /** Die Werkzeuge, wie `ask()` sie baut. Oeffentlich, weil der GUI-Smoke `edit_active_note`
    *  ueber DENSELBEN Weg ruft (Pruefpunkt 23) — ein zweiter Aufbau waere eine zweite Wahrheit. */
   buildTools(): VaultTools {
@@ -1228,10 +1247,7 @@ export class KodaApp {
       // Der Stand, den die Prüfung zeigt und über den geschrieben wird: im Quell-Editor offen gilt der Editorstand (Kit `readNoteText`, dieselbe Quelle wie `swapNote`).
       readCurrent: (p) => readNoteText(obsidianWritePorts(this.app), p),
       exists: async (p) => this.app.vault.getFileByPath(p) !== null,
-      create: async (p, c) => {
-        await this.ensureParents(p);
-        await this.app.vault.create(p, c);
-      },
+      create: (p, c) => this.createExclusive(p, c),
       append: async (p, c) => {
         const f = this.app.vault.getFileByPath(p);
         if (f === null) throw new Error(`nicht gefunden: ${p}`);
@@ -1250,8 +1266,7 @@ export class KodaApp {
           return r.kind === "swapped" ? r.via : "none";
         }
         if (f === null) {
-          await this.ensureParents(p);
-          await this.app.vault.create(p, c);
+          await this.createExclusive(p, c);
         } else {
           await this.app.vault.modify(f, c);
         }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, type App } from "obsidian";
 import "../strings";
 import { changeFeedbackText, createChangeReviewHook, openChangeReview, type ChangeReviewHookOptions, type ChangeReviewMode, type InNoteReview } from "../../../kit-obsidian/change-review";
@@ -14,6 +14,7 @@ import { renderRedline, type RedlineSegment } from "../../../kit-obsidian/redlin
 import { t } from "../../../kit/i18n";
 import type { ConfirmWritePort, DeleteRequest, MoveRequest, WriteFileRequest, WriteRequest, WriteVerdict } from "./vault-tools";
 import { normalizeVaultDir } from "../../../kit/vault-path";
+import { linksFollowMoves } from "../../../kit-obsidian/link-update-setting";
 
 /** Wie viele Notizen hierher verlinken, als Satz. Getrennt nach Vorgang, weil die Zahl
  *  Verschiedenes bedeutet: beim Verschieben werden die Links MITGEZOGEN (eine Zusage),
@@ -103,7 +104,7 @@ function moveView(app: App, r: MoveRequest): ConfirmView {
       // Nach den Pfaden und vor der Zahl der Verweise: was sich kuenftig aendert (`<Koda>/Memory.md` verlaesst den Prompt).
       effectLine(contentEl, r.effect);
       contentEl.createDiv({ cls: "koda-move-note", text: backlinkLine(r.backlinks, false) });
-      if (r.backlinks > 0 && asksBeforeUpdatingLinks(app)) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.move.linkPrompt") });
+      if (r.backlinks > 0 && !linksFollowMoves(app)) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.move.linkPrompt") });
     },
   };
 }
@@ -122,12 +123,6 @@ function deleteView(r: DeleteRequest): ConfirmView {
       contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.delete.hint") });
     },
   };
-}
-
-/** Steht „Interne Links automatisch aktualisieren“ aus? Dann fragt Obsidian beim Verschieben selbst nach, und der Lauf wartet auf die Antwort. */
-function asksBeforeUpdatingLinks(app: App): boolean {
-  const vault = app.vault as unknown as { getConfig?: (key: string) => unknown } | undefined;
-  return typeof vault?.getConfig === "function" && vault.getConfig("alwaysUpdateLinks") !== true;
 }
 
 /** Steuert diese Datei, was Koda tut (Koda-Ordner, Skills, Arbeiten, Gedächtnis und jede Notiz oder jeder Ordner aus `kontext.notizen` einer Arbeit, `contextNotes`: sie laden von selbst)? Dann wird sie nie

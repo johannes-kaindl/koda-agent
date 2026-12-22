@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Koda als App im Kit (Welle 42): die Chat-Sidebar, die Notizen sucht, liest und schreibt (mit Rückfrage vor jeder Änderung) und mit einem OpenAI-kompatiblen Modell des Nutzers spricht, samt Werkzeugen, Arbeitskontext,
  *  Fähigkeiten und Arbeiten, Bases-Übernahme, Chat-Verlauf, Einstellungs-Tab und Obsidian-CLI. Das Plugin trägt nur noch Manifest, `main.ts` (`extends Plugin`, ruft `mountKoda`), `styles.css` (Kopie von `KODA_AGENT_CSS` aus `./css`,
  *  nicht aus diesem Index), Doku, den GUI-Smoke und den Messrahmen; vendort wird `src/apps/koda-agent/` über `tools/kit-sync` nach `src/vendor/kit-app/koda-agent/`. Kein Export über das Haupt-Barrel.
@@ -7,6 +7,7 @@
 import { exposeSeam } from "../../kit-obsidian/expose-seam";
 import type { Plugin } from "obsidian";
 import { KodaApp } from "./obsidian/app";
+import { watchExternalSettings } from "../../kit-obsidian/external-settings";
 
 export { KODA_AGENT_STRINGS_EN, KODA_AGENT_STRINGS_DE } from "./strings";
 export { KodaApp } from "./obsidian/app";
@@ -39,6 +40,9 @@ export function attachKoda(plugin: Plugin): KodaApp {
 /** Aufrufort: `onload`. Rückgabe ist die App (Zustand) für den Verdrahtungstest. */
 export async function mountKoda(plugin: Plugin): Promise<KodaApp> {
   const app = attachKoda(plugin);
+  // Vor dem ersten loadData: Sync vom anderen Gerät neu einlesen (Kit `external-settings`).
+  const external = watchExternalSettings(plugin, () => app.settings, (data) => app.reloadSettings(data));
   await app.onload();
+  external.ready();
   return app;
 }

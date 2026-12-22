@@ -1,4 +1,4 @@
-// vendored from code-kit@0.129.2, src/ts/pure/agent-messages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.0, src/ts/pure/agent-messages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** The history of a tool-using chat agent: messages with tool calls, the compaction mark, and the way from the history to the
  *  OpenAI wire format. Origin: `core/agent/types.ts` of the koda-agent app (Welle 48, stage 5, E24). The shape is the persisted
  *  one, so a stored session keeps working.

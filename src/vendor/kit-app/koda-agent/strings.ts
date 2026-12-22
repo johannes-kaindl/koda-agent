@@ -1,10 +1,10 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
 // Koda Agent — UI-Texte der App (Kit-Konvention `…_STRINGS_EN/DE`; EN kanonisch). Der Import dieses Moduls meldet sie an (`defineStrings`).
 export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
-  "view.title": "Koda",
+  "view.title": "Chat",
   "view.modelLabel": "Koda",
   "view.placeholder": "Ask your vault…",
   "view.send": "Send",
@@ -396,7 +396,7 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
 };
 
 export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
-  "view.title": "Koda",
+  "view.title": "Chat",
   "view.modelLabel": "Koda",
   "view.placeholder": "Frag deinen Vault…",
   "view.send": "Senden",

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -86,6 +86,7 @@ import {
   type KodaSettings,
 } from "../core/settings-types";
 import type { KodaApp } from "./app";
+import { resolveLlmConnectionStrings } from "../../../kit-obsidian/llm-connection-strings";
 
 /** Sprache der Kit-Texte: die des Plugins (folgt Obsidian). */
 const lang = (): "de" | "en" => (getLang() === "de" ? "de" : "en");
@@ -568,7 +569,10 @@ export class KodaSettingsTab extends PluginSettingTab {
    *  Wortlaut uebernommen aus `vault-crews/src/obsidian/settings.ts` (2026-08-28): derselbe
    *  Baustein soll in beiden Plugins dasselbe sagen. */
   private endpointStrings(): EndpointListStrings {
+    // Freigabe „unverschlüsselt im Heimnetz“: Wortlaut des Kits.
+    const { insecureHttp, insecureHttpDesc, insecureHttpBlocked } = resolveLlmConnectionStrings({ lang: getLang() }).endpointList;
     return {
+      insecureHttp, insecureHttpDesc, insecureHttpBlocked,
       addPlaceholder: t("settings.addEndpoint"),
       apiKeyPlaceholder: t("settings.endpoints.apiKeyPlaceholder"),
       modelPlaceholder: t("settings.endpoints.modelPlaceholder"),

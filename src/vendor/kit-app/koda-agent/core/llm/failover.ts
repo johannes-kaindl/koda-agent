@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Failover über die Endpunkt-Liste — pure.
 
    Zwischenspeichern und genau EINEN Neuversuch trägt der Kit (`pure/endpoint-resolver`, `withEndpointRetry`; seit Welle 48, E8). Hier bleibt, was Koda gehört:

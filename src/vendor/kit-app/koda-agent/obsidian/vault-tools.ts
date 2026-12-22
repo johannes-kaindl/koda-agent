@@ -1,5 +1,6 @@
-// vendored from obsidian-kit@0.159.2, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ToolOutcome, ToolRunner } from "../core/agent/types";
+import { NothingWritten } from "./runs";
 import { clamp } from "../../../kit/num";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";
@@ -755,7 +756,7 @@ export class VaultTools implements ToolRunner {
     // ein Leerzeichen kollabieren.
     const clean = oneLine(text);
     const path = joinVaultPath(this.opts.kodaFolder(), MEMORY_FILE);
-    const read = async (): Promise<string> => ((await this.vault.exists(path)) ? this.vault.read(path) : "");
+    const read = async (): Promise<string> => ((await this.vault.exists(path)) ? this.current(path) : "");
     // Ein leerer Koda-Ordner enthaelt nichts: dann ist `Memory.md` an der Wurzel eine Datei des Nutzers und wird wie jede andere nur mit Rueckfrage ergaenzt.
     if (this.foreignRead || writePolicy(path, this.opts.kodaFolder()) === "confirm") {
       const old = await read();
@@ -764,8 +765,20 @@ export class VaultTools implements ToolRunner {
       const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, ...(this.foreignRead ? { effect: t("confirm.memory.afterReading") } : {}) });
       if (!verdict.ok) return verdict;
     }
-    // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt.
-    await this.vault.overwrite(path, appendMemoryLine(await read(), clean, this.opts.today(), t("memory.header")));
+    // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt. Geschrieben wird nur ueber genau diesen Stand; aendert er sich dazwischen, neu lesen.
+    for (let attempt = 1; ; attempt++) {
+      const exists = await this.vault.exists(path);
+      const old = exists ? await this.current(path) : "";
+      try {
+        const next = appendMemoryLine(old, clean, this.opts.today(), t("memory.header"));
+        // Fehlt die Datei, anlegen statt ersetzen: `create` überschreibt nie, ein inzwischen entstandener Stand wirft und wird neu gelesen.
+        if (exists) await this.vault.overwrite(path, next, old);
+        else await this.vault.create(path, next);
+        break;
+      } catch (error) {
+        if (!(error instanceof NothingWritten) || attempt >= 3) throw error;
+      }
+    }
     return { ok: true, content: `gemerkt: ${clean}` };
   }
 

@@ -1,11 +1,15 @@
-// vendored from code-kit@0.129.2, src/ts/pure/agent-loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.0, src/ts/pure/agent-loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** The tool loop of a chat agent: model → tools → model … until a final answer, an error or the round limit, with compaction
  *  (`agent-compaction`) before every model call, a forced compaction after an overflow, an image-to-text fallback after an HTTP
  *  error and a text fallback for models without native tool calling. Origin: `core/agent/{loop,text-fallback}.ts` of the
  *  koda-agent app (Welle 48, stage 5, E24).
  *
  *  The caller keeps the history: `runAgent` returns the NEW entries (messages and compaction marks) and never writes into the
- *  given ones. Model and tools are ports. All wording is a parameter (English defaults). Pure: no I/O of its own. */
+ *  given ones.
+ *
+ *  Limits, kept as in the app (Welle 49): with `textFallback` a tool call that the model only QUOTES in its text is run like a
+ *  meant one, and the error text of a tool goes to the model unfiltered. The tools are the boundary: what must not happen
+ *  without the user, a tool confirms itself. Model and tools are ports. All wording is a parameter (English defaults). Pure: no I/O of its own. */
 import { isAgentMessage, type AgentContext, type AgentLogEntry, type AgentMessage, type AgentToolCall, type CompactionRecord } from "./agent-messages";
 import { AGENT_IMAGE_CHARS, PACK_RATIO, estimateMessageTokens, makeStage2Record, planStage1, projectForModel, splitTurns, summarizeTurns, type CompactionTexts, type ProjectionOptions, type ToolResultRule } from "./agent-compaction";
 import { firstJsonObject } from "./llm-json";
