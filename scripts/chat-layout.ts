@@ -103,6 +103,26 @@ const SPEC: ChatLayoutSpec = {
   ohneUeberdeckung: ["chat", "verlauf", "knopfreihe", "composer"],
 };
 
+// Beim Tippen am Telefon sollen Modellzeile und Hub-Tabs weichen. Einmal mit den Klassen, die die Emulation selbst setzt, einmal zusätzlich mit `is-phone` und `is-mobile` an html und body.
+async function messeTippen(cdp: Cdp): Promise<void> {
+  for (const erzwungen of [false, true]) {
+    const r = await cdp.evaluate<string>(`
+      if (${String(erzwungen)}) for (const el of [document.documentElement, document.body]) el.classList.add("is-phone", "is-mobile");
+      const input = document.querySelector(".koda-input");
+      if (!input) return "keine Eingabe";
+      const zeige = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).display : "fehlt"; };
+      const stand = () => "Klasse " + Boolean(document.querySelector(".okit-chat-typing")) + " · Modellzeile " + zeige(".koda-input-bar > .okit-model-bar") + " · Hub-Tabs " + zeige(".okit-hub-root > .okit-hub-tabs");
+      const klassen = [document.documentElement, document.body].map((el) => el.tagName.toLowerCase() + "[" + [...el.classList].filter((c) => /^is-(phone|mobile|tablet)$/.test(c)).join(" ") + "]").join(" ");
+      input.blur(); await new Promise((res) => setTimeout(res, 1500));
+      const vorher = stand();
+      input.focus(); await new Promise((res) => setTimeout(res, 500));
+      const waehrend = stand();
+      input.blur(); await new Promise((res) => setTimeout(res, 2200));
+      return klassen + " | vorher: " + vorher + " | beim Tippen: " + waehrend + " | danach: " + stand();`);
+    console.log(`Tippen (${erzwungen ? "Klassen erzwungen" : "Emulation"}): ${r}`);
+  }
+}
+
 async function main(): Promise<void> {
   const port = Number(flag("--port"));
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port <1024-65535> ist Pflicht (9222 gehoert der regulaeren Instanz).");
@@ -168,6 +188,7 @@ async function main(): Promise<void> {
     await sleep(1500);
     messungen.push(...await messeZustaende(cdp, { spec: SPEC, tag: `${tag}-mobil`, out, bild: (c) => capture(c as Cdp, undefined, 1) }));
     writeFileSync(join(out, `${tag}-messung.json`), JSON.stringify(messungen, null, 2));
+    await messeTippen(cdp);
   } finally {
     if (cdp) {
       await mobilAus(cdp);

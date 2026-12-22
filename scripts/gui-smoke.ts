@@ -1499,7 +1499,7 @@ async function main(): Promise<void> {
     // `previewSystemPrompt()` ruft DIESELBE `buildSystemPrompt` wie `ask()` — kein Nachbau
     // (Spec E6, s. Kopfkommentar von prompt-modal.ts). Geprueft wird deshalb nicht die
     // Zusammensetzung selbst (das ist Sache der Unit-Tests fuer build.ts), sondern die
-    // Modal-Naht: kommt der fertige Text im `<pre class="koda-prompt-preview">` an, und
+    // Modal-Naht: kommt der fertige Text im Feld `textarea.okit-show-text` (Kit `showText`, Text in `value`) an, und
     // traegt er beide Abschnitte, die der Staging-Vault ueber sein Fixture immer hat?
     await cdp.evaluate(`
       app.setting.open();
@@ -1536,8 +1536,8 @@ async function main(): Promise<void> {
                 cdp,
                 settings18,
                 `
-                  const el = document.querySelector("textarea.okit-show-text, .koda-prompt-preview");
-                  const t = el ? (typeof el.value === "string" ? el.value : el.textContent) : "";
+                  const el = document.querySelector("textarea.okit-show-text");
+                  const t = el ? el.value : "";
                   return t && t.trim() !== "" ? t : null;
                 `,
                 8000,
