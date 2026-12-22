@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/pure/endpoint-resolver.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.0, src/pure/endpoint-resolver.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Ein gemerkter Endpunkt-Auflöser samt genau einem Neuversuch, für Plugins mit eigenem Chat-Client (z. B. mit Werkzeugrunden). Wer den Kit-Chat-Client benutzt,
  *  nimmt `createLlmConnection`; die merkt sich nur die lokale Liste, nie die Antwort des Managers. Dieser Auflöser merkt sich jeden Treffer bis `invalidate()`.
  *

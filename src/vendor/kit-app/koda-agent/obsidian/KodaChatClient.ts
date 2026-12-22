@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
    Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
    ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
@@ -131,6 +131,11 @@ function paramsFor(cfg: ChatConfig, suppress: boolean): Record<string, unknown> 
   };
 }
 
+/** Die Parameter, die {@link KodaChatClient.complete} für diese Einstellungen an den Endpunkt schickt — auch für die Aufzeichnung im Lab. */
+export function sentParams(cfg: ChatConfig): Record<string, unknown> {
+  return paramsFor(cfg, effectiveSuppress(cfg.model, cfg.suppressThinking, cfg.family));
+}
+
 /** Die Kit-Tabelle für HTTP. `thinking` ist die Absicht des Nutzers (`suppressThinking`), nicht `effectiveSuppress`: ein immer denkendes Modell bekommt bei „aus“ die
  *  niedrigste Stufe seiner Liste (`minimal` bei gpt-oss), statt wie bisher `none`, das es mehr denken ließ. */
 function familyParams(cfg: ChatConfig, family: FamilyId, chosen: ThinkingLevel | null): Record<string, unknown> {
@@ -220,12 +225,11 @@ export class KodaChatClient {
       return { ok: false, kind: "network", detail: `Der Endpunkt braucht eine Verbindungsart, die Koda nicht unterstützt (${transport}).`, partial: "" };
     }
     const chat = transport === "anthropic" && this.chatAnthropic !== null ? this.chatAnthropic : this.chat;
-    const suppress = effectiveSuppress(cfg.model, cfg.suppressThinking, cfg.family);
     const result = await chat.complete({
       endpoint: { url: cfg.endpoint, ...(cfg.apiKey === "" ? {} : { apiKey: cfg.apiKey }) },
       model: cfg.model,
       messages: toWireMessages(messages, imageUrls) as ChatWireMessage[],
-      params: paramsFor(cfg, suppress),
+      params: sentParams(cfg),
       tools: tools.length > 0 ? toWireTools(tools) : [],
       signal,
       onToken,

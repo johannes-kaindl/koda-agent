@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`koda-agent:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface or the agent makes and the result into an answer; the work stays in
 // the plugin. No action here writes to the vault: what Koda asks about before writing is not offered at the CLI. The answers are
@@ -14,6 +14,7 @@ import { splitList } from "../../../kit/split-list";
 import { visibleLine } from "../../../kit/visible-line";
 
 const LIST_TOOL = "list_notes";
+const DEFAULT_AROUND = 20;
 
 /** Modes that send the text of notes added by hand; `workspace` sends pointers to what is open, `off` nothing. */
 const MODES_WITH_NOTE_TEXT: readonly ContextMode[] = ["note", "tabs", "vault"];
@@ -90,6 +91,45 @@ async function listFolder(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
   };
 }
 
+/** One reading tool of Koda, answered at the CLI: the same tool, the same switch under "What Koda may do". */
+async function readTool(plugin: KodaApp, tool: string, args: Record<string, unknown>, what: string): Promise<string> {
+  if (!plugin.currentToolNames().includes(tool)) {
+    throw new CliActionError("refused", `the tool ${tool} is switched off for Koda`, "Switch it on in the settings or in the Abilities tab.");
+  }
+  const result = await plugin.buildTools().run(tool, args);
+  if (!result.ok) throw new CliActionError("failed", `${what} failed: ${result.error}`);
+  return result.content;
+}
+
+function readAnswer(summary: string, content: string, data: Record<string, unknown>): CliOutcome {
+  return { summary, details: content.split("\n"), effect: "none", data: { ...data, content } };
+}
+
+async function readNote(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
+  if (call.target?.kind !== "file") throw new CliActionError("usage", "this action needs one note", "Give path= or file=.");
+  const { path } = call.target.file;
+  return readAnswer(`Read ${path}.`, await readTool(plugin, "read_note", { path }, `reading ${path}`), { note: path });
+}
+
+async function readSkill(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
+  const name = call.values.name ?? "";
+  const shown = visibleLine(name, 60);
+  return readAnswer(`Read the skill ${shown}.`, await readTool(plugin, "load_skill", { name }, `reading the skill ${shown}`), { skill: name });
+}
+
+async function workspaceReport(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
+  const raw = call.values.around;
+  if (raw !== undefined && !/^\d{1,3}$/.test(raw)) throw new CliActionError("usage", "around= is not a number of lines", "Give a number from 0 to 200.");
+  const around = raw === undefined ? DEFAULT_AROUND : Math.min(Number(raw), 200);
+  const content = await readTool(plugin, "get_workspace", { around_cursor: around }, "reading the workspace");
+  return readAnswer("The workspace as Koda reads it.", content, { around });
+}
+
+async function dateTime(plugin: KodaApp): Promise<CliOutcome> {
+  const content = await readTool(plugin, "get_datetime", {}, "reading the clock");
+  return readAnswer("The date and time as Koda reads them.", content, {});
+}
+
 function modeParam(call: CliCall): ContextMode {
   const given = call.values.mode ?? "";
   const mode = AVAILABLE_MODES.find((m) => m === given);
@@ -150,6 +190,33 @@ export function kodaCliActions(plugin: KodaApp): CliAction[] {
         { name: "direct", description: "Only the notes directly in the folder; its subfolders are named with their note counts." },
       ],
       run: (call) => listFolder(plugin, call),
+    },
+    {
+      name: "read",
+      description: "Read one note, .base or .canvas file (the read_note tool of Koda, long files are cut as for the model). Reads only. Refused when the tool is switched off for Koda.",
+      writes: false,
+      scope: ["path", "file"],
+      run: (call) => readNote(plugin, call),
+    },
+    {
+      name: "skill-read",
+      description: "Read the instructions of one skill (the load_skill tool of Koda). Reads only; a skill that is switched off is not shown.",
+      writes: false,
+      params: [{ name: "name", value: "<skill>", description: "Name of the skill, without a path.", required: true }],
+      run: (call) => readSkill(plugin, call),
+    },
+    {
+      name: "workspace",
+      description: "Show what Koda reads of the workspace: active note with its properties, selection, lines around the cursor, open tabs (the get_workspace tool; its text is in German). Reads only.",
+      writes: false,
+      params: [{ name: "around", value: "<lines>", description: "Lines above and below the cursor, 0 to 200; default 20." }],
+      run: (call) => workspaceReport(plugin, call),
+    },
+    {
+      name: "datetime",
+      description: "Show the date and time Koda works with (the get_datetime tool). Reads only.",
+      writes: false,
+      run: () => dateTime(plugin),
     },
     {
       name: "context-mode",

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import { isRecord } from "../../../kit/is-record";
 import { probeModelList } from "../../../kit-obsidian/endpoint-probe";
@@ -19,8 +19,8 @@ import { loadKodaSettings } from "../core/settings-migration";
 import type { EndpointStatus } from "../../../kit/endpoint_diagnostics";
 import { realClock } from "../../../kit-obsidian/clock";
 import { hydrateLocalEndpoints, migrateRawEndpointKeys, prepareLocalEndpoints } from "../../../kit-obsidian/endpoint-secrets";
-import { redactExchange } from "../../../kit-obsidian/chat-client";
-import { KodaChatClient, type AnthropicTransports, type LlmResult } from "./KodaChatClient";
+import { redactExchange, type ChatWireMessage } from "../../../kit-obsidian/chat-client";
+import { KodaChatClient, sentParams, type AnthropicTransports, type LlmResult } from "./KodaChatClient";
 import { PROBE_TIMEOUT_MS } from "../core/llm/probe";
 import { probeModelContextInfo } from "../core/llm/context-probe";
 import { effectiveContext, type ModelContext } from "../../../kit/model-context";
@@ -60,8 +60,8 @@ import { buildSystemPrompt } from "../core/prompt/build";
 import { zonedDate } from "../../../kit/time-text";
 import { contextHintFromModelName, lowerContextHint } from "../../../kit/model-context";
 import { effectiveRules, renderRules } from "../core/prompt/rules";
-import { toLabMessages, describeLlmFailure, readNotePathOf } from "../core/agent/lab-trace";
-import { logToLab } from "../../../kit-obsidian/lab-client";
+import { toLabMessages, describeLlmFailure } from "../core/agent/lab-trace";
+import { logToLab, type LabLogInput, type LabToolCall } from "../../../kit-obsidian/lab-client";
 import { SessionStore } from "../core/memory/session";
 import { ConvoArchive, KODA_LOG_PAYLOAD, fromPayload, renderKodaNote } from "../core/memory/koda-archive";
 import { createChatArchive, type ChatArchive, type ChatArchiveEntry } from "../../../kit/chat-archive-store";
@@ -122,6 +122,34 @@ import { pluginDir } from "../../../kit-obsidian/plugin-dir";
 /** TaskNotes-Werkzeuge verweisen auf Kodas Lese-Werkzeug. */
 // Kodas Bestätigung liest ein Mensch; für `create` zeigt sie keine Pfadzeile.
 const TASKNOTES_OPTIONS = { readTool: "read_note", createPaths: () => [] };
+
+/** Die Notizen, die ein Werkzeug-Aufruf berührt, soweit sie VOLLSTÄNDIG aus seinen Argumenten folgen. `null`: unbekannt (Treffer aus vielen Notizen, Arbeitsplatz, fremdes Werkzeug, unlesbare
+ *  Argumente) — dann gehen weder Argumente noch Ergebnis ins Lab, das ausgeschlossene Ordner nur an diesen Pfaden erkennt. */
+function notesTouchedBy(name: string, argsJson: string, kodaFolder: string): string[] | null {
+  if (name === "get_datetime") return [];
+  if (name === "save_memory") return [joinVaultPath(kodaFolder, MEMORY_FILE)];
+  let args: Record<string, unknown>;
+  try {
+    args = (JSON.parse(argsJson) ?? {}) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const text = (key: string): string | null => {
+    const value = args[key];
+    const path = typeof value === "string" ? value.trim().replace(/^\/+/, "") : "";
+    return path === "" ? null : path;
+  };
+  const all = (...paths: (string | null)[]): string[] | null => (paths.every((p): p is string => p !== null) ? paths : null);
+  switch (name) {
+    case "read_note": case "open_note": case "write_note": case "edit_active_note": case "delete_note": case "read_image": return all(text("path"));
+    case "move_note": return all(text("source_path"), text("destination_path"));
+    case "load_skill": case "write_skill": {
+      const skill = text("name");
+      return skill === null ? null : [joinVaultPath(joinVaultPath(kodaFolder, SKILLS_SUBFOLDER), `${skill}.md`)];
+    }
+    default: return null;
+  }
+}
 
 /** Eine Skill-Datei, die NICHT in die Auswahl kam — mit Ursache statt Sammelbegriff:
  *  "read-error" (Datei liess sich nicht lesen) und "no-description" (Frontmatter ohne
@@ -827,10 +855,11 @@ export class KodaApp {
    *  Hinweis darf den Chat nicht mitreissen. */
   async checkContextWindow(ep: EndpointConfig, sentModel: string, reportedModel?: string, provider?: "anthropic"): Promise<void> {
     const key = `${ep.url}|${reportedModel ?? sentModel}`;
-    if (this.contextChecked.has(key)) return;
+    if (this.closed || this.contextChecked.has(key)) return;
     this.contextChecked.add(key);
     try {
       const probed = await this.probeContext(ep, sentModel, provider).catch(() => null);
+      if (this.closed) return;
       const hint = lowerContextHint(this.settings.contextWindowTokens, [
         contextHintFromModelName(reportedModel),
         contextHintFromModelName(sentModel),
@@ -843,6 +872,7 @@ export class KodaApp {
           f.createSpan({ text: t("context.hint", reportedModel ?? sentModel, String(hint), String(current)) });
           const btn = f.createEl("button", { text: t("context.hint.apply", String(hint)) });
           btn.addEventListener("click", () => {
+            if (this.closed) return;
             this.settings.contextWindowTokens = hint;
             void this.saveSettings();
             notice.hide();
@@ -851,6 +881,7 @@ export class KodaApp {
         }),
         0,
       );
+      this.register(() => { notice.hide(); });
     } catch (e) {
       console.warn("Koda: Kontextfenster-Pruefung fehlgeschlagen", e);
     }
@@ -904,6 +935,8 @@ export class KodaApp {
     // Schlüssel fliegt beim Speichern aus data.json (sonst liefe die Migration bei jedem Start).
     // Mit verworfenen Endpunkt-Zeilen nicht von sich aus speichern: sie bleiben so in data.json, bis der Nutzer selbst etwas aendert.
     if (loaded.changed && loaded.dropped.length === 0) await this.saveData(this.settings);
+    // Deaktivieren oder Aktualisieren des Plugins: ein laufender Lauf endet, sonst fragte und schriebe die alte Instanz weiter.
+    this.register(() => { this.closed = true; this.stopRun(); });
     // Der Manager kann jederzeit installiert, an- oder ausgeschaltet oder umkonfiguriert werden: dann neu aufloesen.
     this.register(onEndpointManagerChanged(this.app, () => {
       this.resolver.invalidate();
@@ -1404,6 +1437,9 @@ export class KodaApp {
       .filter((v): v is KodaView => v instanceof KodaView);
   }
 
+  /** Das Plugin ist entladen: keine Anfrage, kein Schreiben und kein neuer Lauf mehr aus dieser Instanz. */
+  private closed = false;
+
   stopRun(): void {
     this.abort?.abort();
   }
@@ -1523,7 +1559,10 @@ export class KodaApp {
     turnId: string;
     promptTemplate: string;
     contextPaths: string[];
+    params: Record<string, unknown>;
+    toolCalls?: LabToolCall[];
   }): void {
+    if (this.closed) return;
     try {
       // `logToLab` wirft nie und faengt eine Promise ab, die ein fremdes Plugin entgegen dem
       // Vertrag zurueckgibt (Kit lab-client). Telemetrie darf einen Chat nie mitreissen.
@@ -1532,14 +1571,33 @@ export class KodaApp {
       // zurueck, also werden Verlauf, Antwort und Denkspur hier in EINER Sitzung geschwaerzt —
       // derselbe Wert traegt ueberall denselben Platzhalter.
       const answer = input.result.ok ? input.result.content : input.result.partial;
-      const wire = redactExchange({ messages: toLabMessages(input.messages), answer, reasoning: input.reasoning });
+      // Argumente und Ergebnisse der Werkzeuge gehen in derselben Sitzung mit, in der Drahtform (Aufruf, dann je ein Ergebnis): derselbe Wert, derselbe Platzhalter.
+      const calls = input.toolCalls ?? [];
+      const chat = toLabMessages(input.messages);
+      const wire = redactExchange<ChatWireMessage>({
+        messages: [
+          ...chat,
+          { role: "assistant", content: "", tool_calls: calls.map((c, i) => ({ id: String(i), type: "function" as const, function: { name: c.name, arguments: c.arguments ?? "" } })) },
+          ...calls.map((c, i) => ({ role: "tool" as const, tool_call_id: String(i), content: c.result ?? "" })),
+        ],
+        answer, reasoning: input.reasoning,
+      });
+      const sentArgs = wire.messages[chat.length]?.tool_calls as { function: { arguments: string } }[] | undefined;
+      const textOf = (content: unknown): string => (typeof content === "string" ? content : "");
+      const toolCalls = calls.map((c, i): LabToolCall => ({
+        ...c,
+        ...(c.arguments !== undefined ? { arguments: sentArgs?.[i]?.function.arguments ?? "" } : {}),
+        ...(c.result !== undefined ? { result: textOf(wire.messages[chat.length + 1 + i]?.content) } : {}),
+      }));
       const out = logToLab(this.app, {
         plugin: "koda-agent",
         feature: input.feature,
         model: input.model,
         endpointUrl: input.endpointUrl,
-        messages: wire.messages,
+        messages: wire.messages.slice(0, chat.length) as LabLogInput["messages"],
         content: wire.answer,
+        params: input.params,
+        ...(toolCalls.length > 0 ? { toolCalls } : {}),
         ...(input.reasoning !== "" && wire.reasoning !== null ? { reasoning: wire.reasoning } : {}),
         ...(input.result.ok && input.result.finishReason !== undefined ? { finishReason: input.result.finishReason } : {}),
         latencyMs: input.latencyMs,
@@ -1596,7 +1654,7 @@ export class KodaApp {
   }
 
   async ask(question: string): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.closed) return;
     // Nur die Frage, die den überarbeiteten Pfad nennt, darf dessen offene Marken ersetzen; jede andere verwirft die Vormerkung.
     this.revising = this.pendingRevision !== null && question.includes(this.pendingRevision) ? this.pendingRevision : null;
     this.pendingRevision = null;
@@ -1605,6 +1663,22 @@ export class KodaApp {
     this.lastNotice = null;
     this.abort = new AbortController();
     for (const v of this.views()) v.activity({ kind: "ask" });
+    // Ein gelungener Modellaufruf geht erst ins Lab, wenn die Ergebnisse seiner Werkzeuge da sind: beim nächsten Aufruf oder am Ende des Laufs.
+    let pendingLab: { input: Parameters<KodaApp["reportToLab"]>[0]; calls: Map<string, LabToolCall> } | null = null;
+    // Die Notizen aller Werkzeug-Aufrufe des Laufs: Grundlage des Ordner-Ausschlusses im Lab, auch für die späteren Aufrufe, deren Antwort daraus schöpft.
+    const touched: string[] = [];
+    const flushLab = (): void => {
+      const pending = pendingLab;
+      pendingLab = null;
+      if (pending === null) return;
+      const toolCalls = [...pending.calls.values()].map((call): LabToolCall => {
+        const paths = notesTouchedBy(call.name, call.arguments ?? "", this.settings.kodaFolder);
+        if (paths === null) return { name: call.name, ...(call.failed === true ? { failed: true } : {}) };
+        touched.push(...paths);
+        return call;
+      });
+      this.reportToLab({ ...pending.input, contextPaths: [...touched], toolCalls });
+    };
 
     try {
       // Der Block ist ein FELD, nie Teil von content: Nutzertext bleibt unantastbar (Spec E2).
@@ -1613,6 +1687,7 @@ export class KodaApp {
       const userMsg: ChatMessage = { role: "user", content: question };
       const ctx = await this.currentContext(question);
       if (ctx !== null) userMsg.context = ctx;
+      if (this.closed) return;
       // Der Sitzungszustand geht mit der Frage in den Verlauf, wenn er sich geaendert hat — nie ans Modell,
       // aber ein Neustart stellt Arbeit und Overlay daraus wieder her (Spec § 3).
       const toAppend: LogEntry[] = [];
@@ -1663,18 +1738,18 @@ export class KodaApp {
       // System-Nachricht (die haengt an Memory/Skills und variiert pro Lauf; genau daran
       // ist der Vorgaenger `systemPromptHash` gescheitert, s. llm-lab CHANGELOG apiVersion 3).
       const promptTemplate = renderRules(effectiveRules(s.systemPromptOverride), { lang, folder: s.kodaFolder });
-      // Pfade der per `read_note` gelesenen Notizen — Grundlage des Ordner-Filters im Lab;
-      // fail-open, bewusst: bleibt sie leer, greift der Filter einfach nicht (llm-lab
-      // plugin_api.ts, contextPaths-Kommentar).
-      const readPaths: string[] = [];
-
       const imageUrls = createImageUrlResolver(this.app, () => s.imageMaxKb);
       const llm: LoopLlm = {
         complete: async (messages, onToken, onReasoning, signal, onToolCallHead, onContentReset) => {
+          // Die Schleife prüft das Signal nur vor Werkzeugen: ein gestoppter Lauf löst hier keinen Endpunkt mehr auf und sendet nichts.
+          const stopped: LlmResult = { ok: false, kind: "aborted", detail: "stream aborted", partial: "" };
+          flushLab();
+          if (signal.aborted) return stopped;
           const urls = await imageUrls(messages);
           return withEndpointRetry(
             this.resolver,
             (resolved) => {
+              if (signal.aborted) return Promise.resolve(stopped);
               const ep = resolved.config;
               const started = Date.now();
               let firstToken: number | undefined;
@@ -1694,7 +1769,7 @@ export class KodaApp {
               return client.complete(cfg, messages, defs, timedOnToken, timedOnReasoning, signal, onToolCallHead, urls, onContentReset).then((r) => {
                 // Der Anbieter kommt aus dem Transport der aufgelösten Quelle (`EndpointConfig` kennt ihn nicht): Claude nennt das Fenster über die Models-API.
                 void this.checkContextWindow(ep, cfg.model, r.ok ? r.model : undefined, resolved.transport === "anthropic" ? "anthropic" : undefined);
-                this.reportToLab({
+                const report = {
                   feature: this.labFeature(selection),
                   model: cfg.model,
                   endpointUrl: cfg.endpoint,
@@ -1706,8 +1781,11 @@ export class KodaApp {
                   ttftMs: firstToken !== undefined ? firstToken - started : undefined,
                   turnId,
                   promptTemplate,
-                  contextPaths: readPaths,
-                });
+                  contextPaths: [...touched],
+                  params: sentParams(cfg),
+                };
+                if (r.ok) pendingLab = { input: report, calls: new Map(r.toolCalls.map((c) => [c.id, { name: c.name, arguments: c.arguments }])) };
+                else this.reportToLab(report);
                 return r;
               });
             },
@@ -1727,6 +1805,7 @@ export class KodaApp {
       // unterdruecktem Denken. Fehler und Abbruch werden zu null: der Loop macht dann
       // ohne Zusammenfassung weiter (Spec: kein Record ist besser als ein leerer).
       const summarize = async (messages: ChatMessage[]): Promise<string | null> => {
+        if (this.abort?.signal.aborted === true) return null;
         // Explizites Typargument: ohne Kontext-Typ (anders als bei `llm.complete`, das
         // gegen `LoopLlm` typgeprueft wird) waehlt die Inferenz sonst die Objektform von
         // `onNoEndpoint` statt `LlmResult` — `r.content` wuerde dann nicht existieren.
@@ -1782,10 +1861,11 @@ export class KodaApp {
             v.activity({ kind: "tool-start", name: e.call.name, args: e.call.arguments });
             v.toolStep(`⚙ ${e.call.name}`, e.call.arguments);
           }
-          if (e.kind === "tool-end" && e.outcome.ok) {
-            const path = readNotePathOf(e.call);
-            if (path !== null) readPaths.push(path);
-          }
+          if (e.kind === "tool-end") pendingLab?.calls.set(e.call.id, {
+            name: e.call.name, arguments: e.call.arguments,
+            result: e.outcome.ok ? e.outcome.content : e.outcome.error,
+            ...(e.outcome.ok ? {} : { failed: true }),
+          });
           if (e.kind === "tool-end") for (const v of this.views()) v.activity({ kind: "tool-end" });
           if (e.kind === "tool-end") { this.liveText = ""; this.liveReasoning = ""; }   // das Werkzeug beendet den Block der Ansicht (`toolStep` → `endStream`)
           if (e.kind === "tool-end") for (const v of this.views()) v.toolStep(
@@ -1812,6 +1892,8 @@ export class KodaApp {
         () => { this.liveText = ""; for (const v of this.views()) v.resetStreamContent(); },
       );
 
+      // Entladen: die neue Instanz liest und schreibt dieselben Dateien, aus der alten kommt nichts mehr dazu.
+      if (this.closed) return;
       // `saveThinking` aus: das Denken verschwindet mit dem Antwortende (Anzeige-Feld, nie am Draht).
       const toStore = s.saveThinking ? appended : appended.map((e) => {
         if ("thinking" in e) { const { thinking: _gone, ...rest } = e; return rest; }
@@ -1822,14 +1904,15 @@ export class KodaApp {
       if (failure !== null) await this.recordFailure(failure);
     } catch (e) {
       const message = e instanceof Error ? e.message : "unknown error";
-      await this.recordFailure(t("err.generic", message));
+      if (!this.closed) await this.recordFailure(t("err.generic", message));
     } finally {
+      flushLab();
       this.busy = false;
       this.liveText = ""; this.liveReasoning = "";
       this.abort = null;
       for (const v of this.views()) { v.activity({ kind: "done" }); v.renderLog(); }
       // Das Ende jeder Runde (auch Abbruch und Fehler) legt das Gespräch im Verlauf ab; der Lauf wartet nicht darauf und scheitert nie daran.
-      if (this.archiveOn()) void this.persistConvo();
+      if (this.archiveOn() && !this.closed) void this.persistConvo();
     }
   }
 

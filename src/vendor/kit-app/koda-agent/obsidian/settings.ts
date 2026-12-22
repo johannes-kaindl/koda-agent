@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -137,7 +137,16 @@ export class KodaSettingsTab extends PluginSettingTab {
         value: () => this.koda.settings.changeReview,
         strings: { lang: getLang() === "de" ? "de" : "en" },
         inNoteAvailable: true,
-        onChange: async (mode) => { this.koda.settings.changeReview = mode; await this.koda.saveSettings(); },
+        onChange: async (mode) => {
+          const previous = this.koda.settings.changeReview;
+          this.koda.settings.changeReview = mode;
+          try { await this.koda.saveSettings(); }
+          catch (e) {
+            // Der Schalter springt zurück (Kit): der Speicher darf nicht bei der neuen Stellung bleiben, mit der sonst weiter geschrieben würde.
+            if (this.koda.settings.changeReview === mode) this.koda.settings.changeReview = previous;
+            throw e;
+          }
+        },
       }),
       {
         name: t("settings.rounds"),
