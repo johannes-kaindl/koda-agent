@@ -68,6 +68,10 @@ Ein Plugin-Befehl in einem Vault, der nicht der Standard-Vault ist, wird nur mit
 | `koda-agent:status` | | Nennt die Befehle und die geltenden Schalter und Wahlen: Kontext-Modus, Arbeit, Modellname, Koda-Ordner und Ähnliches. Keine Endpunkt-Adresse, kein Schlüssel |
 | `koda-agent:prompt` | | Liest: die Anweisung, die Koda mit der nächsten Frage senden würde, **samt deiner Memory-Notiz** und deinen Skills. Kein Modell wird gerufen |
 | `koda-agent:list` | `folder=` oder `all`; `fields=`, `where=`, `direct` | Liest: die Notizen eines Ordners samt Unterordnern mit den verlangten Frontmatter-Feldern (der Text von Kodas Werkzeug `list_notes`) |
+| `koda-agent:read` | `path=` oder `file=` | Liest: eine Notiz, `.base`- oder `.canvas`-Datei (Kodas Werkzeug `read_note`; lange Dateien werden gekappt) |
+| `koda-agent:skill-read` | `name=` | Liest: die Anleitung eines Skills |
+| `koda-agent:workspace` | `around=` (0–200, Vorgabe 20) | Liest: aktive Notiz, Markierung, Zeilen um den Cursor und offene Tabs (Kodas Werkzeug `get_workspace`) |
+| `koda-agent:datetime` | | Liest: Datum und Uhrzeit, wie Koda sie sieht |
 | `koda-agent:context-mode` | `mode=off`, `workspace`, `note`, `tabs` oder `vault`; `dry-run` | Setzt, welcher Kontext mit der nächsten Frage des laufenden Gesprächs mitgeht |
 | `koda-agent:context-add` | `path=` oder `file=`; `dry-run` | Fügt eine Notiz der Kontextliste des laufenden Gesprächs hinzu |
 
@@ -104,7 +108,7 @@ $ obsidian koda-agent:context-add file=Twin format=json
 
 - `context-mode` und `context-add` ändern nur Kodas Zustand. Gesendet wird erst, wenn du in Obsidian eine Frage stellst; der Text hinzugefügter Notizen geht in den Modi `note`, `tabs` und `vault` mit.
 - `context-mode mode=vault` wird abgelehnt, solange Vault Retrieval nicht verfügbar ist.
-- `list` wird abgelehnt, solange das Werkzeug `list_notes` für Koda abgeschaltet ist. Die Zeilengrenze der Einstellungen gilt; die erste Zeile der Liste sagt, wenn sie kappt.
+- `read`, `skill-read`, `workspace`, `datetime` und `list` werden abgelehnt, solange ihr Werkzeug für Koda abgeschaltet ist. Die Zeilengrenze der Einstellungen gilt; die erste Zeile der Liste sagt, wenn sie kappt.
 
 ## Konfiguration
 

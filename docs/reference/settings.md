@@ -56,8 +56,8 @@ See [Choose what goes along with a question](../how-to/working-context.md).
 | Open tabs in the context | 12 | 1–100 | How many open tabs are listed by path; the rest is counted. |
 | Properties in the context (characters) | 300 | 0–2000 | How much of the active note's frontmatter goes along. 0 leaves it out everywhere, including `get_workspace`. |
 | Content budget per message (characters) | 20000 | 2000–200000 | How much note text the modes Note, All tabs and Vault (and notes added by hand) may send per message. Short notes go along complete; cuts are announced. With many small notes, headers and cut notices can add up to about 50 % on top. |
-| Link depth in the Note mode | 1 | 1–3 | How many levels of links and backlinks the Note mode follows. The slider in the Context tab changes it for the current conversation only; this setting is the default. |
-| Notes from vault-rag | 5 | 0–20 | How many notes Vault Retrieval contributes in the Vault and Note modes. 0 turns that off. The slider in the Context tab changes it for the current conversation only; this setting is the default. |
+| Link depth in the Note mode | 1 | 1–3 | How many levels of links and backlinks the Note mode follows. The − and + buttons in the Context tab change it for the current conversation only; this setting is the default. |
+| Notes from vault-rag | 5 | 0–20 | How many notes Vault Retrieval contributes in the Vault and Note modes. 0 turns that off. The − and + buttons in the Context tab change it for the current conversation only; this setting is the default. |
 | Keep context choices | on | | Whether what you deselect or add in the Context tab lasts beyond the next message. |
 
 ### Shorten history

@@ -70,6 +70,10 @@ A plugin command in a vault that is not the default vault is only reached with `
 | `koda-agent:status` | | Lists the commands and the switches and choices that apply: context mode, task, model name, Koda folder and the like. No endpoint address, no key |
 | `koda-agent:prompt` | | Reads: the instructions Koda would send with the next question, **including your memory note** and your skills. No model is called |
 | `koda-agent:list` | `folder=` or `all`; `fields=`, `where=`, `direct` | Reads: the notes of a folder and its subfolders with the frontmatter fields you ask for (the text of Koda's `list_notes` tool, which is German) |
+| `koda-agent:read` | `path=` or `file=` | Reads: one note, `.base` or `.canvas` file (Koda's `read_note` tool; long files are cut) |
+| `koda-agent:skill-read` | `name=` | Reads: the instructions of one skill |
+| `koda-agent:workspace` | `around=` (0–200, default 20) | Reads: active note, selection, lines around the cursor and open tabs (Koda's `get_workspace` tool, which is German) |
+| `koda-agent:datetime` | | Reads: date and time as Koda sees them |
 | `koda-agent:context-mode` | `mode=off`, `workspace`, `note`, `tabs` or `vault`; `dry-run` | Sets which context goes along with the next question of the current conversation |
 | `koda-agent:context-add` | `path=` or `file=`; `dry-run` | Adds one note to the context list of the current conversation |
 
@@ -106,7 +110,7 @@ $ obsidian koda-agent:context-add file=Twin format=json
 
 - `context-mode` and `context-add` change Koda's state only. Nothing is sent until you ask a question in Obsidian; the text of added notes goes along in the modes `note`, `tabs` and `vault`.
 - `context-mode mode=vault` is refused while Vault Retrieval is not available.
-- `list` is refused while the `list_notes` tool is switched off for Koda. The row limit of the settings applies; the first line of the listing says so when it cuts.
+- `read`, `skill-read`, `workspace`, `datetime` and `list` are refused while their tool is switched off for Koda. The row limit of the settings applies; the first line of the listing says so when it cuts.
 
 ## Configuration
 
