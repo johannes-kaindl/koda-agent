@@ -110,8 +110,8 @@ async function messeTippen(cdp: Cdp): Promise<void> {
       if (${String(erzwungen)}) for (const el of [document.documentElement, document.body]) el.classList.add("is-phone", "is-mobile");
       const input = document.querySelector(".koda-input");
       if (!input) return "keine Eingabe";
-      const zeige = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).display : "fehlt"; };
-      const stand = () => "Klasse " + Boolean(document.querySelector(".okit-chat-typing")) + " · Modellzeile " + zeige(".koda-input-bar > .okit-model-bar") + " · Hub-Tabs " + zeige(".okit-hub-root > .okit-hub-tabs");
+      const zeige = (sel) => { const e = document.querySelector(sel); return e ? (e.getClientRects().length > 0 ? "sichtbar" : "aus") : "fehlt"; };
+      const stand = () => "Klasse " + Boolean(document.querySelector(".okit-chat-typing")) + " · Modellzeile " + zeige(".koda-input-bar > .okit-model-bar") + " · Hub-Tabs " + zeige(".okit-hub-tabs");
       const klassen = [document.documentElement, document.body].map((el) => el.tagName.toLowerCase() + "[" + [...el.classList].filter((c) => /^is-(phone|mobile|tablet)$/.test(c)).join(" ") + "]").join(" ");
       input.blur(); await new Promise((res) => setTimeout(res, 1500));
       const vorher = stand();
