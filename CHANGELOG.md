@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Command line actions `read`, `skill-read`, `workspace` and `datetime`.
+
+### Changed
+
+- LLM Lab records now include request parameters and tool calls with their results; folders excluded in LLM Lab stay excluded for tool results too.
+
+### Fixed
+
+- Disabling or updating the plugin now stops a running answer; no further requests, writes or new dialogs follow.
+- If saving fails, "Review changes" keeps the previous mode.
+
 ## [0.47.1] — 2026-12-17
 
 ### Security
