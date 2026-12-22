@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- README: context tab screenshot updated.
+
 ## [0.48.0] — 2026-12-22
 
 ### Added
