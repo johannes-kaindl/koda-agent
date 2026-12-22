@@ -162,6 +162,8 @@ async function grundzustand(cdp: Cdp, stubUrl: string, modus: string, notiz: str
     app.workspace.leftSplit.collapse();
     const rs = app.workspace.rightSplit;
     rs.expand();
+    // Seit 1.15.1 schreibt das Ausklappen am Ende die alte Breite (300 px) zurueck (gemessen 2026-12-22): erst danach setzen.
+    await new Promise((r) => setTimeout(r, 800));
     if (typeof rs.setSize === "function") rs.setSize(${SIDEBAR_BREITE});
     rs.containerEl.style.width = "${SIDEBAR_BREITE}px";
     // Nur die Koda-Ansicht im rechten Dock sichtbar lassen: Backlinks & Co. malen sonst mit.

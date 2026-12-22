@@ -23,7 +23,7 @@ Koda runs against an OpenAI-compatible model you choose, typically one on your o
 - **Tunable for small models.** Replace the instructions, switch single tools off, and see the exact prompt the model gets.
 - **Works with neighbours, needs none.** With [Vault Retrieval](https://github.com/johannes-kaindl/vault-rag) installed, Koda adds search by meaning; other plugins can lend Koda their tools: they appear in the settings in their own group, each with a switch, and a write that reaches outside the vault says so in the approval dialog. Without them, nothing is missing.
 
-<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/context-tab.png" width="470" alt="The Context tab in mode Note: the active note and its two linked notes as chips with their sizes, link depth 1, and buttons to add notes or folders by hand"> <img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/confirm-write.png" width="600" alt="Koda asking before it creates Tasks/Watering this week.md, showing the full checklist it wants to write, with Cancel and Write"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/context-tab.png" width="470" alt="The sidebar tabs Chat, Context and Abilities, with Context in mode Note: the active note and its two linked notes as chips with their sizes, link depth 1, buttons to add notes or folders by hand, and the Bases section"> <img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/confirm-write.png" width="600" alt="Koda asking before it creates Tasks/Watering this week.md, showing the full checklist it wants to write, with Cancel and Write"></p>
 
 ## Requirements
 
