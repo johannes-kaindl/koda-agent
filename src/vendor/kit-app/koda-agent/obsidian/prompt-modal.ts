@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/prompt-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/prompt-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import { t } from "../../../kit/i18n";
 import { showText } from "../../../kit-obsidian/show-text";

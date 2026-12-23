@@ -12,7 +12,7 @@ Only what you have accepted counts. A note with open change marks, such as a pro
 
 ## The write rule
 
-Koda writes freely in one place: the **Koda folder**. That is where its memory and its drafts live, so writing there cannot change anything you wrote. Everything outside asks first: a dialog shows the new text (create, append) or a line diff (replace), and only the confirming button lets it through. If you cancel, the file stays untouched and Koda is told the write was declined, so it does not pretend otherwise.
+Koda writes freely in one place: the **Koda folder**. That is where its memory and its drafts live, so writing there cannot change anything you wrote. Outside it, Koda's own tools ask first (a tool of another plugin decides itself when to ask, see [Tools from other plugins](../reference/tools.md#tools-from-other-plugins)): a dialog shows the new text (create, append) or a line diff (replace), and only the confirming button lets it through. If you cancel, the file stays untouched and Koda is told the write was declined, so it does not pretend otherwise.
 
 Three things ask first even inside the Koda folder. Deleting a note, because it breaks links. Writing a skill, because a skill is not a draft: it changes what Koda does from then on. And replacing the text of your memory note `Memory.md`, or moving or renaming it, because that throws away what Koda has learned about you (a note that has left its place is no longer read into the prompt); adding a line to it stays free, which is how Koda remembers. That check sits in the write rule itself, not in the skill tool, so it cannot be sidestepped by writing a skill file with the ordinary write tool.
 

@@ -1,6 +1,6 @@
 # Contributing to Koda
 
-Thanks for your interest in improving **Koda**, an Obsidian plugin. Agentic vault companion: chat with an assistant that searches and reads your notes, writes only with your approval, and learns through a transparent memory note.
+Thanks for your interest in improving **Koda**, an Obsidian plugin. Agentic vault companion: chat with an assistant that searches and reads your notes, asks before writing outside its own folder, and learns through a transparent memory note.
 
 Bug reports, fixes, documentation and feature ideas are all welcome. Before you start, please skim [`AGENTS.md`](AGENTS.md) in the repo root: it holds the architecture and the engineering conventions. This document is the contributor-facing summary. Deviate when you have a good reason, and say why in the pull request.
 

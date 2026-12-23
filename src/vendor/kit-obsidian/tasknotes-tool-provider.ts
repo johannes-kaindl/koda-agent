@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/obsidian/tasknotes-tool-provider.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/obsidian/tasknotes-tool-provider.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Wirtsseite: die Anbieter nach dem Kit-Vertrag `tool-provider` plus TaskNotes, das den Vertrag nicht selbst erfüllt und deshalb adaptiert wird
  *  (`pure/tasknotes-provider`), weich gekoppelt und bei jedem Aufruf frisch gelesen. Gehoben aus app `koda-agent` (W48 F11). */
 import type { ProviderOffer, ToolLang, ToolProviderApi } from "../kit/tool-provider";

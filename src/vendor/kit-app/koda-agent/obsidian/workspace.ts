@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { FileView, MarkdownView, type App, type Editor, type WorkspaceLeaf } from "obsidian";
 import { machineReadLines, machineReadRange, machineReadText } from "../../../kit/machine-read";
 import type { EditorPort, WorkspaceSnapshot } from "../core/context/ports";

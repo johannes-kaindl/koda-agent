@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -31,7 +31,6 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "cmd.editLast": "Edit the last message",
   "settings.saveThinking": "Keep the thinking with the conversation",
   "settings.saveThinking.desc": "The thinking of a reply stays available as a collapsed block under the reply and is saved with the conversation. It never goes to the model and is left out when you share or export. Off: the block disappears when the reply ends.",
-  "view.toolStep": "{0}: {1}",
   "view.roundLimit": "Stopped after {0} tool rounds — ask me to continue if you want more.",
   "view.stopped": "Stopped.",
   "view.overflow": "Context window exceeded — even after compaction. The model says: {0}. Start a new chat, or check “Context window” in the settings (currently {1}).",
@@ -423,7 +422,6 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "cmd.editLast": "Letzte Nachricht bearbeiten",
   "settings.saveThinking": "Das Denken mit dem Gespräch aufbewahren",
   "settings.saveThinking.desc": "Das Denken einer Antwort bleibt als zugeklappter Block unter der Antwort verfügbar und wird mit dem Gespräch gespeichert. Es geht nie ans Modell und wird beim Teilen und Exportieren weggelassen. Aus: Der Block verschwindet mit dem Ende der Antwort.",
-  "view.toolStep": "{0}: {1}",
   "view.roundLimit": "Nach {0} Tool-Runden gestoppt — sag mir, wenn ich weitermachen soll.",
   "view.stopped": "Gestoppt.",
   "view.overflow": "Kontextfenster überschritten — auch nach Verdichtung. Das Modell meldet: {0}. Neues Gespräch starten oder „Kontextfenster“ in den Einstellungen prüfen (aktuell {1}).",

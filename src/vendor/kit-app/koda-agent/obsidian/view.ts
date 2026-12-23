@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { watchTyping } from "../../../kit-obsidian/chat-window";
 import { t, getLang } from "../../../kit/i18n";
@@ -12,7 +12,7 @@ import { buildModelBar, type ModelBar } from "../../../kit-obsidian/model-bar";
 import type { SessionState } from "../core/abilities/types";
 import { describeStateChange } from "../core/abilities/session";
 import { isChatMessage, isCompactionRecord, isErrorRecord, isSessionStateRecord, type CompactionRecord, type LogEntry } from "../core/agent/types";
-import { nextActivity, IDLE, type Activity, type ActivityEvent } from "../core/chat/activity";
+import { nextActivity, toolStepLine, IDLE, type Activity, type ActivityEvent } from "../core/chat/activity";
 import { buildReasoningBlock, buildStreamArea, type StreamArea } from "../../../kit-obsidian/stream-area";
 import { createCopyButton, type CopyButton } from "../../../kit-obsidian/copy-button";
 import { rewindBefore } from "../core/chat/rewind";
@@ -32,7 +32,6 @@ import { promptText } from "../../../kit-obsidian/prompt-text";
 import { formatBytes } from "../../../kit/format-bytes";
 import { arbeitNameValid } from "./arbeiten";
 import type { KodaApp } from "./app";
-import { visibleLine } from "../../../kit/visible-line";
 
 // uebernommen aus vault-rag/src/chat_view.ts:103-106 (scheduleQuery, 400 ms), 2026-09-25
 const CONTEXT_QUERY_DEBOUNCE_MS = 400;
@@ -580,7 +579,7 @@ export class KodaView extends ItemView {
       const el = this.logEl.createDiv({ cls: "koda-msg koda-assistant" });
       pending.push(this.renderMarkdownInto(el, content).then(() => { this.answerCopyButton(el, content); }));
     };
-    let toolNames = new Map<string, string>();
+    let toolCalls = new Map<string, { name: string; arguments: string }>();
     // Die Quellen gehoeren unter die ANTWORT, nicht unter die Frage: dort beantworten sie
     // „woraus stammt das". Gemerkt wird deshalb der Kontext der letzten Nutzer-Nachricht
     // und unter der ersten abschliessenden Antwort danach ausgegeben (eine Antwort mit
@@ -609,7 +608,7 @@ export class KodaView extends ItemView {
         offeneQuellen = m.context ?? null;
       } else if (m.role === "assistant") {
         if (m.toolCalls && m.toolCalls.length > 0) {
-          toolNames = new Map(m.toolCalls.map((c) => [c.id, c.name]));
+          toolCalls = new Map(m.toolCalls.map((c) => [c.id, c]));
           if (m.content !== "") assistantBubble(m.content, m.thinking);
           else if (m.thinking !== undefined && m.thinking !== "") this.thinkingBlock(m.thinking);
         } else if (m.content !== "") {
@@ -637,9 +636,9 @@ export class KodaView extends ItemView {
           this.logEl.createDiv({ cls: "koda-msg koda-assistant koda-placeholder", text: t("view.thoughtOnly") });
         }
       } else if (m.role === "tool") {
-        const name = toolNames.get(m.toolCallId ?? "") ?? m.toolCallId ?? "tool";
+        const call = toolCalls.get(m.toolCallId ?? "");
         const d = this.logEl.createEl("details", { cls: "koda-tool" });
-        d.createEl("summary", { text: t("view.toolStep", name, visibleLine(m.content, 60, { ellipsis: true })) });
+        d.createEl("summary", { text: toolStepLine(call?.name ?? m.toolCallId ?? "tool", call?.arguments ?? "", m.content) });
         d.createEl("pre", { text: m.content });
       }
     }

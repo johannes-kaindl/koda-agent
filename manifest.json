@@ -3,7 +3,7 @@
   "name": "Koda",
   "version": "0.48.1",
   "minAppVersion": "1.15.1",
-  "description": "Agentic vault companion: chat with an assistant that searches and reads your notes, writes only with your approval, and learns through a transparent memory note.",
+  "description": "Agentic vault companion: chat with an assistant that searches and reads your notes, asks before writing outside its own folder, and learns through a transparent memory note.",
   "author": "Johannes Kaindl",
   "authorUrl": "https://github.com/johannes-kaindl",
   "isDesktopOnly": false

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The line of a finished tool step in the chat names the outcome, the tool and its target, for example `✓ write_note: Tasks/This week.md`. Before, it showed German text in an English interface. Unfold the step to read the full result.
+- When the chosen endpoint is switched off, deleted or without its key and nothing steps in for it, the model row shows the reason instead of "Automatic".
+- The plugin description says what the write rule is: Koda asks before writing outside its own folder.
+
+### Fixed
+
+- Docs: which writes can be restored, and that tools of other plugins decide themselves when they ask.
+
 ## [0.48.1] — 2026-12-22
 
 ### Changed

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was Koda gerade tut — als Zustand, nicht als Ja/Nein.
  *
  * Anlass (Quicktask Johannes): „Wenn Koda aktiv ist, ohne etwas zu schreiben, dann weiss man
@@ -54,6 +54,17 @@ const ARG_FIELD: Record<string, string> = {
 
 const KNOWN_TOOLS = new Set([...Object.keys(ARG_FIELD), "save_memory"]);
 
+/** Weitere Werkzeuge mit einem kurzen Ziel, nur für die Zeile im Verlauf ({@link toolStepLine}): die Statuszeile hat für sie keinen eigenen Satz und bleibt beim allgemeinen. */
+const STEP_FIELD: Record<string, string> = {
+  ...ARG_FIELD,
+  open_note: "path",
+  edit_active_note: "path",
+  move_note: "source_path",
+  delete_note: "path",
+  load_skill: "name",
+  read_image: "path",
+};
+
 const ARG_MAX = 40;
 
 function shorten(s: string): string {
@@ -62,8 +73,8 @@ function shorten(s: string): string {
 
 /** Argument aus dem rohen Werkzeug-JSON ziehen. Alles, was schiefgehen kann, endet in `null`
  *  und damit im generischen Label — eine falsche Beschriftung waere schlimmer als eine grobe. */
-function argFor(name: string, rawArgs: string): string | null {
-  const field = ARG_FIELD[name];
+function argFor(fields: Record<string, string>, name: string, rawArgs: string): string | null {
+  const field = fields[name];
   if (field === undefined) return null;
   try {
     const parsed: unknown = JSON.parse(rawArgs);
@@ -79,11 +90,18 @@ function argFor(name: string, rawArgs: string): string | null {
 
 function toolActivity(name: string, rawArgs: string): Activity {
   if (name === "save_memory") return { busy: true, labelKey: "activity.tool.save_memory", labelArg: "" };
-  const arg = argFor(name, rawArgs);
+  const arg = argFor(ARG_FIELD, name, rawArgs);
   if (arg === null || !KNOWN_TOOLS.has(name)) {
     return { busy: true, labelKey: "activity.tool.generic", labelArg: shorten(name) };
   }
   return { busy: true, labelKey: `activity.tool.${name}`, labelArg: arg };
+}
+
+/** Die Zeile eines Werkzeugschritts im Verlauf: Ausgang, Werkzeug, Ziel aus dem Aufruf, wie die Zeile während des Laufs. Das Ergebnis selbst steht bewusst nicht darin:
+ *  es ist der Text fürs Modell und immer deutsch (`core/agent/texts.ts`), in englischer Oberfläche stand sonst ein deutscher Satz im Chat. Aufgeklappt bleibt es unverändert lesbar. */
+export function toolStepLine(name: string, rawArgs: string, result: string): string {
+  const target = argFor(STEP_FIELD, name, rawArgs);
+  return `${result.startsWith("ERROR: ") ? "✗" : "✓"} ${name}${target === null ? "" : `: ${target}`}`;
 }
 
 /** Jedes Ereignis bestimmt die Taetigkeit vollstaendig — `prev` geht bewusst nicht ein.

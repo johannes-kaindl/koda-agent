@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.0, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Selection } from "../skills/select";
 import { zonedDateTime } from "../../../../kit/time-text";
 import { effectiveRules, renderRules } from "./rules";

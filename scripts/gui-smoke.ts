@@ -374,6 +374,7 @@ const PUNKTE = [
   "146. Loeschen (delete_note) sichert den Stand: „Gesicherte Laeufe“ legt die Notiz wieder an",
   "147. Eingabe: mit „Enter sendet“ aus sendet erst Shift+Enter, und „Eingabe oben“ stellt das Eingabefeld ueber den Verlauf",
   "148. Notiz-Befehle bei fokussierter eigener Seitenleiste: „Staende dieser Datei“ oeffnet die Notiz des Hauptbereichs, „Gesicherte Laeufe“ ist da, „Aktive Notiz“ traegt sie ein",
+  "149. Werkzeugschritt im Verlauf: Ausgang, Werkzeug und Ziel statt des deutschen Texts fuers Modell",
   "149. Modellzeile mit nicht erreichbarem Endpunkt: der Grund der Warnung steht sichtbar als Text unter der Zeile (.okit-model-bar-hint .okit-status-label); mit erreichbarem Endpunkt ist die Zeile versteckt",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -1156,6 +1157,31 @@ async function main(): Promise<void> {
       "7. Verdichtungs-Marken (Stufe 1 + Stufe 2, erzwungen) werden gerendert",
       marks.stage1 === 1 && marks.stage2 === 1 && marks.forced === 1 && marks.summaryText === "SMOKE-ZUSAMMENFASSUNG",
       JSON.stringify(marks),
+    );
+
+    // --- 149. Zeile eines Werkzeugschritts ----------------------------------
+    // Das Ergebnis eines Werkzeugs geht ans Modell und ist immer deutsch; bis 0.48.1 stand sein Anfang
+    // in der Zeile, in englischer Oberflaeche also „write_note: geschrieben: … (create)“.
+    const schritt = await cdp.evaluate<{ zeilen: string[]; roh: string[] }>(`
+      const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+      const n = p.chatLog.length;
+      p.chatLog.push({ role: "assistant", content: "", toolCalls: [
+        { id: "s149a", name: "write_note", arguments: '{"path":"Tasks/This week.md","content":"- x","mode":"create"}' },
+        { id: "s149b", name: "read_note", arguments: '{"path":"weg.md"}' },
+      ] });
+      p.chatLog.push({ role: "tool", toolCallId: "s149a", content: "geschrieben: Tasks/This week.md (create)" });
+      p.chatLog.push({ role: "tool", toolCallId: "s149b", content: "ERROR: Notiz nicht gefunden: weg.md" });
+      p.views().forEach((v) => v.renderLog());
+      const el = [...document.querySelector(".koda-log").querySelectorAll("details.koda-tool")].slice(-2);
+      const out = { zeilen: el.map((d) => d.querySelector("summary").textContent), roh: el.map((d) => d.querySelector("pre").textContent) };
+      p.chatLog.splice(n);
+      p.views().forEach((v) => v.renderLog());
+      return out;
+    `);
+    record(
+      PUNKTE.find((x) => x.startsWith("149. "))!,
+      schritt.zeilen.join("|") === "✓ write_note: Tasks/This week.md|✗ read_note: weg.md" && schritt.roh[0] === "geschrieben: Tasks/This week.md (create)",
+      JSON.stringify(schritt),
     );
 
     // --- 9. Statuszeile ueber eine ganze Werkzeug-Runde ----------------------
