@@ -204,6 +204,12 @@ Die erste Fassung des Punktes prüfte „steht der neue Pfad im Text der verweis
 - **2026-08-07** — Obsidian 1.13.5, Arbeits-Vault, Plugin 0.1.0 (HEAD `b2a5682`): **6/6 grün**. Gegenprobe: Wikilink-Handler (`openLinkText`) ausgebaut → **5/6**, genau Punkt 6 rot. Zweite Gegenprobe am Freeze-Punkt schlug fehl: mit wieder eingebautem `setDisabled()` blieben alle sechs Punkte grün — der Freeze vom 2026-08-06 ließ sich nicht reproduzieren (frisch gestartete App, Plugin per `disablePlugin/enablePlugin` geladen; echter *und* synthetischer Mausklick probiert). **Prüfpunkt 3 ist damit unbewiesen** — er war noch nie rot. Details im Kopfkommentar von `scripts/gui-smoke.ts`.
 
 
+## Belegter Lauf: 2026-12-23 — Release 0.48.2, Zeile eines Werkzeugschritts (148 grün, 2 übersprungen), mit Gegenprobe
+
+Vault `koda-agent` (Staging, Zweitinstanz Port 9404, Obsidian 1.15.1, `messlauf.sh`), obsidian-kit 0.162.3. **148 grün · 0 rot · 2 übersprungen (1b ohne vault-retrieval, 96 in diesem Layout nicht anwendbar) · 0 nichts gemessen, von 150.** Neu ist Punkt 150: Die Zeile eines Werkzeugschritts nennt Ausgang, Werkzeug und Ziel (`✓ write_note: Tasks/This week.md`, `✗ read_note: weg.md`), der aufgeklappte Schritt zeigt weiter das volle Ergebnis.
+
+**Gegenprobe:** dieselbe Prüfung gegen die alte Zeile in `view.ts` → genau dieser Punkt rot (`write_note: geschrieben: Tasks/This week.md (create)`), danach zurückgesetzt. Der Punkt trug in diesem Lauf noch die Nummer 149, die schon an die Modellzeile vergeben war; dadurch blieb die Modellzeile ungemessen (Exit 1). Mit eindeutigen Nummern ist sie im belegten Lauf mitgeprüft.
+
 ## Belegter Lauf: 2026-12-08 — Welle 43, Einstellungsseite mit Unterseiten (146 grün, 2 übersprungen)
 
 Vault `koda-agent` (Staging, Zweitinstanz Port 9757, Obsidian 1.15.1, `messlauf.sh`, Lock `--exclusive all`), Branch `feat/w43-einstellungen`, obsidian-kit 0.137.0 (0.137.1 ändert danach nur eine Typ-Zusicherung). **146 grün · 0 rot · 2 übersprungen (1b ohne vault-retrieval, 96 in diesem Layout nicht anwendbar) · 0 nichts gemessen, von 148.** Keine neuen Punkte; die Punkte an den Einstellungen (3, 4, 8, 16, 18, 19, 49, 63, 64, 71, 76, 97, 107, 121, 122) öffnen jetzt zuerst die Unterseite, auf der ihr Gegenstand steht (`oeffneSeite`), und 63/121/122 lesen die Zeilennamen aller sieben Seiten. Eine fehlende Unterseite wirft, statt als „nicht gefunden“ durchzugehen.
