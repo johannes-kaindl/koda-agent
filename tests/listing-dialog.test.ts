@@ -8,7 +8,7 @@ const PFAD = "Tasks/This week.md";
 /** Nachbau nach `choice-modal.ts` und `confirm-write.ts`. */
 const freigabe = (titel: string, inhalt = `<pre>- Bed A: today\n- Bed B: twice a week</pre>`): string => `
   <div class="modal-container"><div class="modal">
-    <div class="modal-close-button"></div>
+    <div class="modal-header-button clickable-icon"></div>
     <div class="modal-header"><div class="modal-title">${titel}</div></div>
     <div class="modal-content"><div class="koda-preview">${inhalt}</div>
       <div class="modal-button-container"><button>Cancel</button><button>Write</button></div></div>

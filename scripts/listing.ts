@@ -47,12 +47,12 @@ const TELEFON: Rect = { x: 0, y: 0, width: 440, height: 956 };
 const SEQUENZ = { name: "checkliste", breite: 340, hoehe: 408 };
 /** Messläufe und ihre Anläufe. */
 const MESSUNGEN: Record<string, number> = { "messung-kurz": 3, messung: 10 };
-/** Gemmas Liste passt ganz in den Dialog bei 340 × 408, die von qwen3.8-27b war abgeschnitten. */
-const MODELL = env.KODA_MODELL ?? "google/gemma-4-31b";
+/** 3 von 3 Messläufen vollständig, Dialog im Median nach 17 s (gemma-4-31b: 59 s). */
+const MODELL = env.KODA_MODELL ?? "qwen/qwen4-35b-a3b";
 const KONTEXTLAENGE = 16384;
 const PFAD = "Tasks/This week.md";
 const AUFTRAG = `Make a short watering checklist from my garden notes. Save it to ${PFAD} and open it.`;
-const FRAGE = "Which bed needs water most? Answer in two sentences.";
+const FRAGE = "Which bed needs water most? Answer in one short sentence.";
 const AENDERUNG = `In ${PFAD}, change Bed B to three times a week.`;
 const MERKEN = "Remember that I water in the morning.";
 const LESEN = ["read_note", "search_notes", "list_notes"];
@@ -152,7 +152,7 @@ async function dialogeZu(cdp: Cdp): Promise<void> {
   await cdp.evaluate(`
     for (let i = 0; i < 4 && document.querySelector(".modal-container"); i++) {
       const b = [...document.querySelectorAll(".modal-container button")].find((x) => x.textContent.trim() === "Cancel")
-        ?? document.querySelector(".modal-container .modal-close-button");
+        ?? document.querySelector(".modal-container")?.querySelector(${JSON.stringify(SCHLIESSEN)});
       b?.click();
       await new Promise((r) => setTimeout(r, 400));
     }
@@ -200,6 +200,9 @@ async function kodaBlatt(cdp: Cdp, breite: number, hoehe: number, mobil: boolean
   erwarte(await pollUntil<boolean>(cdp, `return [...document.querySelectorAll(".koda-input")].some((e) => e.getBoundingClientRect().width > 1);`, 8_000, 200), "Koda-Eingabe fehlt");
   return box;
 }
+
+/** Der Schließen-Knopf eines Dialogs: Obsidian 1.15.1 nennt ihn `.modal-header-button`, ältere Fassungen `.modal-close-button`. */
+const SCHLIESSEN = ".modal-header-button, .modal-close-button";
 
 const eingabe = `[...document.querySelectorAll(".koda-input")].find((e) => e.getBoundingClientRect().width > 1)`;
 
@@ -368,18 +371,20 @@ const VORLAGEN: Vorlage[] = [
     async stelle(cdp, mobil, name) {
       return mitAnlaeufen(name, 5, async (n) => {
         await grundzustand(cdp);
-        const box = await kodaBlatt(cdp, 360, 480, mobil);
+        const box = await kodaBlatt(cdp, 360, 640, mobil);
         await frage(cdp, FRAGE);
         const s = await aufEnde(cdp);
         erwarte(s.werkzeuge.some((w) => LESEN.includes(w.name) && !w.ergebnis.startsWith("ERROR:")), `ohne gelesene Notiz: ${kurz(s)}`);
         erwarte(s.antwort.length > 10 && s.antwort.length <= 320, `Antwort mit ${s.antwort.length} Zeichen`);
-        const lage = await cdp.evaluate<boolean>(`
+        const lage = await cdp.evaluate<{ sichtbar: boolean; spanne: number }>(`
           const log = [...document.querySelectorAll(".koda-log")].find((e) => e.getBoundingClientRect().width > 1);
           const l = log.getBoundingClientRect();
-          return [log.querySelector(".koda-user"), [...log.querySelectorAll(".koda-assistant")].at(-1)]
-            .every((e) => { const r = e.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; });
+          const [f, a] = [log.querySelector(".koda-user"), [...log.querySelectorAll(".koda-assistant")].at(-1)].map((e) => e.getBoundingClientRect());
+          return { sichtbar: [f, a].every((r) => r.top >= l.top - 1 && r.bottom <= l.bottom + 1), spanne: Math.round(a.bottom - f.top) };
         `);
-        erwarte(lage, "Frage und Antwort passen nicht zusammen in den Verlauf");
+        erwarte(lage.sichtbar, "Frage und Antwort passen nicht zusammen in den Verlauf");
+        // Das Store-Bild schneidet 360 × 480 px aus: Frage bis Antwort müssen hineinpassen.
+        erwarte(mobil || lage.spanne <= 470, `Frage bis Antwort ${lage.spanne} px, der Ausschnitt fasst 480`);
         await merke(cdp, name, n, FRAGE);
         return box;
       });
@@ -446,7 +451,12 @@ const VORLAGEN: Vorlage[] = [
         const text = await cdp.evaluate<string>(`return ${DIALOG}.innerText;`);
         erwarte(/Bed B/.test(text) && /three|\b3\b/i.test(text), "die Änderung steht nicht im Dialog");
         await merke(cdp, name, n, AENDERUNG, { dialog: { titel: dialog.titel, intro: dialog.intro } });
-        return box;
+        // Der Dialog sitzt mittig im ganzen Fenster und ragt über den Inhalt des Blatts: der Ausschnitt beginnt über seiner Überschrift.
+        const oben = await cdp.evaluate<number>(`return ${DIALOG}.getBoundingClientRect().top;`);
+        const y = Math.max(0, Math.min(box.y, Math.floor(oben) - 8));
+        const ganz = { ...box, y, height: box.y + box.height - y };
+        await dialogPasst(cdp, ganz);
+        return ganz;
       });
     },
   },
@@ -455,19 +465,43 @@ const VORLAGEN: Vorlage[] = [
     async stelle(cdp, mobil, name) {
       return mitAnlaeufen(name, 4, async (n) => {
         await grundzustand(cdp);
-        const box = await kodaBlatt(cdp, 420, 480, mobil);
+        // Die Liste zeigt jeden Lauf im Vault, auch die früherer Motive und Messläufe. `pluginDatei` liegt im Wegwerf-Vault.
+        rmSync(pluginDatei("snapshots"), { recursive: true, force: true });
+        await kodaBlatt(cdp, 420, 480, mobil);
         await bisDialog(cdp);
         await cdp.evaluate(`${WRITE}.click(); return true;`);
         await nachSchreiben(cdp);
-        await kodaBlatt(cdp, 420, 480, mobil);
+
+        await kodaBlatt(cdp, 420, 520, mobil);
+        await cdp.evaluate(`await ${P}.newChat(); return true;`);
+        await frage(cdp, AENDERUNG);
+        await aufDialog(cdp, { art: "pruefen", pfad: PFAD });
+        await sleep(400);
+        await cdp.evaluate(`${DIALOG}.querySelector(".modal-button-container button.mod-cta").click(); return true;`);
+        await aufEnde(cdp);
+
         await cdp.evaluate(`await ${P}.newChat(); return true;`);
         await frage(cdp, MERKEN);
         const s = await aufEnde(cdp);
         erwarte(s.werkzeuge.some((w) => w.name === "save_memory"), `save_memory fehlt: ${kurz(s)}`);
+
+        // Breit genug, dass Datum und Text jeder Zeile ganz dastehen.
+        const box = await kodaBlatt(cdp, 720, 480, mobil);
         await cdp.evaluate(`${P}.openRuns(); return true;`);
         erwarte(await pollUntil<boolean>(cdp, `return (${DIALOG}?.innerText ?? "").includes("This week");`, 10_000, 250), "die Liste der Läufe nennt This week nicht");
         await sleep(500);
-        await merke(cdp, name, n, `${AUFTRAG} / ${MERKEN}`);
+        const liste = await cdp.evaluate<{ zeilen: string[]; gekuerzt: number }>(`
+          const d = ${DIALOG};
+          return {
+            zeilen: [...d.querySelectorAll(".okit-vlist-row")].map((r) => r.innerText.replace(/\\s+/g, " ")),
+            gekuerzt: [...d.querySelectorAll(".okit-vlist-label, .okit-vlist-meta")].filter((e) => e.scrollWidth > e.clientWidth).length,
+          };
+        `);
+        erwarte(liste.zeilen.length >= 3 && liste.zeilen.length <= 4, `${liste.zeilen.length} Läufe statt 3 bis 4: ${liste.zeilen.join(" | ")}`);
+        // Am Telefon ist die Breite fest; dort zählt, was Obsidian zeigt.
+        erwarte(mobil || liste.gekuerzt === 0, `${liste.gekuerzt} Angaben in der Liste abgeschnitten`);
+        await dialogPasst(cdp, box);
+        await merke(cdp, name, n, `${AUFTRAG} / ${AENDERUNG} / ${MERKEN}`, { laeufe: liste.zeilen, abgeschnitten: liste.gekuerzt });
         return box;
       });
     },
@@ -614,7 +648,7 @@ const median = (w: number[]): string => {
 /** Wie viele Pixel der Titeltext des Dialogs unter dem × liegt (0: frei). */
 const titelUnterKreuz = (cdp: Cdp): Promise<{ px: number; dialogBreite: number }> => cdp.evaluate(`
   const d = ${DIALOG};
-  const x = d.querySelector(".modal-close-button").getBoundingClientRect();
+  const x = d.querySelector(${JSON.stringify(SCHLIESSEN)}).getBoundingClientRect();
   const bereich = document.createRange();
   bereich.selectNodeContents(d.querySelector(".modal-title"));
   const px = Math.max(0, ...[...bereich.getClientRects()]
