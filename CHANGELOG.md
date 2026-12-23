@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.48.2] — 2026-12-23
+
 ### Changed
 
 - The line of a finished tool step in the chat names the outcome, the tool and its target, for example `✓ write_note: Tasks/This week.md`. Before, it showed German text in an English interface. Unfold the step to read the full result.
