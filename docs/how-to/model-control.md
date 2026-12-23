@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "A small local model often handles fewer tools and more explicit instructions better."
+---
+
 # Tune Koda for a smaller model
 
 A small local model often handles fewer tools and more explicit instructions better. **Settings → Koda → Agent → Model control** lets you change both, and shows you exactly what the model receives.

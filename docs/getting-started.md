@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: tutorial
+summary: "This walks you from nothing to a first conversation in which Koda looks something up in your vault and writes a note, with your approval."
+---
+
 # Getting started
 
 This walks you from nothing to a first conversation in which Koda looks something up in your vault and writes a note, with your approval. It takes about ten minutes, most of it downloading a model.

@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "Koda can open an image from your vault and describe or read it, and it can generate an image and show it in the chat."
+---
+
 # Let Koda look at images and make them
 
 Koda can open an image from your vault and describe or read it, and it can generate an image and show it in the chat. Both need a little from your setup; this page says what.

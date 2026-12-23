@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "Every question can carry what you are working on, so you do not have to paste it."
+---
+
 # Choose what goes along with a question
 
 Every question can carry what you are working on, so you do not have to paste it. This page shows how to pick how much, and how to check what actually went out.

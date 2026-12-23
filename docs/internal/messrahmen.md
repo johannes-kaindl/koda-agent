@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: internal
+summary: "Messrahmen, um den Agenten-Rahmen von Koda gegen echte Modelle zu messen."
+---
+
 # Messrahmen — Kodas Agenten-Rahmen gegen echte Modelle messen
 
 Seit Welle 38 (2026-11-25). Anlass ist der Abgleich des Agenten-Rahmens mit dem Stand der Technik (Coding-Cockpit, `_SDD/2026-11-25-abgleich-agenten-rahmen`): Bis dahin gab es keinen Aufgabensatz mit Prüfung des Ergebnisses und keine Wiederholungen; ein Lauf je Fall ist eine Anekdote (Dach-`REGISTRY.md`, Methodik-Gotcha).

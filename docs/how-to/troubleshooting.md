@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "Each entry starts with the message as Koda shows it (English interface; the German wording says the same)."
+---
+
 # Troubleshooting
 
 > **Diátaxis: How-to.** Task-oriented: you have a problem and want it gone.

@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "A skill is a standing instruction: a Markdown note that Koda knows at the start of every conversation (by name and description, or in full if pinned)."
+---
+
 # Write a skill
 
 A skill is a standing instruction: a Markdown note that Koda knows at the start of every conversation (by name and description, or in full if pinned). Use it for rules that should keep applying ("always answer in bullet points", "our tasks live in `Projects/_Tasks`"). For single facts, Koda's memory is the better place.

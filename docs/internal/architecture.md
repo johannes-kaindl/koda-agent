@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: internal
+summary: "Wo was liegt und wie die Teile zusammenhängen."
+---
+
 # Architektur — Aufbau von koda-agent
 
 Wo was liegt und wie die Teile zusammenhängen. Das Warum steht in `docs/internal/decisions.md`, die Nutzer-Doku unter `docs/` (Index `docs/README.md`). Stand: Welle 25 (2026-10-23, Version 0.28.0 und Unreleased).

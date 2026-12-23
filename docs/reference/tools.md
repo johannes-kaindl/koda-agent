@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: reference
+summary: "The model decides which tool to call while it answers; every call appears as a step in the chat."
+---
+
 # Tools and commands
 
 ## Koda's tools

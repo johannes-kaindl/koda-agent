@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "Koda can file every conversation in your vault and open it again later."
+---
+
 # Keep and reopen conversations
 
 Koda can file every conversation in your vault and open it again later. It is **off by default**: a conversation you discard with *New chat* is then gone.

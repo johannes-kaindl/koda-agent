@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: internal
+summary: "Das Warum hinter dem Code, damit niemand eine Altentscheidung blind übernimmt oder blind kippt."
+---
+
 # Entscheidungen — warum koda-agent so gebaut ist
 
 Das Warum hinter dem Code, damit niemand eine Altentscheidung blind übernimmt oder blind kippt. Ein „bewusst so“ ist hier der Anlass nachzusehen, nicht der Grund: wer eine Zeile ändern will, prüft, ob ihr Grund noch trägt. Aufbau: `docs/internal/architecture.md`; Herleitung mit Arbeitskontext liegt im Coding-Cockpit (`_SDD`), nicht hier. Pfade unter `src/core/`, `src/obsidian/` und `main.ts` in den Einträgen unten stammen aus der Zeit vor Welle 42; der Code liegt seither als App `src/apps/koda-agent/` im obsidian-kit.

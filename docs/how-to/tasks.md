@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: how-to
+summary: "Most of the time you know before a conversation what you want done."
+---
+
 # Work in tasks: pick skills, tools and context for one conversation
 
 Most of the time you know before a conversation what you want done. If you want to tidy your inbox, you need the inbox skill and a few tools, and not the twenty other skills that would only give a small model more to choose from. A **task** is a named set of skills, tools and context that you pick when the conversation starts. It applies to this conversation and lies over your settings instead of changing them.

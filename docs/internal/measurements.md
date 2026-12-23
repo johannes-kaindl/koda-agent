@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: internal
+summary: "Gemessenes, das eine Voreinstellung oder eine Bauart trägt und sich nicht aus dem Code ablesen lässt."
+---
+
 # Messungen — worauf Voreinstellungen beruhen
 
 Gemessenes, das eine Voreinstellung oder eine Bauart trägt und sich nicht aus dem Code ablesen lässt. Gründe zu den Entscheidungen: [`decisions.md`](decisions.md). Alle Werte gelten für den genannten Stand; vor dem Kippen einer Voreinstellung neu messen.

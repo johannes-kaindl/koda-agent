@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: internal
+summary: "Vorbereitung: npm run build, npm run smoke:gui -- --setup (baut den Staging-Vault aus docs/images/fixture/), LM Studio mit Tool-faehigem Modell starten."
+---
+
 # Koda GUI-Smoke (manuell, pro Release)
 
 Vorbereitung: `npm run build`, `npm run smoke:gui -- --setup` (baut den Staging-Vault aus `docs/images/fixture/`), LM Studio mit Tool-faehigem Modell starten.

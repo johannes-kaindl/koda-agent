@@ -1,3 +1,9 @@
+---
+plugin: koda-agent
+bereich: explanation
+summary: "How Koda's agent loop, tools and working context fit together."
+---
+
 # How Koda works
 
 ## The agent loop
