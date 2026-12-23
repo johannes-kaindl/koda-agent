@@ -11,3 +11,7 @@ coverage/
 .claude/*
 !.claude/rules/
 .lab-tasknotes.mjs
+
+# Store-Aufnahmen und Bundle ihres Treibers (npm run listing)
+.listing.mjs
+out/

@@ -48,3 +48,27 @@ Findings from the capture, kept here because they will bite again:
 - **`newChat()` does nothing while Koda is busy.** A confirmation dialog left open by the previous scene keeps the run alive, and the next scene showed the old conversation and the dialog. The driver now cancels dialogs by their **Cancel** button (the close ✕ via `click()` left Koda's dialog standing), calls `stopRun()` and waits for idle before every scene.
 - **The sidebar width applies one layout pass late.** The first image took the narrow default sidebar; the driver now waits until the width has arrived.
 - **The endpoint row is checked automatically; Test sits below the list.** The first draft of the user docs said "press Test on the row"; the capture showed otherwise, and the docs were corrected (reason in the tooltip of the status icon).
+
+## Store listing
+
+The pictures for the Obsidian store and the README clip are composed in clipwerk from recordings of this repo, made by `scripts/listing.ts` (`npm run listing`). It never touches the images above. The output (`out/listing/`) is not tracked; next to each picture lies a JSON file with its size, the font size of the main spot, commit, versions and date.
+
+**The answers are real.** Unlike `shots.ts`, no stub is involved: Koda talks to a model in LM Studio. The driver loads the model, unloads only what it loaded, and aborts if another language model is loaded. A small pass-through on localhost adds the CORS headers (LM Studio's CORS stays as it is); requests and answers are not changed. No answer is edited: if one misses its check, the driver asks again and records the number of attempts in `out/listing/modell.json`.
+
+State: default theme in dark, zoom 1, four image pixels per CSS pixel, no ribbon, no status bar, no notices. Koda sits as the only leaf in a narrow window (a user can drag it there); the Context picture leaves it in the right sidebar. Phone recordings use Obsidian's mobile emulation at 440 × 956; the model runs on the same Mac, so they say nothing about a model on a phone. The vault holds the short notes from `fixture/listing/` and is put back afterwards.
+
+| Recording | Must show |
+|---|---|
+| `ergebnis` | The question about water, at least one note read, a short answer, question and answer both fully in view. |
+| `vorher` | `Watering schedule` as a note. |
+| `nachher` | `Tasks/This week.md`, created by Koda after **Write** and opened by it. |
+| `bedienung` | The dialog that asks before `Tasks/This week.md` is created: path, full list, **Cancel** and **Write**, inside the window. |
+| `kontext` | The Context tab in mode Note with at least three chips. |
+| `aenderungen` | **Review changes** for a replacement in `Tasks/This week.md`. |
+| `laeufe` | The list of saved runs, naming `This week`. |
+| `skill` | A skill note (desktop only). |
+| `checkliste/` | The clip: the typed request, Enter, the tool step, the dialog, the click on **Write**, the new note open. `sequenz.json` records the waiting times (`wartezeit_ms`, `wartezeit_oeffnen_ms`), model, prompt and attempt. |
+
+Every recording but `skill` also exists as `<name>-mobil`.
+
+`--only messung-a` and `--only messung-b` record no picture: ten attempts of the clip request with one model each, counting the tool calls and timing them.
