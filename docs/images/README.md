@@ -71,4 +71,4 @@ State: default theme in dark, zoom 1, four image pixels per CSS pixel, no ribbon
 
 Every recording but `skill` also exists as `<name>-mobil`.
 
-`--only messung-a` and `--only messung-b` record no picture: ten attempts of the clip request with one model each, counting the tool calls and timing them.
+`--only messung-kurz` (three attempts) and `--only messung` (ten) record no picture: they send the clip request, count the outcomes and time them; the first attempt also reports how far the dialog title reaches under the close button at 340 and 438 px. A dialog the driver does not understand is a driver fault, not a model miss: the run stops at once and writes `dialog-unbekannt.html` to `LISTING_DIAGNOSE`.

@@ -13,7 +13,7 @@
  * ```bash
  * npm run build && npm run shots -- --setup
  * # Zweitinstanz mit eigenem Profil und Port, Lock, Arbeitsbaum committet (Dach: tools/obsidian-cdp/messlauf.sh, RUNNER=listing)
- * npm run listing -- --port <port> --only messung-a      # Messlauf, kein Bild (messung-b: zweites Modell)
+ * npm run listing -- --port <port> --only messung-kurz   # Messlauf mit 3 Anläufen, kein Bild (messung: 10)
  * npm run listing -- --port <port> [--only <namen>]      # Aufnahmen; --list nennt die Namen
  * ```
  *
@@ -33,6 +33,7 @@ import type { Schritt } from "../../../tools/obsidian-cdp/sequenz.js";
 import { aufnehmen, ergebnisSchreiben, tasteSenden } from "../../../tools/obsidian-cdp/sequenz-aufnahme.js";
 import { capture, setWindowSize, type Rect } from "../../../tools/obsidian-cdp/shot.js";
 import { buildHerkunft, stagingVaultDir } from "../../../tools/obsidian-cdp/vault.js";
+import { type Abzug, DIALOG, dialogPruefen, ErkennungsFehler, type Ziel } from "./listing-dialog.js";
 
 const PLUGIN_ID = "koda-agent";
 const REPO_NAME = "koda-agent";
@@ -44,8 +45,10 @@ const DICHTE = 4;
 const TELEFON: Rect = { x: 0, y: 0, width: 440, height: 956 };
 /** Schmal und hoch: im Clip steht das Fenster rechts über die volle Höhe. */
 const SEQUENZ = { name: "checkliste", breite: 340, hoehe: 408 };
-const MESSMODELLE: Record<string, string> = { "messung-a": "qwen/qwen3.8-27b", "messung-b": "google/gemma-4-31b" };
-const MODELL = env.KODA_MODELL ?? "qwen/qwen3.8-27b";
+/** Messläufe und ihre Anläufe. */
+const MESSUNGEN: Record<string, number> = { "messung-kurz": 3, messung: 10 };
+/** Gemmas Liste passt ganz in den Dialog bei 340 × 408, die von qwen3.8-27b war abgeschnitten. */
+const MODELL = env.KODA_MODELL ?? "google/gemma-4-31b";
 const KONTEXTLAENGE = 16384;
 const PFAD = "Tasks/This week.md";
 const AUFTRAG = `Make a short watering checklist from my garden notes. Save it to ${PFAD} and open it.`;
@@ -55,7 +58,7 @@ const MERKEN = "Remember that I water in the morning.";
 const LESEN = ["read_note", "search_notes", "list_notes"];
 /** Ab hier beginnt kein neuer Anlauf mehr; messlauf.sh bricht bei 900 s ab. */
 const BUDGET_MS = 700_000;
-const FRIST_LAUF_MS = 90_000;
+const FRIST_LAUF_MS = 150_000;
 const KONFIG = ["theme", "cssTheme", "showRibbon", "readableLineLength", "showInlineTitle"];
 
 const P = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
@@ -69,7 +72,7 @@ const flag = (name: string): string | undefined => {
 };
 const erwarte: (ok: unknown, was: string) => asserts ok = (ok, was) => { if (!ok) throw new Error(was); };
 
-let modell = MODELL;
+const modell = MODELL;
 let endpunkt = "";
 /** Was jedes Motiv vom Modell bekam; geht nach `out/listing/modell.json`. */
 const protokoll: Record<string, unknown> = {};
@@ -230,17 +233,30 @@ const laufStand = (cdp: Cdp): Promise<Lauf> => cdp.evaluate<Lauf>(`
   };
 `);
 
-const DIALOG = `document.querySelector(".modal-container .modal")`;
+const ablage = (): string => env.LISTING_DIAGNOSE ?? join(cwd(), OUT_DIR);
 
-/** Auf den Dialog warten; endet der Lauf ohne ihn, ist das ein Fehlschlag. */
-async function aufDialog(cdp: Cdp, merkmal: string): Promise<void> {
+/** Auf den Dialog warten und ihn gegen das Ziel halten; endet der Lauf ohne ihn, ist das ein Fehlschlag des Modells. */
+async function aufDialog(cdp: Cdp, ziel: Ziel): Promise<Abzug> {
   const r = await pollUntil<string>(cdp, `
-    if (${DIALOG}?.querySelector(${JSON.stringify(merkmal)})) return "dialog";
+    if (${DIALOG}) return "dialog";
     return ${P}.busy ? null : "ende";
   `, FRIST_LAUF_MS, 200);
-  if (r === "dialog") return;
-  const s = await laufStand(cdp);
-  throw new Error(`${r === "ende" ? "Lauf endete" : "Frist abgelaufen"} ohne Dialog; Werkzeuge: ${kurz(s)}; Antwort: ${JSON.stringify(s.antwort.slice(0, 120))}; Fehler: ${s.fehler.join(" | ")}`);
+  try {
+    if (r !== "dialog") {
+      const html = await cdp.evaluate<string>(`return document.querySelector(".modal")?.outerHTML ?? "";`);
+      if (html) throw new ErkennungsFehler("ein Dialog steht da, aber nicht unter .modal-container .modal", html);
+      if (r !== "ende") throw new Error("Frist abgelaufen ohne Dialog");
+      const s = await laufStand(cdp);
+      throw new Error(`Lauf endete ohne Dialog; Werkzeuge: ${kurz(s)}; Antwort: ${JSON.stringify(s.antwort.slice(0, 120))}; Fehler: ${s.fehler.join(" | ")}`);
+    }
+    return await dialogPruefen(cdp, ziel);
+  } catch (e) {
+    if (e instanceof ErkennungsFehler) {
+      mkdirSync(ablage(), { recursive: true });
+      writeFileSync(join(ablage(), "dialog-unbekannt.html"), e.html);
+    }
+    throw e;
+  }
 }
 
 async function aufEnde(cdp: Cdp): Promise<Lauf> {
@@ -267,16 +283,13 @@ async function dialogPasst(cdp: Cdp, box: Rect): Promise<void> {
 }
 
 /** Frage nach der Checkliste stellen, bis der Schreibdialog für genau `PFAD` offen ist. */
-async function bisDialog(cdp: Cdp): Promise<{ eintraege: string[] }> {
+async function bisDialog(cdp: Cdp): Promise<{ eintraege: string[]; dialog: { titel: string; vorschau: string } }> {
   await frage(cdp, AUFTRAG);
-  await aufDialog(cdp, "pre");
-  const s = await laufStand(cdp);
-  const w = s.werkzeuge.find((x) => x.name === "write_note");
-  erwarte(w && w.args.path === PFAD && w.args.mode === "create", `Dialog gilt nicht dem Anlegen von ${PFAD}: ${kurz(s)}`);
-  const text = await cdp.evaluate<string>(`return ${DIALOG}.querySelector("pre").textContent;`);
+  const a = await aufDialog(cdp, { art: "anlegen", pfad: PFAD });
+  const text = a.vorschau ?? "";
   const eintraege = text.split("\n").filter((z) => /^\s*[-*] /.test(z));
   erwarte(eintraege.length >= 2, `Vorschau ohne Liste: ${JSON.stringify(text.slice(0, 120))}`);
-  return { eintraege };
+  return { eintraege, dialog: { titel: a.titel, vorschau: text } };
 }
 
 const WRITE = `[...document.querySelectorAll(".modal-container button")].find((b) => b.textContent.trim() === "Write")`;
@@ -285,6 +298,8 @@ const WRITE = `[...document.querySelectorAll(".modal-container button")].find((b
 async function nachSchreiben(cdp: Cdp): Promise<Lauf> {
   const s = await aufEnde(cdp);
   erwarte(await cdp.evaluate<boolean>(`return !!app.vault.getAbstractFileByPath(${JSON.stringify(PFAD)});`), `${PFAD} fehlt`);
+  // Der Dialog galt dem Anlegen und die Datei ist da: fehlt der Aufruf hier, liest der Treiber den Verlauf falsch.
+  if (!s.werkzeuge.some((w) => w.name === "write_note" && w.args.path === PFAD)) throw new ErkennungsFehler(`kein write_note im Verlauf nach dem Schreiben: ${kurz(s)}`, "");
   erwarte(s.werkzeuge.some((w) => w.name === "open_note" && String(w.args.path).startsWith("Tasks/This week")), `open_note fehlt: ${kurz(s)}`);
   erwarte(await cdp.evaluate<string>(`return app.workspace.activeLeaf.view.file?.path ?? "";`) === PFAD, "die neue Notiz ist nicht offen");
   return s;
@@ -298,6 +313,7 @@ async function mitAnlaeufen<T>(name: string, anlaeufe: number, lauf: (n: number)
       const r = await lauf(n);
       return r;
     } catch (e) {
+      if (e instanceof ErkennungsFehler) throw e;
       letzter = e as Error;
       console.log(`      · ${name}, Anlauf ${n}: ${letzter.message}`);
     }
@@ -306,8 +322,9 @@ async function mitAnlaeufen<T>(name: string, anlaeufe: number, lauf: (n: number)
 }
 
 const merke = async (cdp: Cdp, name: string, anlauf: number, prompt: string, extra: Record<string, unknown> = {}): Promise<void> => {
-  const s = await laufStand(cdp);
-  protokoll[name] = { modell, prompt, anlauf, werkzeuge: kurz(s), antwort: s.antwort, ...extra };
+  // Solange der Dialog offen ist, läuft der Lauf noch und der Verlauf kennt die Aufrufe nicht: dann zählt der Dialog (`extra`).
+  const s = (await cdp.evaluate<boolean>(`return ${P}.busy;`)) ? null : await laufStand(cdp);
+  protokoll[name] = { modell, prompt, anlauf, ...(s ? { werkzeuge: kurz(s), antwort: s.antwort } : {}), ...extra };
 };
 
 // --- Motive -------------------------------------------------------------------
@@ -338,10 +355,10 @@ const VORLAGEN: Vorlage[] = [
       return mitAnlaeufen(name, 5, async (n) => {
         await grundzustand(cdp);
         const box = await kodaBlatt(cdp, 360, 460, mobil);
-        await bisDialog(cdp);
+        const { dialog } = await bisDialog(cdp);
         await sleep(500);
         await dialogPasst(cdp, box);
-        await merke(cdp, name, n, AUFTRAG);
+        await merke(cdp, name, n, AUFTRAG, { dialog });
         return box;
       });
     },
@@ -424,13 +441,11 @@ const VORLAGEN: Vorlage[] = [
         await lege(cdp, PFAD, readFileSync(join(cwd(), LISTING, "extra/this-week.md"), "utf-8"));
         const box = await kodaBlatt(cdp, 360, 520, mobil);
         await frage(cdp, AENDERUNG);
-        await aufDialog(cdp, ".okit-review");
-        const s = await laufStand(cdp);
-        erwarte(s.werkzeuge.some((w) => w.name === "write_note" && w.args.path === PFAD && w.args.mode === "replace"), `kein Ersetzen von ${PFAD}: ${kurz(s)}`);
+        const dialog = await aufDialog(cdp, { art: "pruefen", pfad: PFAD });
         await sleep(600);
         const text = await cdp.evaluate<string>(`return ${DIALOG}.innerText;`);
         erwarte(/Bed B/.test(text) && /three|\b3\b/i.test(text), "die Änderung steht nicht im Dialog");
-        await merke(cdp, name, n, AENDERUNG);
+        await merke(cdp, name, n, AENDERUNG, { dialog: { titel: dialog.titel, intro: dialog.intro } });
         return box;
       });
     },
@@ -525,11 +540,9 @@ async function sequenz(cdp: Cdp, herkunft: Herkunft): Promise<string> {
       {
         key: "Dialog", kind: "key", target: "Dialog", halt: 0.6,
         aktion: async () => {
-          await aufDialog(cdp, "pre");
+          await aufDialog(cdp, { art: "anlegen", pfad: PFAD });
           dialog = Date.now();
           await sleep(500);
-          const s = await laufStand(cdp);
-          erwarte(s.werkzeuge.some((w) => w.name === "write_note" && w.args.path === PFAD && w.args.mode === "create"), `Dialog gilt nicht dem Anlegen von ${PFAD}: ${kurz(s)}`);
           await dialogPasst(cdp, box);
           await lage("Dialog", DIALOG);
           await lage("Knoepfe", `${DIALOG}.querySelector(".modal-button-container") ?? ${WRITE}.parentElement`);
@@ -590,7 +603,7 @@ async function sequenz(cdp: Cdp, herkunft: Herkunft): Promise<string> {
 
 interface Messung {
   n: number; ok: boolean; dialog: boolean; gelesen: boolean; geschrieben: boolean; geoeffnet: boolean;
-  werkzeuge: string; eintraege: string[]; laengsteZeile: number; dialogPasst: boolean; bisDialogS: number | null; bisEndeS: number | null; antwort: string; grund: string;
+  erkennung: boolean; werkzeuge: string; eintraege: string[]; laengsteZeile: number; dialogPasst: boolean; bisDialogS: number | null; bisEndeS: number | null; antwort: string; grund: string;
 }
 
 const median = (w: number[]): string => {
@@ -598,11 +611,38 @@ const median = (w: number[]): string => {
   return s.length === 0 ? "–" : `${s[Math.floor(s.length / 2)]} s (${s[0]} bis ${s[s.length - 1]})`;
 };
 
-async function messung(cdp: Cdp, name: string, ablage: string): Promise<void> {
+/** Wie viele Pixel der Titeltext des Dialogs unter dem × liegt (0: frei). */
+const titelUnterKreuz = (cdp: Cdp): Promise<{ px: number; dialogBreite: number }> => cdp.evaluate(`
+  const d = ${DIALOG};
+  const x = d.querySelector(".modal-close-button").getBoundingClientRect();
+  const bereich = document.createRange();
+  bereich.selectNodeContents(d.querySelector(".modal-title"));
+  const px = Math.max(0, ...[...bereich.getClientRects()]
+    .filter((z) => z.bottom > x.top && z.top < x.bottom)
+    .map((z) => Math.min(z.right, x.right) - Math.max(z.left, x.left)));
+  return { px: Math.round(px), dialogBreite: Math.round(d.getBoundingClientRect().width) };
+`);
+
+/** Einmal je Messlauf: Titel und × bei der Clipbreite und beim breitesten erlaubten Fenster, je mit Bild. */
+async function titelLage(cdp: Cdp, name: string): Promise<void> {
+  for (const breite of [SEQUENZ.breite, 438]) {
+    const box = await bereichSetzen(cdp, breite, SEQUENZ.hoehe);
+    await sleep(600);
+    const l = await titelUnterKreuz(cdp);
+    console.log(`      · Fenster ${breite} × ${SEQUENZ.hoehe}: Dialog ${l.dialogBreite} px, Titel ${l.px} px unter dem ×`);
+    writeFileSync(join(ablage(), `${name}-titel-${breite}.png`), await capture(cdp, box, 2));
+  }
+  await bereichSetzen(cdp, SEQUENZ.breite, SEQUENZ.hoehe);
+  await sleep(500);
+}
+
+async function messung(cdp: Cdp, name: string): Promise<void> {
   const ergebnisse: Messung[] = [];
-  mkdirSync(ablage, { recursive: true });
-  for (let n = 1; n <= 10 && Date.now() - START < BUDGET_MS; n++) {
-    const m: Messung = { n, ok: false, dialog: false, gelesen: false, geschrieben: false, geoeffnet: false, werkzeuge: "", eintraege: [], laengsteZeile: 0, dialogPasst: false, bisDialogS: null, bisEndeS: null, antwort: "", grund: "" };
+  mkdirSync(ablage(), { recursive: true });
+  let abbruch: ErkennungsFehler | null = null;
+  let titelGemessen = false;
+  for (let n = 1; n <= (MESSUNGEN[name] ?? 0) && !abbruch && Date.now() - START < BUDGET_MS; n++) {
+    const m: Messung = { n, ok: false, erkennung: true, dialog: false, gelesen: false, geschrieben: false, geoeffnet: false, werkzeuge: "", eintraege: [], laengsteZeile: 0, dialogPasst: false, bisDialogS: null, bisEndeS: null, antwort: "", grund: "" };
     let t0 = 0;
     try {
       await grundzustand(cdp);
@@ -615,15 +655,19 @@ async function messung(cdp: Cdp, name: string, ablage: string): Promise<void> {
       m.laengsteZeile = Math.max(...eintraege.map((z) => z.length));
       await sleep(500);
       m.dialogPasst = await dialogPasst(cdp, box).then(() => true, (e: Error) => { m.grund = e.message; return false; });
-      if (n === 1) writeFileSync(join(ablage, `${name}-dialog.png`), await capture(cdp, box, 2));
+      if (!titelGemessen) {
+        titelGemessen = true;
+        await titelLage(cdp, name).catch((e: Error) => console.log(`      · Titellage nicht gemessen: ${e.message}`));
+      }
       await cdp.evaluate(`${WRITE}.click(); return true;`);
       await nachSchreiben(cdp);
       m.bisEndeS = Math.round((Date.now() - t0) / 100) / 10;
-      if (n === 1) writeFileSync(join(ablage, `${name}-ende.png`), await capture(cdp, box, 2));
+      if (n === 1) writeFileSync(join(ablage(), `${name}-ende.png`), await capture(cdp, box, 2));
       m.ok = true;
     } catch (e) {
       m.grund = (e as Error).message;
-      await capture(cdp).then((b) => writeFileSync(join(ablage, `${name}-fehler-${n}.png`), b)).catch(() => undefined);
+      if (e instanceof ErkennungsFehler) { abbruch = e; m.erkennung = false; }
+      await capture(cdp).then((b) => writeFileSync(join(ablage(), `${name}-fehler-${n}.png`), b)).catch(() => undefined);
     }
     const s = await laufStand(cdp).catch((): Lauf => ({ werkzeuge: [], antwort: "", fehler: [] }));
     m.werkzeuge = kurz(s);
@@ -632,21 +676,22 @@ async function messung(cdp: Cdp, name: string, ablage: string): Promise<void> {
     m.geschrieben = s.werkzeuge.some((w) => w.name === "write_note" && w.args.path === PFAD && w.args.mode === "create");
     m.geoeffnet = s.werkzeuge.some((w) => w.name === "open_note" && String(w.args.path).startsWith("Tasks/This week"));
     ergebnisse.push(m);
-    writeFileSync(join(ablage, `${name}.json`), `${JSON.stringify({ modell, prompt: AUFTRAG, kontextlaenge: KONTEXTLAENGE, ergebnisse }, null, 2)}\n`);
+    writeFileSync(join(ablage(), `${name}.json`), `${JSON.stringify({ modell, prompt: AUFTRAG, kontextlaenge: KONTEXTLAENGE, ergebnisse }, null, 2)}\n`);
     console.log(`  ${m.ok ? "✓" : "✗"} ${n}: Dialog ${m.bisDialogS ?? "–"} s, Ende ${m.bisEndeS ?? "–"} s · ${m.werkzeuge}${m.grund ? ` · ${m.grund.slice(0, 200)}` : ""}`);
   }
   const z = (f: (m: Messung) => boolean): string => `${ergebnisse.filter(f).length}/${ergebnisse.length}`;
   const zahlen = (f: (m: Messung) => number | null): number[] => ergebnisse.map(f).filter((x): x is number => x !== null);
-  console.log(`\n${name} ${modell}: vollständig ${z((m) => m.ok)} · Dialog mit richtigem Ziel ${z((m) => m.geschrieben)} · geöffnet ${z((m) => m.geoeffnet)} · vorher gelesen ${z((m) => m.gelesen)} · Dialog passt ${z((m) => m.dialogPasst)}`);
+  console.log(`\n${name} ${modell}: vollständig ${z((m) => m.ok)} · Dialog mit richtigem Ziel ${z((m) => m.dialog)} · geöffnet ${z((m) => m.geoeffnet)} · vorher gelesen ${z((m) => m.gelesen)} · Dialog passt ${z((m) => m.dialogPasst)}`);
   console.log(`  bis Dialog Median ${median(zahlen((m) => m.bisDialogS))} · bis Ende Median ${median(zahlen((m) => m.bisEndeS))} · Einträge je Liste ${median(zahlen((m) => m.eintraege.length || null)).replaceAll(" s", "")} · längste Zeile ${median(zahlen((m) => m.laengsteZeile || null)).replaceAll(" s", "")}`);
-  console.log(`  Einzelwerte: ${join(ablage, `${name}.json`)}`);
+  console.log(`  Einzelwerte: ${join(ablage(), `${name}.json`)}`);
+  if (abbruch) throw abbruch;
 }
 
 // --- Lauf ---------------------------------------------------------------------
 
 async function main(): Promise<void> {
   const aufnahmen = [...MOTIVE.filter((m) => !m.mobil).map((m) => m.name), SEQUENZ.name, ...MOTIVE.filter((m) => m.mobil).map((m) => m.name)];
-  const namen = [...aufnahmen, ...Object.keys(MESSMODELLE)];
+  const namen = [...aufnahmen, ...Object.keys(MESSUNGEN)];
   if (argv.includes("--list")) { console.log(namen.join("\n")); return; }
   const port = Number(flag("--port"));
   erwarte(Number.isInteger(port) && port >= 1024 && port <= 65535, "--port <1024-65535> ist Pflicht (Port der eigenen Zweitinstanz), es gibt keinen Standardport.");
@@ -655,9 +700,8 @@ async function main(): Promise<void> {
   erwarte(unbekannt.length === 0, `Unbekanntes Motiv ${unbekannt.join(", ")}; bekannt: ${namen.join(", ")}`);
   // Die Messläufe laufen nur, wenn sie genannt sind.
   const dran = namen.filter((n) => (nur ? nur.includes(n) : aufnahmen.includes(n)));
-  const messen = dran.filter((n) => n in MESSMODELLE);
-  erwarte(messen.length === 0 || dran.length === 1, "Ein Messlauf läuft allein (messung-a oder messung-b), sonst reicht die Frist nicht.");
-  if (messen[0]) modell = MESSMODELLE[messen[0]] as string;
+  const messen = dran.filter((n) => n in MESSUNGEN);
+  erwarte(messen.length === 0 || dran.length === 1, "Ein Messlauf läuft allein (messung-kurz oder messung), sonst reicht die Frist nicht.");
   // Ein liegengebliebenes Bild eines früheren Laufs sähe nach Erfolg aus.
   for (const n of dran) for (const f of [`${n}.png`, `${n}.json`, ...(n === SEQUENZ.name ? [n] : [])]) rmSync(join(cwd(), OUT_DIR, f), { recursive: true, force: true });
   const build = buildHerkunft(pluginDatei("main.js"), join(cwd(), "main.js"));
@@ -693,7 +737,7 @@ async function main(): Promise<void> {
       await szene(cdp, `${LISTING}/notes`);
       for (const name of dran) {
         try {
-          if (name in MESSMODELLE) await messung(cdp, name, env.LISTING_DIAGNOSE ?? join(cwd(), OUT_DIR));
+          if (name in MESSUNGEN) await messung(cdp, name);
           else if (name === SEQUENZ.name) console.log(`  ✓ ${await sequenz(cdp, herkunft as Herkunft)}`);
           else {
             const motiv = MOTIVE.find((m) => m.name === name) as Motiv<Cdp>;
@@ -708,6 +752,7 @@ async function main(): Promise<void> {
           fehler++;
           console.log(`  ✗ ${name}: ${(e as Error).message}`);
           if (env.LISTING_DIAGNOSE) await capture(cdp).then((b) => writeFileSync(join(env.LISTING_DIAGNOSE as string, `${name}.png`), b)).catch(() => undefined);
+          if (e instanceof ErkennungsFehler) break; // Die übrigen Motive läsen mit demselben Fehler.
         }
       }
     } finally {
