@@ -63,7 +63,7 @@ State: default theme in dark, zoom 1, four image pixels per CSS pixel, no ribbon
 | `vorher` | `Watering schedule` as a note. |
 | `nachher` | `Tasks/This week.md`, created by Koda after **Write** and opened by it. |
 | `bedienung` | The dialog that asks before `Tasks/This week.md` is created: path, full list, **Cancel** and **Write**, inside the window. |
-| `kontext` | The Context tab in mode Note with at least three chips. |
+| `kontext` | The Context tab with at least three chips: mode Note on desktop; mode Workspace with three open notes on the phone, where mode Note finds no active note while Koda is the open tab. |
 | `aenderungen` | **Review changes** for a replacement in `Tasks/This week.md`, including the dialog heading. |
 | `laeufe` | Three or four saved runs (create, replace, remembered line) with nothing truncated on desktop. The driver empties the snapshot folder of the throwaway vault first. |
 | `skill` | A skill note (desktop only). |

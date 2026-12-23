@@ -418,7 +418,8 @@ const VORLAGEN: Vorlage[] = [
   {
     name: "kontext", hauptstelle: ".koda-ctx-chip-label",
     async stelle(cdp, mobil) {
-      await grundzustand(cdp, "note");
+      // Am Telefon ist Koda ein Tab im Hauptbereich: der Modus „Note“ findet dort keine aktive Notiz. Er zeigt stattdessen die offenen Tabs.
+      await grundzustand(cdp, mobil ? "workspace" : "note");
       await cdp.evaluate(`
         ${BLATT_JS}
         await leaf.openFile(app.vault.getAbstractFileByPath("Garden/Garden plan.md"));
@@ -427,6 +428,11 @@ const VORLAGEN: Vorlage[] = [
         return true;
       `);
       await closeExtraLeaves(cdp);
+      if (mobil) await cdp.evaluate(`
+        for (const pfad of ["Garden/Watering schedule.md", "Garden/Tomatoes.md"]) await app.workspace.getLeaf("tab").openFile(app.vault.getAbstractFileByPath(pfad));
+        await new Promise((r) => setTimeout(r, 600));
+        return true;
+      `);
       // Am Desktop bleibt Koda, wo es ab Werk steht: in der rechten Seitenleiste.
       if (!mobil) await setWindowSize(cdp, 1100, 720);
       await cdp.evaluate(`await ${P}.activateView(); await new Promise((r) => setTimeout(r, 900)); return true;`);
