@@ -18,7 +18,7 @@ Three things ask first even inside the Koda folder. Deleting a note, because it 
 
 One limit to know: a symlink inside the Koda folder that points out of the vault counts as part of the Koda folder. Koda writes through it without asking, because the rule reads the path as it stands, and Koda cannot create such a link itself, only you can.
 
-What Koda will never do: run programs or touch anything outside your vault. There is no terminal access and no background work; Koda acts only when you ask.
+Koda's own tools never run programs and never touch anything outside your vault (apart from the symlink case above). A tool that another plugin lends Koda can reach further; the approval dialog says when a write leaves the vault. There is no terminal access, and Koda's agent only works on a question you sent.
 
 ## Compaction: shortening without forgetting what you said
 
