@@ -57,6 +57,8 @@ const FRAGE = "Which bed needs water most? Answer in one short sentence.";
 const AUFTRAG_KURZ = `Make a tiny watering checklist from my garden notes, no heading, under 20 characters per line. Save it to ${PFAD} and open it.`;
 const FRAGE_KURZ = "Which bed is thirstiest? Reply in under five words.";
 const AENDERUNG = `In ${PFAD}, change Bed B to three times a week.`;
+/** Für die Prüfansicht: die Kachel im Store fasst nur rund 160 px Breite, die Vorlage `extra/this-week.md` hat kurze Zeilen. */
+const KURZE_AENDERUNG = `In ${PFAD}, change B to 3x.`;
 const MERKEN = "Remember that I water in the morning.";
 const LESEN = ["read_note", "search_notes", "list_notes"];
 /** Ab hier beginnt kein neuer Anlauf mehr; messlauf.sh bricht bei 900 s ab. */
@@ -436,7 +438,7 @@ const VORLAGEN: Vorlage[] = [
     name: "vorher", hauptstelle: ".markdown-preview-view li",
     async stelle(cdp, mobil) {
       await grundzustand(cdp);
-      const box = await notizBlatt(cdp, "Garden/Watering schedule.md", mobil, 360);
+      const box = await notizBlatt(cdp, "Garden/Watering schedule.md", mobil, 420);
       await textSteht(cdp, ["Bed A", "Bed B", "Bed C"]);
       return box;
     },
@@ -473,7 +475,7 @@ const VORLAGEN: Vorlage[] = [
       `);
       await closeExtraLeaves(cdp);
       if (mobil) await cdp.evaluate(`
-        for (const pfad of ["Garden/Watering schedule.md", "Garden/Tomatoes.md"]) await app.workspace.getLeaf("tab").openFile(app.vault.getAbstractFileByPath(pfad));
+        for (const pfad of ["Garden/Tomatoes.md", "Garden/Watering schedule.md"]) await app.workspace.getLeaf("tab").openFile(app.vault.getAbstractFileByPath(pfad));
         await new Promise((r) => setTimeout(r, 600));
         return true;
       `);
@@ -495,12 +497,12 @@ const VORLAGEN: Vorlage[] = [
         await grundzustand(cdp);
         await lege(cdp, PFAD, readFileSync(join(cwd(), LISTING, "extra/this-week.md"), "utf-8"));
         const box = await kodaBlatt(cdp, 360, 520, mobil);
-        await frage(cdp, AENDERUNG);
+        await frage(cdp, KURZE_AENDERUNG);
         const dialog = await aufDialog(cdp, { art: "pruefen", pfad: PFAD });
         await sleep(600);
         const text = await cdp.evaluate<string>(`return ${DIALOG}.innerText;`);
-        erwarte(/Bed B/.test(text) && /three|\b3\b/i.test(text), "die Änderung steht nicht im Dialog");
-        await merke(cdp, name, n, AENDERUNG, { dialog: { titel: dialog.titel, intro: dialog.intro } });
+        erwarte(/3x/.test(text), "die Änderung steht nicht im Dialog");
+        await merke(cdp, name, n, KURZE_AENDERUNG, { dialog: { titel: dialog.titel, intro: dialog.intro } });
         // Der Dialog sitzt mittig im ganzen Fenster und ragt über den Inhalt des Blatts: der Ausschnitt beginnt über seiner Überschrift.
         const oben = await cdp.evaluate<number>(`return ${DIALOG}.getBoundingClientRect().top;`);
         const y = Math.max(0, Math.min(box.y, Math.floor(oben) - 8));
