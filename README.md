@@ -78,6 +78,12 @@ A plugin command in a vault that is not the default vault is only reached with `
 | `koda-agent:datetime` | | Reads: date and time as Koda sees them |
 | `koda-agent:context-mode` | `mode=off`, `workspace`, `note`, `tabs` or `vault`; `dry-run` | Sets which context goes along with the next question of the current conversation |
 | `koda-agent:context-add` | `path=` or `file=`; `dry-run` | Adds one note to the context list of the current conversation |
+| `koda-agent:search` | `query=` | Reads: the search tool of Koda, names, text and meaning |
+| `koda-agent:context-remove` | `path=` or `file=`; `dry-run` | Takes one note off the context list |
+| `koda-agent:context-folder` | `folder=`; `dry-run` | Adds the notes of a folder to the context list |
+| `koda-agent:context-reset` | `dry-run` | Drops everything chosen by hand in the context |
+| `koda-agent:context-depth` | `depth=`; `dry-run` | Sets the link depth of the conversation |
+| `koda-agent:task-choose` | `name=`; `dry-run` | Chooses the task of the conversation; without `name` none |
 
 `folder=` names a folder from the vault root (`folder=/` or `all` is the whole vault). `direct` lists only the notes directly in the folder. `where=` takes JSON such as `[{"field":"status","op":"=","value":"done"}]`; `op` is `=`, `!=`, `contains`, `exists` or `missing`. `path=` is an exact path from the vault root, `file=` is resolved like a wikilink.
 

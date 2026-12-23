@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- A plugin API that lets another plugin hand a conversation over to Koda: it lands in the input field with the model and endpoint named above it; nothing is sent until you send it.
+- CLI actions `search`, `context-remove`, `context-folder`, `context-reset`, `context-depth` and `task-choose`.
+- All side views: command "Open sidebar".
+
+### Changed
+
+- Every round of a run is written to the conversation as it happens, so a restart in the middle keeps what Koda already did.
+- Text is only sent to the endpoint you chose; if it is unavailable, nothing is sent.
+
+### Fixed
+
+- Written text no longer contains non-breaking hyphens you did not already have.
+- Notes found by search, listing, workspace, earlier rounds and handed-over conversations now count for the LLM Lab's folder exclusion.
+
 ## [0.48.3] — 2026-12-23
 
 ### Changed
