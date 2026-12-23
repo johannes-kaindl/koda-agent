@@ -31,4 +31,4 @@ The pages below follow [Diátaxis](https://diataxis.fr/): learning something, do
 
 ---
 
-`SMOKE.md` in this folder is the maintainer's release smoke checklist, not user documentation.
+`SMOKE.md` in this folder is the maintainer's release smoke checklist, not user documentation. [`internal/measurements.md`](internal/measurements.md) records the measurements behind some defaults, also for maintainers (in German).
