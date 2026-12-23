@@ -1,7 +1,7 @@
 import { Window } from "happy-dom";
 import { describe, expect, it } from "vitest";
 
-import { dialogPruefen, ErkennungsFehler } from "../scripts/listing-dialog";
+import { bestaetigung, dialogPruefen, ErkennungsFehler, liesDialog } from "../scripts/listing-dialog";
 
 const PFAD = "Tasks/This week.md";
 
@@ -62,6 +62,20 @@ describe("Dialogerkennung des Aufnahme-Treibers", () => {
     ["kein Dialog", "<div></div>"],
   ])("meldet %s als Fehler der Erkennung", async (_was, html) => {
     expect(await fehler(html)).toBeInstanceOf(ErkennungsFehler);
+  });
+
+  it("bestätigt die Rückfrage vor dem Schreiben ins Gedächtnis", async () => {
+    const a = await liesDialog(mitten(freigabe("Koda wants to append: Koda/Memory.md")));
+    expect(bestaetigung(a, "Koda/Memory.md")).toBe("freigabe");
+  });
+
+  it.each([
+    ["eine andere Notiz", freigabe("Koda wants to append: Garden/Tomatoes.md")],
+    ["Löschen", freigabe("Koda wants to delete a note")],
+    ["die Prüfung einer anderen Notiz", pruefung(PFAD)],
+  ])("bestätigt nicht %s", async (_was, html) => {
+    const a = await liesDialog(mitten(html));
+    expect(() => bestaetigung(a, "Koda/Memory.md")).toThrow("Unerwarteter Dialog");
   });
 
   it("gibt das HTML des unverstandenen Dialogs mit", async () => {

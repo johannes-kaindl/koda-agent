@@ -53,10 +53,28 @@ export function urteil(a: Abzug, ziel: Ziel): void {
   if (a.vorschau === null) throw new ErkennungsFehler("Freigabe ohne Vorschau (kein pre)", a.html);
 }
 
-/** Den offenen Dialog lesen und gegen das Ziel halten. */
-export async function dialogPruefen(cdp: { evaluate<T>(js: string): Promise<T> }, ziel: Ziel): Promise<Abzug> {
+/** Darf der Treiber den Dialog bestätigen? Nur Freigabe oder Änderungsprüfung für genau `pfad`; Verschieben und Löschen nie. */
+export function bestaetigung(a: Abzug, pfad: string): "freigabe" | "pruefung" {
+  const daneben = (): Error => new Error(`Unerwarteter Dialog neben ${pfad}: ${JSON.stringify(a.pruefung ? a.intro : a.titel)}`);
+  if (a.pruefung) {
+    if (!a.intro.includes(pfad)) throw daneben();
+    return "pruefung";
+  }
+  const m = SCHREIBEN.exec(a.titel);
+  if (!m && !ANDERES.test(a.titel)) throw new ErkennungsFehler(`unbekannter Dialog mit Titel ${JSON.stringify(a.titel)}`, a.html);
+  if (m?.[2] !== pfad) throw daneben();
+  return "freigabe";
+}
+
+export async function liesDialog(cdp: { evaluate<T>(js: string): Promise<T> }): Promise<Abzug> {
   const a = await cdp.evaluate<Abzug | null>(`const d = ${DIALOG}; return d ? (${abzugVon.toString()})(d) : null;`);
   if (!a) throw new ErkennungsFehler("kein Dialog unter .modal-container .modal", "");
+  return a;
+}
+
+/** Den offenen Dialog lesen und gegen das Ziel halten. */
+export async function dialogPruefen(cdp: { evaluate<T>(js: string): Promise<T> }, ziel: Ziel): Promise<Abzug> {
+  const a = await liesDialog(cdp);
   urteil(a, ziel);
   return a;
 }

@@ -33,7 +33,7 @@ import type { Schritt } from "../../../tools/obsidian-cdp/sequenz.js";
 import { aufnehmen, ergebnisSchreiben, tasteSenden } from "../../../tools/obsidian-cdp/sequenz-aufnahme.js";
 import { capture, setWindowSize, type Rect } from "../../../tools/obsidian-cdp/shot.js";
 import { buildHerkunft, stagingVaultDir } from "../../../tools/obsidian-cdp/vault.js";
-import { type Abzug, DIALOG, dialogPruefen, ErkennungsFehler, type Ziel } from "./listing-dialog.js";
+import { type Abzug, bestaetigung, DIALOG, dialogPruefen, ErkennungsFehler, liesDialog, type Ziel } from "./listing-dialog.js";
 
 const PLUGIN_ID = "koda-agent";
 const REPO_NAME = "koda-agent";
@@ -238,6 +238,13 @@ const laufStand = (cdp: Cdp): Promise<Lauf> => cdp.evaluate<Lauf>(`
 
 const ablage = (): string => env.LISTING_DIAGNOSE ?? join(cwd(), OUT_DIR);
 
+/** Von einem unverstandenen Dialog bleibt das HTML in der Diagnose. */
+function festhalten(e: unknown): void {
+  if (!(e instanceof ErkennungsFehler) || !e.html) return;
+  mkdirSync(ablage(), { recursive: true });
+  writeFileSync(join(ablage(), "dialog-unbekannt.html"), e.html);
+}
+
 /** Auf den Dialog warten und ihn gegen das Ziel halten; endet der Lauf ohne ihn, ist das ein Fehlschlag des Modells. */
 async function aufDialog(cdp: Cdp, ziel: Ziel): Promise<Abzug> {
   const r = await pollUntil<string>(cdp, `
@@ -254,10 +261,7 @@ async function aufDialog(cdp: Cdp, ziel: Ziel): Promise<Abzug> {
     }
     return await dialogPruefen(cdp, ziel);
   } catch (e) {
-    if (e instanceof ErkennungsFehler) {
-      mkdirSync(ablage(), { recursive: true });
-      writeFileSync(join(ablage(), "dialog-unbekannt.html"), e.html);
-    }
+    festhalten(e);
     throw e;
   }
 }
@@ -268,6 +272,32 @@ async function aufEnde(cdp: Cdp): Promise<Lauf> {
   const s = await laufStand(cdp);
   erwarte(s.fehler.length === 0, `Fehler im Chat: ${s.fehler.join(" | ")}`);
   return s;
+}
+
+/**
+ * Bis zum Laufende jeden Dialog zu `pfad` bestätigen. Ob und wann Koda fragt, hängt am Lauf: ins Gedächtnis schreibt es ohne
+ * Rückfrage, außer es hat im selben Lauf Notizen gelesen.
+ */
+async function bisEnde(cdp: Cdp, pfad: string): Promise<Lauf> {
+  for (let i = 0; i < 5; i++) {
+    const r = await pollUntil<string>(cdp, `
+      if (${DIALOG}) return "dialog";
+      return ${P}.busy ? null : "ende";
+    `, FRIST_LAUF_MS, 200);
+    if (r === "ende") return aufEnde(cdp);
+    erwarte(r === "dialog", "Lauf endet nicht");
+    await sleep(400);
+    let art: "freigabe" | "pruefung";
+    try {
+      art = bestaetigung(await liesDialog(cdp), pfad);
+    } catch (e) {
+      festhalten(e);
+      throw e;
+    }
+    await cdp.evaluate(art === "freigabe" ? `${WRITE}.click(); return true;` : `${DIALOG}.querySelector(".modal-button-container button.mod-cta").click(); return true;`);
+    erwarte(await pollUntil<boolean>(cdp, `return !${DIALOG};`, 5_000, 100), "der bestätigte Dialog schließt nicht");
+  }
+  throw new Error(`mehr als fünf Rückfragen zu ${pfad} in einem Lauf`);
 }
 
 const kurz = (s: Lauf): string => s.werkzeuge.map((w) => `${w.name}(${String(w.args.path ?? w.args.query ?? w.args.folder ?? "")})`).join(", ") || "keine";
@@ -482,17 +512,15 @@ const VORLAGEN: Vorlage[] = [
         await cdp.evaluate(`await ${P}.newChat(); return true;`);
         await frage(cdp, AENDERUNG);
         await aufDialog(cdp, { art: "pruefen", pfad: PFAD });
-        await sleep(400);
-        await cdp.evaluate(`${DIALOG}.querySelector(".modal-button-container button.mod-cta").click(); return true;`);
-        await aufEnde(cdp);
+        await bisEnde(cdp, PFAD);
 
         await cdp.evaluate(`await ${P}.newChat(); return true;`);
         await frage(cdp, MERKEN);
-        const s = await aufEnde(cdp);
-        erwarte(s.werkzeuge.some((w) => w.name === "save_memory"), `save_memory fehlt: ${kurz(s)}`);
+        const s = await bisEnde(cdp, "Koda/Memory.md");
+        erwarte(s.werkzeuge.some((w) => w.name === "save_memory" && !w.ergebnis.startsWith("ERROR:")), `save_memory fehlt: ${kurz(s)}`);
 
         // Breit genug, dass Datum und Text jeder Zeile ganz dastehen.
-        const box = await kodaBlatt(cdp, 720, 480, mobil);
+        const box = await kodaBlatt(cdp, 920, 480, mobil);
         await cdp.evaluate(`${P}.openRuns(); return true;`);
         erwarte(await pollUntil<boolean>(cdp, `return (${DIALOG}?.innerText ?? "").includes("This week");`, 10_000, 250), "die Liste der Läufe nennt This week nicht");
         await sleep(500);
