@@ -55,6 +55,8 @@ The pictures for the Obsidian store and the README clip are composed in clipwerk
 
 **The answers are real.** Unlike `shots.ts`, no stub is involved: Koda talks to a model in LM Studio, `qwen/qwen4-35b-a3b` (another one with `KODA_MODELL`). The driver loads the model, unloads only what it loaded, and aborts if another language model is loaded. A small pass-through on localhost adds the CORS headers (LM Studio's CORS stays as it is); requests and answers are not changed. No answer is edited: if one misses its check, the driver asks again and records the number of attempts in `out/listing/modell.json`.
 
+On the phone the request asks for lines under 20 characters and the question for under five words (`ergebnis-mobil`, `bedienung-mobil`, `nachher-mobil`): the enlarged inset over the phone holds only about 250 px of width.
+
 State: default theme in dark, zoom 1, four image pixels per CSS pixel, no ribbon, no status bar, no notices. Koda sits as the only leaf in a narrow window (a user can drag it there); the Context picture leaves it in the right sidebar. Phone recordings use Obsidian's mobile emulation at 440 × 956; the model runs on the same Mac, so they say nothing about a model on a phone. The vault holds the short notes from `fixture/listing/` and is put back afterwards.
 
 | Recording | Must show |

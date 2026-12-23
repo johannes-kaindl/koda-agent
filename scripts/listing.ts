@@ -53,6 +53,9 @@ const KONTEXTLAENGE = 16384;
 const PFAD = "Tasks/This week.md";
 const AUFTRAG = `Make a short watering checklist from my garden notes. Save it to ${PFAD} and open it.`;
 const FRAGE = "Which bed needs water most? Answer in one short sentence.";
+/** Am Telefon fasst die Lupe über dem Bild nur rund 250 px Breite: dort müssen Zeilen und Antwort kurz sein. */
+const AUFTRAG_KURZ = `Make a tiny watering checklist from my garden notes, no heading, under 20 characters per line. Save it to ${PFAD} and open it.`;
+const FRAGE_KURZ = "Which bed is thirstiest? Reply in under five words.";
 const AENDERUNG = `In ${PFAD}, change Bed B to three times a week.`;
 const MERKEN = "Remember that I water in the morning.";
 const LESEN = ["read_note", "search_notes", "list_notes"];
@@ -316,13 +319,19 @@ async function dialogPasst(cdp: Cdp, box: Rect): Promise<void> {
 }
 
 /** Frage nach der Checkliste stellen, bis der Schreibdialog für genau `PFAD` offen ist. */
-async function bisDialog(cdp: Cdp): Promise<{ eintraege: string[]; dialog: { titel: string; vorschau: string } }> {
-  await frage(cdp, AUFTRAG);
+async function bisDialog(cdp: Cdp, auftrag = AUFTRAG): Promise<{ eintraege: string[]; dialog: { titel: string; vorschau: string } }> {
+  await frage(cdp, auftrag);
   const a = await aufDialog(cdp, { art: "anlegen", pfad: PFAD });
   const text = a.vorschau ?? "";
   const eintraege = text.split("\n").filter((z) => /^\s*[-*] /.test(z));
   erwarte(eintraege.length >= 2, `Vorschau ohne Liste: ${JSON.stringify(text.slice(0, 120))}`);
   return { eintraege, dialog: { titel: a.titel, vorschau: text } };
+}
+
+/** Listenzeilen ohne Kästchen und Fettung: mehr als 24 Zeichen passen am Telefon nicht in die Lupe. */
+function kurzeZeilen(eintraege: string[]): void {
+  const lang = eintraege.map((z) => z.replace(/^\s*[-*] (\[.\] )?/, "").replaceAll("**", "")).filter((z) => z.length > 24);
+  erwarte(lang.length === 0, `Zeilen zu lang für das Telefonbild: ${lang.join(" | ")}`);
 }
 
 const WRITE = `[...document.querySelectorAll(".modal-container button")].find((b) => b.textContent.trim() === "Write")`;
@@ -388,10 +397,12 @@ const VORLAGEN: Vorlage[] = [
       return mitAnlaeufen(name, 5, async (n) => {
         await grundzustand(cdp);
         const box = await kodaBlatt(cdp, 360, 460, mobil);
-        const { dialog } = await bisDialog(cdp);
+        const auftrag = mobil ? AUFTRAG_KURZ : AUFTRAG;
+        const { dialog, eintraege } = await bisDialog(cdp, auftrag);
+        if (mobil) kurzeZeilen(eintraege);
         await sleep(500);
         await dialogPasst(cdp, box);
-        await merke(cdp, name, n, AUFTRAG, { dialog });
+        await merke(cdp, name, n, auftrag, { dialog });
         return box;
       });
     },
@@ -402,10 +413,11 @@ const VORLAGEN: Vorlage[] = [
       return mitAnlaeufen(name, 5, async (n) => {
         await grundzustand(cdp);
         const box = await kodaBlatt(cdp, 360, 640, mobil);
-        await frage(cdp, FRAGE);
+        const gefragt = mobil ? FRAGE_KURZ : FRAGE;
+        await frage(cdp, gefragt);
         const s = await aufEnde(cdp);
         erwarte(s.werkzeuge.some((w) => LESEN.includes(w.name) && !w.ergebnis.startsWith("ERROR:")), `ohne gelesene Notiz: ${kurz(s)}`);
-        erwarte(s.antwort.length > 10 && s.antwort.length <= 320, `Antwort mit ${s.antwort.length} Zeichen`);
+        erwarte(s.antwort.length >= 4 && s.antwort.length <= (mobil ? 30 : 320), `Antwort mit ${s.antwort.length} Zeichen`);
         const lage = await cdp.evaluate<{ sichtbar: boolean; spanne: number }>(`
           const log = [...document.querySelectorAll(".koda-log")].find((e) => e.getBoundingClientRect().width > 1);
           const l = log.getBoundingClientRect();
@@ -415,7 +427,7 @@ const VORLAGEN: Vorlage[] = [
         erwarte(lage.sichtbar, "Frage und Antwort passen nicht zusammen in den Verlauf");
         // Das Store-Bild schneidet 360 × 480 px aus: Frage bis Antwort müssen hineinpassen.
         erwarte(mobil || lage.spanne <= 470, `Frage bis Antwort ${lage.spanne} px, der Ausschnitt fasst 480`);
-        await merke(cdp, name, n, FRAGE);
+        await merke(cdp, name, n, gefragt);
         return box;
       });
     },
@@ -435,10 +447,12 @@ const VORLAGEN: Vorlage[] = [
       return mitAnlaeufen(name, 5, async (n) => {
         await grundzustand(cdp);
         await kodaBlatt(cdp, 340, 408, mobil);
-        await bisDialog(cdp);
+        const auftrag = mobil ? AUFTRAG_KURZ : AUFTRAG;
+        const { eintraege } = await bisDialog(cdp, auftrag);
+        if (mobil) kurzeZeilen(eintraege);
         await cdp.evaluate(`${WRITE}.click(); return true;`);
         await nachSchreiben(cdp);
-        await merke(cdp, name, n, AUFTRAG);
+        await merke(cdp, name, n, auftrag);
         const box = await notizBlatt(cdp, PFAD, mobil, 360);
         await textSteht(cdp, ["Bed"]);
         return box;
