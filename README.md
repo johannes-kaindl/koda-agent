@@ -4,7 +4,7 @@
 
 **A companion in your Obsidian vault: a chat sidebar that searches, reads and writes your notes, and asks before it touches anything of yours.**
 
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://github.com/johannes-kaindl/koda-agent/blob/main/LICENSE) [![Release](https://img.shields.io/github/v/release/johannes-kaindl/koda-agent)](https://github.com/johannes-kaindl/koda-agent/releases/latest) ![Obsidian](https://img.shields.io/badge/obsidian-1.15.1%2B%20%C2%B7%20desktop%20%26%20mobile-7c3aed)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://github.com/johannes-kaindl/koda-agent/blob/main/LICENSE) [![Release](https://img.shields.io/github/v/release/johannes-kaindl/koda-agent)](https://github.com/johannes-kaindl/koda-agent/releases/latest) ![Obsidian](https://img.shields.io/badge/obsidian-1.16.2%2B%20%C2%B7%20desktop%20%26%20mobile-7c3aed)
 
 Koda runs against an OpenAI-compatible model you choose, typically one on your own machine ([LM Studio](https://lmstudio.ai), Ollama), so your notes do not have to leave it. Everything that steers Koda — its instructions, its memory, its skills — is a Markdown note you can read and edit.
 
@@ -29,7 +29,7 @@ Ask for a checklist, read the dialog, press **Write**. Recorded with a local mod
 
 ## Requirements
 
-- **Obsidian 1.15.1** or newer, desktop or mobile.
+- **Obsidian 1.16.2** or newer, desktop or mobile.
 - **An OpenAI-compatible chat endpoint with a tool-calling model**: a local server (LM Studio, Ollama, …) or a hosted provider with an API key. Models without native tool calling work through a text fallback, less reliably.
 - **Claude (Anthropic API)** works through the [LLM Endpoint Manager](https://github.com/johannes-kaindl/llm-endpoint-manager): install it, add a Claude endpoint there, and switch on **Take endpoints from the LLM Endpoint Manager** in Koda's settings. Off by default; without the manager nothing changes.
 - **A local server needs CORS switched on** (LM Studio: *Enable CORS*, or `lms server start --cors`; Ollama: `OLLAMA_ORIGINS`). The connection test passes without it, the chat does not; Koda names this case when it happens.
@@ -63,7 +63,7 @@ The [Getting started](https://github.com/johannes-kaindl/koda-agent/blob/main/do
 
 ## Command line
 
-Koda adds a few commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and Koda needs 1.15.1 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. **No command writes into your vault**: what Koda asks you about before writing is not offered here, and neither is asking the model a question.
+Koda adds a few commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and Koda needs 1.16.2 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. **No command writes into your vault**: what Koda asks you about before writing is not offered here, and neither is asking the model a question.
 
 A plugin command in a vault that is not the default vault is only reached with `vault=<name>` **in front of** the command; without it the CLI answers `Error: Command … not found`. The CLI's exit code is 0 even for an error: read `ok` in the `format=json` answer. [`obsidian-shell run`](https://github.com/johannes-kaindl/obsidian-shell) turns a failed call into exit code 20.
 

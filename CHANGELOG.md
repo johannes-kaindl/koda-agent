@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Requires Obsidian 1.16.2 or later.
+
+### Fixed
+
+- Docs: say that a tool lent by another plugin can reach outside the vault, and that saved previous states cover Koda's own note tools.
+
 ## [0.48.2] — 2026-12-23
 
 ### Changed

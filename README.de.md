@@ -4,7 +4,7 @@
 
 **Ein Begleiter in deinem Obsidian-Vault: eine Chat-Seitenleiste, die deine Notizen durchsucht, liest und schreibt, und fragt, bevor sie etwas von dir anfasst.**
 
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://github.com/johannes-kaindl/koda-agent/blob/main/LICENSE) [![Release](https://img.shields.io/github/v/release/johannes-kaindl/koda-agent)](https://github.com/johannes-kaindl/koda-agent/releases/latest) ![Obsidian](https://img.shields.io/badge/obsidian-1.15.1%2B%20%C2%B7%20desktop%20%26%20mobile-7c3aed)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://github.com/johannes-kaindl/koda-agent/blob/main/LICENSE) [![Release](https://img.shields.io/github/v/release/johannes-kaindl/koda-agent)](https://github.com/johannes-kaindl/koda-agent/releases/latest) ![Obsidian](https://img.shields.io/badge/obsidian-1.16.2%2B%20%C2%B7%20desktop%20%26%20mobile-7c3aed)
 
 Koda arbeitet mit einem OpenAI-kompatiblen Modell deiner Wahl, typischerweise einem auf deinem eigenen Rechner ([LM Studio](https://lmstudio.ai), Ollama) — deine Notizen müssen ihn dann nicht verlassen. Alles, was Koda steuert — seine Anweisung, sein Gedächtnis, seine Skills —, ist eine Markdown-Notiz, die du lesen und ändern kannst.
 
@@ -28,7 +28,7 @@ Nach einer Checkliste fragen, den Dialog lesen, **Write** drücken. Aufgenommen 
 
 ## Voraussetzungen
 
-- **Obsidian 1.15.1** oder neuer, Desktop oder Mobil.
+- **Obsidian 1.16.2** oder neuer, Desktop oder Mobil.
 - **Ein OpenAI-kompatibler Chat-Endpunkt mit einem Modell, das Werkzeuge aufrufen kann**: ein lokaler Server (LM Studio, Ollama, …) oder ein gehosteter Anbieter mit API-Schlüssel. Modelle ohne natives Tool-Calling gehen über einen Text-Fallback, weniger zuverlässig.
 - **Ein lokaler Server braucht eingeschaltetes CORS** (LM Studio: *Enable CORS* oder `lms server start --cors`; Ollama: `OLLAMA_ORIGINS`). Der Verbindungstest geht auch ohne, der Chat nicht; Koda benennt diesen Fall, wenn er eintritt.
 - *Optional:* [Vault Retrieval](https://github.com/johannes-kaindl/vault-rag) mit indiziertem Vault — für die Suche nach Bedeutung, den Kontext-Modus **Vault** und das Werkzeug `related_notes`.
@@ -61,7 +61,7 @@ Die Anleitung [Getting started](https://github.com/johannes-kaindl/koda-agent/bl
 
 ## Kommandozeile
 
-Koda ergänzt Obsidians Kommandozeile um einige Befehle (sie muss in Obsidians allgemeinen Einstellungen eingeschaltet sein; es gibt sie seit Obsidian 1.12.2, Koda braucht ohnehin 1.15.1). Sie laufen als `obsidian <befehl>`, arbeiten mit der laufenden Desktop-App und antworten auf Englisch. **Kein Befehl schreibt in deinen Vault**: Was Koda dich vor dem Schreiben fragt, gibt es hier nicht, und eine Frage ans Modell auch nicht.
+Koda ergänzt Obsidians Kommandozeile um einige Befehle (sie muss in Obsidians allgemeinen Einstellungen eingeschaltet sein; es gibt sie seit Obsidian 1.12.2, Koda braucht ohnehin 1.16.2). Sie laufen als `obsidian <befehl>`, arbeiten mit der laufenden Desktop-App und antworten auf Englisch. **Kein Befehl schreibt in deinen Vault**: Was Koda dich vor dem Schreiben fragt, gibt es hier nicht, und eine Frage ans Modell auch nicht.
 
 Ein Plugin-Befehl in einem Vault, der nicht der Standard-Vault ist, wird nur mit `vault=<Name>` **vor** dem Befehl erreicht; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0: Lies `ok` in der Antwort mit `format=json`. [`obsidian-shell run`](https://github.com/johannes-kaindl/obsidian-shell) macht aus einem gescheiterten Aufruf den Exit-Code 20.
 
