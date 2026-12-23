@@ -26,7 +26,7 @@
  * ```bash
  * npm run build && npm run shots -- --setup          # Vault aus dem Fixture bauen (deployt main.js)
  * npm run shots -- --port <PORT> --vault koda-agent  # alles aufnehmen
- * npm run shots -- --port <PORT> --vault koda-agent --only hero.png
+ * npm run shots -- --port <PORT> --vault koda-agent --only confirm-write.png
  * npm run shots -- --list
  * ```
  *
@@ -64,22 +64,6 @@ type Schritt = { tool: string; args: Record<string, unknown> } | { text: string 
  *  im selben Text, deshalb `includes`, nicht Gleichheit). Je Szene zaehlt die Zahl der
  *  Werkzeug-Ergebnisse seit dieser Nachricht, welcher Schritt dran ist. */
 const SZENEN: { erkennung: string; schritte: Schritt[] }[] = [
-  {
-    erkennung: "needs the most attention",
-    schritte: [
-      { tool: "search_notes", args: { query: "Bed A" } },
-      { tool: "read_note", args: { path: "Garden/Watering schedule.md" } },
-      { tool: "read_note", args: { path: "Garden/Tomatoes.md" } },
-      {
-        text:
-          "**Bed A** needs the most attention this week:\n\n"
-          + "- **Water deeply** every second morning, and daily while it stays above 28 °C ([[Watering schedule]]).\n"
-          + "- **Remove the lower leaves** with yellow spots and keep the leaves dry when watering ([[Tomatoes]]).\n"
-          + "- **Mulch** once the soil is warm; it halves the watering.\n\n"
-          + "Beds B and C just follow the routine: beans and squash twice a week, lettuce every evening while the seedlings are small.",
-      },
-    ],
-  },
   {
     erkennung: "Watering this week",
     schritte: [
@@ -214,24 +198,12 @@ async function sidebarBox(cdp: Cdp): Promise<Rect | null> {
 
 interface Shot {
   name: string;
-  klasse: "hero" | "feature" | "detail";
+  klasse: "feature" | "detail";
   muss: string;
   run(cdp: Cdp, ctx: { stubUrl: string; port: number; vault: string | undefined }): Promise<{ rect: Rect | null; aus?: Cdp }>;
 }
 
 const SHOTS: Shot[] = [
-  {
-    name: "hero.png",
-    klasse: "hero",
-    muss: "Note open on the left, Koda's sidebar on the right with a question, three tool steps and a streamed answer with wikilinks",
-    async run(cdp, ctx) {
-      if (!(await grundzustand(cdp, ctx.stubUrl, "workspace", "Garden/Garden plan.md"))) return { rect: null };
-      await fragen(cdp, "Which bed needs the most attention this week?");
-      if (!(await idle(cdp))) return { rect: null };
-      await new Promise((r) => setTimeout(r, 600));
-      return { rect: { x: 0, y: 0, width: FENSTER_BREITE, height: FENSTER_HOEHE } };
-    },
-  },
   {
     name: "confirm-write.png",
     klasse: "feature",

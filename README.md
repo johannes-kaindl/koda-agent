@@ -8,7 +8,9 @@
 
 Koda runs against an OpenAI-compatible model you choose, typically one on your own machine ([LM Studio](https://lmstudio.ai), Ollama), so your notes do not have to leave it. Everything that steers Koda — its instructions, its memory, its skills — is a Markdown note you can read and edit.
 
-<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/hero.png" width="820" alt="A garden note open in Obsidian; in the Koda sidebar a question, three tool steps (search_notes, read_note twice) and an answer that links the notes it used"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/hero-clip.webp" width="800" alt="The Koda pane: Enter sends a request for a watering checklist from the garden notes, Koda searches the notes, a dialog shows the path and text of the new note, a click on Write creates it, and the note opens with the checklist"></p>
+
+Ask for a checklist, read the dialog, press **Write**. Recorded with a local model (`qwen/qwen4-35b-a3b` in LM Studio). The clip shortens the wait: in the recording the dialog appeared 16 s after Enter.
 
 ## Features
 

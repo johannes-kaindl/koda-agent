@@ -6,7 +6,7 @@ This folder holds the images that `README.md` and `README.de.md` embed. This fil
 
 | File | Class | Referenced by | Must show |
 |---|---|---|---|
-| `hero.png` | hero | README.md, README.de.md | A note open on the left, Koda's sidebar on the right: a question, the context line, three tool steps (`search_notes`, `read_note` twice) and a streamed answer with wikilinks |
+| `hero-clip.webp` | hero-video | README.md, README.de.md | The README clip from clipwerk (`plugins/koda-agent`, built with `bin/plugin-stueck koda-agent`) from the recording `checkliste/` (§ Store listing): the request for a watering checklist, Enter, the tool steps, the dialog before `Tasks/This week.md` is created, the click on **Write**, the new note. Each action is announced next to its place before it happens; the shortened wait is named below the image. 11.5 s, 1280 px wide, animated WebP. Not captured by `npm run shots`. |
 | `confirm-write.png` | feature | README.md, README.de.md | The confirmation dialog for a write outside the Koda folder: action and path in the title, the full text, **Cancel** / **Write** |
 | `context-tab.png` | feature | README.md, README.de.md | The tab bar Chat / Context / Abilities and the Context tab in mode Note: mode dropdown, usage summary, link depth, the active note plus its linked notes as chips, the Manual section with its three add buttons |
 | `settings.png` | detail | README.md, README.de.md | Settings → Koda → Connection: the page title with its back arrow, an endpoint row with its model, checked (green mark, **Active**), **+ LM Studio** / **+ Ollama** / **Test**, the timeout |
@@ -25,13 +25,15 @@ Images are captured in a **second Obsidian instance** on its own port (profile, 
 npm run build && npm run shots -- --setup        # staging vault from docs/images/fixture/ (deploys main.js)
 # start the second instance on e.g. port 9329 with that vault, take the CDP lock for the port
 npm run shots -- --port 9329 --vault koda-agent  # all images
-npm run shots -- --port 9329 --vault koda-agent --only hero.png
+npm run shots -- --port 9329 --vault koda-agent --only confirm-write.png
 npm run shots:check                              # contract, files, embeds, budgets
 ```
 
 The scenery is `docs/images/fixture/` (shared with the GUI smoke; its `README.md` lists what the smoke needs from it). The `Garden/` notes exist for these images.
 
 ## Status
+
+**2026-12-23: the clip replaces `hero.png`** (clipwerk, Koda 0.48.2, Obsidian 1.15.1, a real local model); `hero.png` and its scene in `shots.ts` are gone. The entries below about `hero.png` are history.
 
 **2026-09-26: all four images captured** (Obsidian 1.14.2, second instance, Koda 0.17.0 + docs commit). Every image was looked at, not just measured.
 

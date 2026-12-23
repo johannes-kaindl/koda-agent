@@ -8,7 +8,9 @@
 
 Koda arbeitet mit einem OpenAI-kompatiblen Modell deiner Wahl, typischerweise einem auf deinem eigenen Rechner ([LM Studio](https://lmstudio.ai), Ollama) — deine Notizen müssen ihn dann nicht verlassen. Alles, was Koda steuert — seine Anweisung, sein Gedächtnis, seine Skills —, ist eine Markdown-Notiz, die du lesen und ändern kannst.
 
-<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/hero.png" width="820" alt="Eine Garten-Notiz in Obsidian; in Kodas Seitenleiste eine Frage, drei Werkzeugschritte (search_notes, zweimal read_note) und eine Antwort, die die benutzten Notizen verlinkt"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/hero-clip.webp" width="800" alt="Das Koda-Blatt (englische Oberfläche): Enter schickt die Bitte um eine Gießliste aus den Garten-Notizen, Koda durchsucht die Notizen, ein Dialog zeigt Pfad und Text der neuen Notiz, ein Klick auf „Write“ legt sie an, und die Notiz öffnet sich mit der Liste"></p>
+
+Nach einer Checkliste fragen, den Dialog lesen, **Write** drücken. Aufgenommen mit einem lokalen Modell (`qwen/qwen4-35b-a3b` in LM Studio). Der Clip kürzt die Wartezeit: In der Aufnahme erschien der Dialog 16 s nach Enter.
 
 ## Features
 
