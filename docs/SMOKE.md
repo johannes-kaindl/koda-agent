@@ -796,3 +796,7 @@ Zweitinstanz :9824, `--exclusive focus`, Obsidian 1.15.1 (die kopierte `.asar`),
 Gegenprobe (selber Tag, vier Mutationen zugleich: Lauf-Sicherung umgangen, „Versions of this file“ nicht registriert, „Enter sends“ ignoriert, Stil gegen die Durchstreichung entfernt): 141 grün · 3 rot (145, 147, 148) · 2 übersprungen · 2 nichts gemessen (144, 146: kein Lauf zum Zurückholen), von 148.
 
 Belegter Lauf 2026-12-05 (Obsidian 1.15.1, Zweitinstanz): 146 grün · 0 rot · 2 übersprungen · 0 nichts gemessen, von 148; davor am Stand `cfa2570` 141 · 0 · 2 · 0 von 143. Vault-Name über `SMOKE_VAULT` wählbar. Nicht gemessen: iPhone, Windows, echte Modelle, die Koda-Flächen mobil emuliert.
+
+## Belegter Lauf: 2026-12-24, Welle 50 — Rollen, gemeinsame Skills, Gesprächsverlauf auf obsidian-kit 0.167.0 (157 Punkte)
+
+155 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (254 s), Obsidian 1.16.2, Zweitinstanz Port 9921, Stand `3b47858` mit obsidian-kit 0.167.0 und code-kit 0.145.0. Übersprungen sind 1b (vault-retrieval ist im Testvault nicht installiert) und 96 (in diesem Layout nicht anwendbar), beide wie im Lauf davor. Keine neue Gegenprobe, die Punkte sind unverändert.
