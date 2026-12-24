@@ -376,6 +376,10 @@ const PUNKTE = [
   "148. Notiz-Befehle bei fokussierter eigener Seitenleiste: „Staende dieser Datei“ oeffnet die Notiz des Hauptbereichs, „Gesicherte Laeufe“ ist da, „Aktive Notiz“ traegt sie ein",
   "149. Modellzeile mit nicht erreichbarem Endpunkt: der Grund der Warnung steht sichtbar als Text unter der Zeile (.okit-model-bar-hint .okit-status-label); mit erreichbarem Endpunkt ist die Zeile versteckt",
   "150. Werkzeugschritt im Verlauf: Ausgang, Werkzeug und Ziel statt des deutschen Texts fuers Modell",
+  "151. Kontext-Tab: Abschnitt „History“ listet je Runde eine Zeile mit „Leave out“ und „Replace“",
+  "152. Verlauf: Runde weglassen - nach „Apply“ geht weder Frage noch Antwort dieser Runde ans Modell, die andere Runde bleibt",
+  "153. Verlauf: Runde durch eigenen Text ersetzen - der Text geht statt der Antwort ans Modell",
+  "154. Verlauf: „Restore“ schickt wieder die urspruengliche Antwort",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -604,6 +608,8 @@ async function main(): Promise<void> {
     await app.plugins.enablePlugin(${JSON.stringify(PLUGIN_ID)});
     return true;
   `);
+  // Seit dem Kit mit Sprungmenü ist „jump“ die Vorgabe der Einstellungsseite; die Punkte fahren die Unterseiten („pages“).
+  await cdp.evaluate(`const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]; p.settings.settingsLayout = "pages"; await p.saveSettings(); return true;`);
 
   // Ausserhalb des try, damit das `finally` sie auch nach einem Abbruch mitten im Lauf
   // zurueckschreiben kann — sonst bliebe der Vault mit toten Endpunkten stehen.
@@ -844,6 +850,7 @@ async function main(): Promise<void> {
       p.settings.endpoints = [{ url: ${JSON.stringify(fake.url)} }, { url: ${JSON.stringify(DEAD_A)} }];
       await p.saveSettings();
       app.setting.open();
+      app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
       app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
       return true;
     `);
@@ -1407,7 +1414,8 @@ async function main(): Promise<void> {
         p.settings.systemPromptOverride = "SMOKE-EIGENE-ANWEISUNG";
         await p.saveSettings();
         app.setting.open();
-        app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+        app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
         return true;
       `);
       // Das Fenster entsteht erst durch `open()` — vorher gibt es kein Target (wie Punkt 3).
@@ -1529,6 +1537,7 @@ async function main(): Promise<void> {
     // traegt er beide Abschnitte, die der Staging-Vault ueber sein Fixture immer hat?
     await cdp.evaluate(`
       app.setting.open();
+      app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
       app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
       return true;
     `);
@@ -1625,7 +1634,8 @@ async function main(): Promise<void> {
       const oeffneTab = async (): Promise<void> => {
         await cdp.evaluate(`
           app.setting.open();
-          app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+          app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
           return true;
         `);
         await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -2357,7 +2367,8 @@ async function main(): Promise<void> {
         const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
         if (p.views().length === 0) await p.activateView();
         app.setting.open();
-        app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+        app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
         return true;`);
       await new Promise((r) => setTimeout(r, 1200));
       settings121 = await attachTo("settings", port, vault);
@@ -4150,7 +4161,8 @@ async function main(): Promise<void> {
       if (r52.vorher) {
         detail52 = "smoke52-Dateien existieren schon (Rest eines abgebrochenen Laufs?) — nicht gemessen, bitte von Hand entfernen";
       } else {
-        const soll = "Ordner \u{1F5C2} und Koda Dashboard, Hex <0x0A> bleibt";
+        // Die Schreibwerkzeuge ersetzen schmale Leerzeichen (hier U+202F aus den Byte-Token) seit dem Kit durch gewöhnliche (54a387e5b).
+        const soll = "Ordner \u{1F5C2} und Koda Dashboard, Hex <0x0A> bleibt";
         const dekodiert = r52.text === soll;
         const abgelehnt = r52.kaputt?.ok === false && r52.kaputtDa === false && /<0xF0><0x9F>/.test(r52.kaputt.error ?? "");
         ok52 = r52.gut?.ok === true && dekodiert && abgelehnt;
@@ -4843,7 +4855,8 @@ async function main(): Promise<void> {
           const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
           if (p.views().length === 0) await p.activateView();
           app.setting.open();
-          app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+          app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
           return true;
         `);
         await new Promise((r) => setTimeout(r, 1200));
@@ -4893,7 +4906,8 @@ async function main(): Promise<void> {
           await p.saveSettings();
           if (p.views().length === 0) await p.activateView();
           app.setting.open();
-          app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+          app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
           return true;
         `);
         await new Promise((r) => setTimeout(r, 1200));
@@ -5080,7 +5094,8 @@ async function main(): Promise<void> {
         const P97 = "97. Werkzeugliste: jedes Beschreibungsfeld zeigt seinen Inhalt in ganzen Zeilen, keine halb abgeschnittene Zeile am unteren Rand, mindestens drei Zeilen hoch";
         let settings71: Cdp | null = null;
         try {
-          await cdp.evaluate(`app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); return true;`);
+          await cdp.evaluate(`app.setting.open(); app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); return true;`);
           await pause22(1200);
           settings71 = await attachTo("settings", port, vault);
           if (settings71 === null) { unmeasured(P71, "Einstellungsfenster nicht gefunden"); }
@@ -5147,7 +5162,8 @@ async function main(): Promise<void> {
                 { name: "read_note", description: "Kollision 76", parameters: { type: "object", properties: {}, required: [] }, writes: false },
               ], executeTool: async () => ({ ok: true, content: "x" }) } };
               app.plugins.plugins[${JSON.stringify(ALT76)}] = { api: { tools: () => [], executeTool: async () => ({ ok: true, content: "x" }) } };
-              app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+              app.setting.open(); app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
               return true;
             `);
             await pause22(1200);
@@ -5418,7 +5434,8 @@ async function main(): Promise<void> {
         // 105. Einstellungsgruppe „Links and images in answers“ (Kit `link-settings`): zwei Schalter, beide aus, ein Klick schreibt die Einstellung und zurück.
         const P105 = PUNKTE.find((n) => n.startsWith("107. "))!;
         try {
-          await cdp.evaluate(`app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); await new Promise((r) => setTimeout(r, 1500)); return true;`);
+          await cdp.evaluate(`app.setting.open(); app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].settings.settingsLayout = "pages";
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); await new Promise((r) => setTimeout(r, 1500)); return true;`);
           const sicht = await attachTo("settings", port, vault);
           if (!sicht) unmeasured(P105, "Einstellungsfenster nicht gefunden");
           else {
@@ -6375,6 +6392,99 @@ async function main(): Promise<void> {
         return true;
       `).catch(() => undefined);
     }
+
+      // --- 151-154. Verlauf im Kontext-Tab (Welle 50): Runde weglassen, ersetzen, wiederherstellen. Gemessen wird die Anfrage, die ans Modell geht (Stub). ---
+      {
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const [P151, P152, P153, P154] = [151, 152, 153, 154].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const hist = await startScriptedEndpoint((body) => {
+          const letzte = [...body.messages].reverse().find((m) => m.role === "user");
+          const text = JSON.stringify(letzte?.content ?? "");
+          return { content: text.includes("Frage-eins") ? "ANTWORT-EINS" : text.includes("Frage-zwei") ? "ANTWORT-ZWEI" : "ANTWORT-SONST" };
+        });
+        const vorher = await cdp.evaluate<{ endpoints: Settings["endpoints"] }>(`return { endpoints: ${PL}.settings.endpoints };`);
+        const frage = async (text: string): Promise<string> => {
+          const n = hist.bodies.length;
+          await cdp.evaluate(`await ${PL}.ask(${JSON.stringify(text)}); return true;`);
+          await pollUntil(cdp, `return ${PL}.busy ? null : true;`, 20_000);
+          // Die Frage selbst steht in der Anfrage; verglichen wird darum der Teil VOR der letzten Nutzernachricht.
+          const body = hist.bodies[n];
+          if (body === undefined) throw new Error(`keine Anfrage zu ${text}`);
+          const idx = body.messages.map((m) => m.role).lastIndexOf("user");
+          return JSON.stringify(body.messages.slice(0, idx));
+        };
+        const bild = async (name: string): Promise<void> => {
+          if (bilderOrdner === "") return;
+          mkdirSync(bilderOrdner, { recursive: true });
+          writeFileSync(join(bilderOrdner, `${name}.png`), await capture(cdp));
+        };
+        const oeffne = async (): Promise<boolean> => (await pollUntil<boolean>(cdp, `
+          app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-context`)});
+          const h = [...document.querySelectorAll(".okit-collapsible-header")].find((x) => x.querySelector(".okit-collapsible-title")?.textContent === "History");
+          if (!h) return null;
+          if (h.getAttribute("aria-expanded") !== "true") h.click();
+          h.scrollIntoView({ block: "start" });
+          return document.querySelector(".koda-ctx-turn button") ? true : null;`, 8_000)) === true;
+        const klickeZeile = (zeile: number, knopf: string): Promise<boolean> => cdp.evaluate<boolean>(`
+          const b = [...document.querySelectorAll(".koda-ctx-turn")[${zeile}]?.querySelectorAll("button") ?? []].find((x) => x.textContent === ${JSON.stringify(knopf)});
+          if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 400)); return true;`);
+        const uebernehme = (): Promise<boolean> => cdp.evaluate<boolean>(`
+          const b = [...document.querySelectorAll(".koda-ctx-add button.mod-cta")].find((x) => x.textContent.startsWith("Apply ("));
+          if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 900)); return true;`);
+        const zeilen = (): Promise<string[]> => cdp.evaluate<string[]>(`return [...document.querySelectorAll(".koda-ctx-turn")].map((r) => r.textContent);`);
+        try {
+          await cdp.evaluate(`const p = ${PL}; p.settings.endpoints = [{ url: ${JSON.stringify(hist.url)} }]; await p.saveSettings(); await p.newChat(); return true;`);
+          await frage("Smoke-151 Frage-eins");
+          await frage("Smoke-151 Frage-zwei");
+          const offen = await oeffne();
+          const z0 = await zeilen();
+          await bild("verlauf-liste");
+          record(P151, offen && z0.length === 2 && z0[0]!.includes("Frage-eins") && z0.every((z) => z.includes("Leave out") && z.includes("Replace")),
+            `Zeilen: ${z0.length}, Text Zeile 1 ${JSON.stringify(z0[0] ?? "")}`);
+
+          const k1 = await klickeZeile(0, "Leave out");
+          const a1 = await uebernehme();
+          await bild("verlauf-weggelassen");
+          const z1 = await zeilen();
+          const r3 = await frage("Smoke-151 Frage-drei");
+          record(P152, k1 && a1 && !r3.includes("Frage-eins") && !r3.includes("ANTWORT-EINS") && r3.includes("ANTWORT-ZWEI"),
+            `Knopf ${k1}, Apply ${a1}, Zeile 1 ${JSON.stringify(z1[0] ?? "")}, Anfrage enthaelt Frage-eins ${r3.includes("Frage-eins")}, ANTWORT-EINS ${r3.includes("ANTWORT-EINS")}, ANTWORT-ZWEI ${r3.includes("ANTWORT-ZWEI")}`);
+
+          await oeffne();
+          const k2 = await klickeZeile(0, "Replace");
+          const gesetzt = await pollUntil<boolean>(cdp, `
+            const m = document.querySelector(".modal-container");
+            const i = m?.querySelector("input, textarea");
+            if (!i) return null;
+            i.value = "EIGENER-TEXT"; i.dispatchEvent(new Event("input", { bubbles: true }));
+            const b = [...m.querySelectorAll("button")].find((x) => x.textContent === "Use this text");
+            if (!b) return null; b.click(); return true;`, 8_000);
+          await cdp.evaluate(`await new Promise((r) => setTimeout(r, 600)); return true;`);
+          const a2 = await uebernehme();
+          await bild("verlauf-ersetzt");
+          const z2 = await zeilen();
+          const r4 = await frage("Smoke-151 Frage-vier");
+          record(P153, k2 && gesetzt === true && a2 && r4.includes("EIGENER-TEXT") && !r4.includes("ANTWORT-EINS"),
+            `Knopf ${k2}, Dialog ${gesetzt === true}, Apply ${a2}, Zeile 1 ${JSON.stringify(z2[0] ?? "")}, Anfrage mit eigenem Text ${r4.includes("EIGENER-TEXT")}, ANTWORT-EINS ${r4.includes("ANTWORT-EINS")}`);
+
+          await oeffne();
+          const k3 = await klickeZeile(0, "Restore");
+          const a3 = await uebernehme();
+          const z3 = await zeilen();
+          const r5 = await frage("Smoke-151 Frage-fuenf");
+          record(P154, k3 && a3 && r5.includes("ANTWORT-EINS") && !r5.includes("EIGENER-TEXT"),
+            `Knopf ${k3}, Apply ${a3}, Zeile 1 ${JSON.stringify(z3[0] ?? "")}, Anfrage mit ANTWORT-EINS ${r5.includes("ANTWORT-EINS")}, eigener Text ${r5.includes("EIGENER-TEXT")}`);
+        } catch (error) {
+          for (const n of [P151, P152, P153, P154]) if (!bilanz.eintraege().some((x) => x.name === n)) unmeasured(n, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await cdp.evaluate(`
+            document.querySelector(".modal-container .modal-header-button")?.click();
+            const p = ${PL}; p.settings.endpoints = ${JSON.stringify(vorher.endpoints)}; await p.saveSettings(); await p.newChat();
+            app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`).catch(() => undefined);
+          await hist.close();
+        }
+      }
+
   } finally {
     // Aufräumen darf nie am Ergebnis hängen: auch ein abgebrochener Lauf gibt die
     // EINSTELLUNGEN so zurück, wie er sie vorgefunden hat — sonst bleiben tote Endpunkte

@@ -63,7 +63,7 @@ async function load(stored: unknown): Promise<any> {
 /** Erwarteter Stand nach dem Update: derselbe Bestand, `openOnStartup` unter dem neuen Namen, die gespeicherte Sprache entfällt (D1). */
 function expectedAfterUpdate(): Record<string, unknown> {
   const { openOnStartup, language: _language, ...rest } = STORED_0_44_1;
-  return { ...rest, openSidebarOnStartup: openOnStartup };
+  return { ...rest, openSidebarOnStartup: openOnStartup, settingsLayout: "jump" };
 }
 
 describe("Update von 0.44.1: data.json", () => {
