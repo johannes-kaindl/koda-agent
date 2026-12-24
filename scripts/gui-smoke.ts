@@ -380,6 +380,9 @@ const PUNKTE = [
   "152. Verlauf: Runde weglassen - nach „Apply“ geht weder Frage noch Antwort dieser Runde ans Modell, die andere Runde bleibt",
   "153. Verlauf: Runde durch eigenen Text ersetzen - der Text geht statt der Antwort ans Modell",
   "154. Verlauf: „Restore“ schickt wieder die urspruengliche Antwort",
+  "155. Rollen: die Rolle aus dem gemeinsamen Ordner steht im Faehigkeiten-Tab zur Wahl und ihr Text geht mit der Anfrage ans Modell",
+  "156. Rollen: der Skill der Rolle wird voll geladen",
+  "157. Rollen: Schreiben in Skills/ des gemeinsamen Ordners fragt nach (auch im Koda-Ordner), daneben nicht",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -6497,6 +6500,75 @@ async function main(): Promise<void> {
             const p = ${PL}; p.settings.endpoints = ${JSON.stringify(vorher.endpoints)}; await p.saveSettings(); await p.newChat();
             app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`).catch(() => undefined);
           await hist.close();
+        }
+      }
+
+      // --- 155-157. Rollen und gemeinsame Skills (Welle 50): Wahl im Faehigkeiten-Tab, Skill der Rolle, Schreibschutz. Gemessen an der Anfrage und an der Platte. ---
+      {
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const [P155, P156, P157] = [155, 156, 157].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const vorher = await cdp.evaluate<{ endpoints: Settings["endpoints"]; libraryFolder: string; kodaFolder: string }>(
+          `return { endpoints: ${PL}.settings.endpoints, libraryFolder: ${PL}.settings.libraryFolder, kodaFolder: ${PL}.settings.kodaFolder };`);
+        const basis = `${vorher.kodaFolder}/SmokeAI`;
+        const geschuetzt = `${basis}/Skills/smoke-neu.md`;
+        const frei = `${vorher.kodaFolder}/smoke-frei.md`;
+        const rollen = await startScriptedEndpoint((body) => {
+          if (body.messages[body.messages.length - 1]?.role === "tool") return { content: "fertig" };
+          const text = JSON.stringify([...body.messages].reverse().find((m) => m.role === "user")?.content ?? "");
+          const ziel = text.includes("Frage-geschuetzt") ? geschuetzt : text.includes("Frage-frei") ? frei : null;
+          return ziel === null ? { content: "Ok." } : { toolCall: { name: "write_note", args: JSON.stringify({ path: ziel, content: "x", mode: "create" }) } };
+        });
+        const bild = async (name: string): Promise<void> => {
+          if (bilderOrdner === "") return;
+          mkdirSync(bilderOrdner, { recursive: true });
+          writeFileSync(join(bilderOrdner, `${name}.png`), await capture(cdp));
+        };
+        const gibtEs = (path: string): Promise<boolean> => cdp.evaluate<boolean>(`return await app.vault.adapter.exists(${JSON.stringify(path)});`);
+        const titel = (): Promise<string | null> => cdp.evaluate<string | null>(`return document.querySelector(".modal-container .modal-title")?.textContent ?? null;`);
+        const fertig = (): Promise<unknown> => pollUntil(cdp, `return ${PL}.busy ? null : true;`, 20_000);
+        try {
+          await cdp.evaluate(`
+            const mk = async (d) => { if (!(await app.vault.adapter.exists(d))) await app.vault.createFolder(d); };
+            for (const d of [${JSON.stringify(vorher.kodaFolder)}, ${JSON.stringify(basis)}, ${JSON.stringify(`${basis}/Roles`)}, ${JSON.stringify(`${basis}/Skills`)}]) await mk(d);
+            await app.vault.create(${JSON.stringify(`${basis}/Skills/smoke-rollenskill.md`)}, "---\ndescription: Smoke-Skill\n---\nROLLENSKILL-TEXT\n");
+            await app.vault.create(${JSON.stringify(`${basis}/Roles/smoke-rolle.md`)}, "---\ndescription: Smoke-Rolle\nskills: [\"[[smoke-rollenskill]]\"]\n---\nROLLEN-TEXT\n");
+            const p = ${PL}; p.settings.libraryFolder = ${JSON.stringify(basis)}; p.settings.endpoints = [{ url: ${JSON.stringify(rollen.url)} }]; await p.saveSettings(); await p.newChat(); return true;`);
+          const gewaehlt = await pollUntil<boolean>(cdp, `
+            app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-context`)});
+            app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-abilities`)});
+            const s = document.querySelector('select.koda-ab-select[aria-label="Role"]');
+            if (!s || ![...s.options].some((o) => o.value === "smoke-rolle")) return null;
+            s.value = "smoke-rolle"; s.dispatchEvent(new Event("change")); return true;`, 10_000) === true;
+          await cdp.evaluate(`await new Promise((r) => setTimeout(r, 800)); return true;`);
+          await bild("rolle-gewaehlt");
+          await cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); await ${PL}.ask("Frage-rolle"); return true;`);
+          await fertig();
+          const system = JSON.stringify(rollen.bodies[0]?.messages.filter((m) => m.role === "system") ?? []);
+          record(P155, gewaehlt && system.includes("## Role: smoke-rolle") && system.includes("ROLLEN-TEXT"),
+            `Auswahl ${gewaehlt}, Abschnitt ${system.includes("## Role: smoke-rolle")}, Text ${system.includes("ROLLEN-TEXT")}`);
+          record(P156, system.includes("ROLLENSKILL-TEXT"), `Skill-Text im System-Teil ${system.includes("ROLLENSKILL-TEXT")}`);
+
+          await cdp.evaluate(`window.__kodaRolle = ${PL}.ask("Frage-geschuetzt"); return true;`);
+          await pollUntil(cdp, `return document.querySelector(".modal-container .modal-title") ? true : null;`, 15_000);
+          const dialog = await titel();
+          await bild("rolle-schreibschutz");
+          await cdp.evaluate(`[...document.querySelectorAll(".modal-container button")].find((b) => b.textContent === "Cancel")?.click(); return true;`);
+          await fertig();
+          const nachAbbruch = await gibtEs(geschuetzt);
+          await cdp.evaluate(`window.__kodaRolle = ${PL}.ask("Frage-frei"); return true;`);
+          await fertig();
+          const dialogFrei = await titel();
+          record(P157, (dialog ?? "").includes(geschuetzt) && !nachAbbruch && dialogFrei === null && await gibtEs(frei),
+            `Dialog ${JSON.stringify(dialog)}, nach Abbruch angelegt ${nachAbbruch}, Dialog daneben ${JSON.stringify(dialogFrei)}`);
+        } catch (error) {
+          for (const n of [P155, P156, P157]) if (!bilanz.eintraege().some((x) => x.name === n)) unmeasured(n, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await cdp.evaluate(`
+            document.querySelector(".modal-container .modal-header-button")?.click();
+            const p = ${PL}; p.settings.endpoints = ${JSON.stringify(vorher.endpoints)}; p.settings.libraryFolder = ${JSON.stringify(vorher.libraryFolder)}; await p.saveSettings(); await p.newChat();
+            for (const f of [${JSON.stringify(basis)}, ${JSON.stringify(frei)}]) { const a = app.vault.getAbstractFileByPath(f); if (a) await app.vault.delete(a, true); }
+            app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`).catch(() => undefined);
+          await rollen.close();
         }
       }
 
