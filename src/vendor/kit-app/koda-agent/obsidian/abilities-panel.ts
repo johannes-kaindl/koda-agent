@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/abilities-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/abilities-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { AbilitiesVM } from "../core/abilities/panel-vm";
 import type { SkillMode } from "../core/abilities/types";
@@ -11,6 +11,7 @@ import { buildSkillSegment } from "./skill-segment";
 export interface AbilitiesPanelHost {
   viewModel(): Promise<AbilitiesVM>;
   chooseArbeit(name: string | null): void;
+  chooseRole(name: string | null): void;
   save(): void;
   saveAs(): void;
   resetOverlay(): void;
@@ -95,6 +96,18 @@ export class AbilitiesPanel implements HubPanel<"abilities"> {
       const el = body.createDiv({ cls: "koda-ab-hint" });
       setIcon(el.createSpan({ cls: "koda-ab-hint-icon" }), "alert-triangle");
       el.createSpan({ text: h });
+    }
+
+    // — Rolle: eine je Gespräch —
+    if (vm.roles.length > 0 || vm.role !== null) {
+      const line = body.createDiv({ cls: "koda-ab-head" });
+      line.createSpan({ cls: "koda-ab-head-label", text: t("abilities.role.label") });
+      const roleSelect = line.createEl("select", { cls: "dropdown koda-ab-select", attr: { "aria-label": t("abilities.role.label") } });
+      roleSelect.createEl("option", { value: "", text: t("abilities.role.none") });
+      const roles = vm.role !== null && !vm.roles.includes(vm.role) ? [...vm.roles, vm.role] : vm.roles;
+      for (const n of roles) roleSelect.createEl("option", { value: n, text: n });
+      roleSelect.value = vm.role ?? "";
+      roleSelect.addEventListener("change", () => { this.host.chooseRole(roleSelect.value === "" ? null : roleSelect.value); });
     }
 
     // — Skills —

@@ -1,8 +1,8 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../../kit/is-record";
 import { appendJsonl, parseJsonl, serializeJsonlLine, type JsonlParseResult } from "../../../../kit/jsonl";
 import { isSessionState } from "../abilities/session";
-import type { LogEntry } from "../agent/types";
+import { isTurnEditRecord, type LogEntry } from "../agent/types";
 import { isContextAttachment } from "../context/types";
 
 export interface SessionSink {
@@ -32,6 +32,10 @@ export function acceptLogEntry(value: unknown): LogEntry | undefined {
   if (parsed.kind === "session") {
     // Vierter Shape: eine Marke mit unlesbarem Zustand kostet die Marke, nicht das Gespraech.
     return typeof parsed.at === "string" && isSessionState(parsed.state) ? (parsed as unknown as LogEntry) : undefined;
+  }
+  if (parsed.kind === "turn-edit") {
+    // Fünfter Shape (Kontext-Werkstatt): eine kaputte Marke kostet die Marke, nicht die Session.
+    return isTurnEditRecord(parsed) && typeof parsed.at === "string" ? parsed : undefined;
   }
   if (typeof parsed.role !== "string" || typeof parsed.content !== "string") return undefined;
   // Ein kaputtes Kontextfeld kostet das Feld, nicht die Nachricht (Idiom wie bei der Marke).
@@ -72,11 +76,14 @@ export class SessionStore {
     }
   }
 
-  async appendMessages(msgs: LogEntry[]): Promise<void> {
+  /** false: das Anhängen scheiterte (gemeldet in der Konsole); der Lauf stützt sich darauf, welche Zeilen schon auf der Platte stehen. */
+  async appendMessages(msgs: LogEntry[]): Promise<boolean> {
     try {
       await appendJsonl(this.sink, this.current, msgs);
+      return true;
     } catch (e) {
       console.warn("Koda: session append failed", e);
+      return false;
     }
   }
 

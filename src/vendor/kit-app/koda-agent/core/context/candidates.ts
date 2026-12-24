@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/context/candidates.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/context/candidates.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Welche Notizen ein Modus anbietet — ohne Inhalte, ohne IO. Pure.
  *
  * Reihenfolge (Spec E3: „Quelle, dann Ebene, dann Pfad"): aktive Notiz · Manuelles ·

@@ -1,5 +1,7 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/agent/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/agent/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { isTurnEditRecord, type TurnEditRecord } from "../../../../kit/agent-compaction";
 import type { SessionState } from "../abilities/types";
+import type { ToolOutcome } from "../../../../kit/agent-loop";
 import type { ContextAttachment } from "../context/types";
 import { toAgentWireMessages, type AgentMessage, type AgentToolCall, type CompactionRecord as KitCompactionRecord } from "../../../../kit/agent-messages";
 
@@ -28,7 +30,11 @@ export interface SessionStateRecord {
   state: SessionState;
 }
 
-export type LogEntry = ChatMessage | CompactionRecord | ErrorRecord | SessionStateRecord;
+/** Von Hand gesetzte Marke zu einer Runde (Kontext-Werkstatt, code-kit `agent-compaction`): weggelassen, durch eigenen Text ersetzt oder zurückgenommen. Sie wirkt nur auf das, was ans Modell geht; der Verlauf behält die Runde. */
+export type { TurnEditRecord };
+export { isTurnEditRecord };
+
+export type LogEntry = ChatMessage | CompactionRecord | ErrorRecord | SessionStateRecord | TurnEditRecord;
 
 export function isCompactionRecord(e: LogEntry): e is CompactionRecord {
   return (e as CompactionRecord).kind === "compaction";
@@ -40,7 +46,7 @@ export function isSessionStateRecord(e: LogEntry): e is SessionStateRecord {
   return (e as SessionStateRecord).kind === "session";
 }
 export function isChatMessage(e: LogEntry): e is ChatMessage {
-  return !isCompactionRecord(e) && !isErrorRecord(e) && !isSessionStateRecord(e);
+  return !isCompactionRecord(e) && !isErrorRecord(e) && !isSessionStateRecord(e) && (e as TurnEditRecord).kind !== "turn-edit";
 }
 
 export type { ToolOutcome, ToolRunner } from "../../../../kit/agent-loop";
@@ -49,3 +55,7 @@ export type { ToolOutcome, ToolRunner } from "../../../../kit/agent-loop";
 export function toWireMessages(msgs: ChatMessage[], imageUrls?: ReadonlyMap<string, string>): unknown[] {
   return toAgentWireMessages(msgs, imageUrls);
 }
+
+/** Ein Werkzeug-Ergebnis mit den Notizen, aus denen es schöpft. `paths` steht nur an eigenen Werkzeugen, deren Treffer VOLLSTÄNDIG bekannt sind (Suche, Liste, Arbeitsplatz);
+ *  daran erkennt der Ordner-Ausschluss des LLM Lab, was gemeldet werden darf. */
+export type TracedOutcome = ToolOutcome & { paths?: string[] };

@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/prompt/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { roleSection, type Role } from "../../../../kit/agent-library";
 import type { Selection } from "../skills/select";
 import { zonedDateTime } from "../../../../kit/time-text";
 import { effectiveRules, renderRules } from "./rules";
@@ -14,6 +15,8 @@ export function buildSystemPrompt(opts: {
   memory: string;
   kodaFolder: string;
   skills?: Selection;
+  /** Die gewählte Rolle der gemeinsamen Sammlung. */
+  role?: Role;
   rulesOverride?: string;
   /** `ClockPort.now()`; fehlt → kein Anhang. */
   now?: number;
@@ -24,6 +27,7 @@ export function buildSystemPrompt(opts: {
 }): string {
   const rahmen = opts.rahmen ?? RAHMEN_STANDARD;
   const parts = [renderRules(effectiveRules(opts.rulesOverride), { lang: opts.lang, folder: opts.kodaFolder })];
+  if (opts.role !== undefined) parts.push(roleSection(opts.role));
   if (opts.memory.trim() !== "") parts.push(`## Memory\n${kappeMemory(opts.memory.trim(), rahmen)}`);
   const skillsBlock = renderSkills(opts.skills);
   if (skillsBlock !== "") parts.push(skillsBlock);

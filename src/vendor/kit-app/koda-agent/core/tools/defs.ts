@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/tools/defs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/tools/defs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { mountProviderTools, type MountedTools, type ProviderOffer } from "../../../../kit/tool-provider";
 
 export interface ToolDef {
@@ -207,6 +207,9 @@ export const TOOL_DEFS: ToolDef[] = [
     },
   },
 ];
+
+/** Werkzeuge, die nichts ändern: nach ihnen darf ein Modellaufruf noch wiederholt werden (code-kit `AgentRecovery.isReadOnly`). Alles andere, auch jedes fremde Anbieter-Werkzeug, zählt als Schreiben. */
+export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set(["search_notes", "read_note", "list_notes", "get_workspace", "get_datetime", "load_skill", "read_image"]);
 
 export function toWireTools(defs: ToolDef[]): unknown[] {
   return defs.map((d) => ({ type: "function", function: d }));

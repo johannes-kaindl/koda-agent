@@ -1,9 +1,9 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/abilities/save.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/save.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* „Speichern“ (Spec § 5): der effektive Stand aus Arbeit und Overlay als Abweichung von der
  * Grundeinstellung. Pure — der Adapter (`src/obsidian/arbeiten.ts`) schreibt es per `processFrontMatter`. */
 import type { Skill } from "../skills/skill";
 import {
-  effectiveContext, effectiveDisabledTools, effectiveSkillMode, frontmatterMode,
+  effectiveContext, effectiveDisabledTools, effectiveSkillMode, frontmatterMode, roleMode,
   type ContextDefaults, type ProviderTools,
 } from "./resolve";
 import type { Arbeit, ArbeitKontext, OnOff, Overlay, SkillMode } from "./types";
@@ -17,10 +17,12 @@ export interface SaveInput {
   providers: readonly ProviderTools[];
   /** Die aktuellen Einzelpfade aus `contextManual`. */
   manual: readonly string[];
+  /** Die geltende Rolle: fehlt = die der Arbeit, `null` = keine. */
+  rolle?: string | null;
 }
 
 /** Genau diese Schlüssel löscht der Adapter vor dem Schreiben; alles andere im Frontmatter bleibt. */
-export const ARBEIT_KEYS = ["koda", "skills", "übrige-skills", "werkzeuge", "anbieter", "kontext", "base"] as const;
+export const ARBEIT_KEYS = ["koda", "skills", "übrige-skills", "werkzeuge", "anbieter", "kontext", "base", "rolle"] as const;
 
 export function arbeitFrontmatter(i: SaveInput): Record<string, unknown> {
   const fm: Record<string, unknown> = { koda: "arbeit" };
@@ -30,7 +32,9 @@ export function arbeitFrontmatter(i: SaveInput): Record<string, unknown> {
   const skills: Record<string, SkillMode> = {};
   for (const s of [...i.skills].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const mode = effectiveSkillMode(s, i.arbeit, i.overlay);
-    if (uebrige === "aus" ? mode !== "aus" : mode !== frontmatterMode(s)) skills[s.name] = mode;
+    // Der Pin der Rolle wird nicht festgeschrieben; ein ausdrücklicher Eintrag der Arbeit bleibt erhalten.
+    const explicit = Object.keys(i.arbeit?.skills ?? {}).some((n) => n.toLowerCase() === s.name.toLowerCase());
+    if (uebrige === "aus" ? mode !== "aus" : mode !== roleMode(s) || (explicit && mode !== frontmatterMode(s))) skills[s.name] = mode;
   }
   if (Object.keys(skills).length > 0) fm["skills"] = skills;
   if (uebrige === "aus") fm["übrige-skills"] = "aus";
@@ -59,6 +63,9 @@ export function arbeitFrontmatter(i: SaveInput): Record<string, unknown> {
   if (Object.keys(kontext).length > 0) fm["kontext"] = kontext;
 
   if (i.arbeit?.base) fm["base"] = i.arbeit.base;
+  const rolle = i.rolle !== undefined ? i.rolle : i.arbeit?.rolle;
+  if (rolle === null) fm["rolle"] = false;
+  else if (rolle) fm["rolle"] = rolle === i.arbeit?.rolle && i.arbeit.rolleRef !== undefined ? i.arbeit.rolleRef : `[[${rolle}]]`;
   return fm;
 }
 

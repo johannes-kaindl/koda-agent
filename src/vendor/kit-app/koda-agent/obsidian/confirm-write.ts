@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { isAgentLibraryProtected } from "../../../kit/agent-library";
 import { Notice, type App } from "obsidian";
 import "../strings";
 import { changeFeedbackText, createChangeReviewHook, openChangeReview, type ChangeReviewHookOptions, type ChangeReviewMode, type InNoteReview } from "../../../kit-obsidian/change-review";
@@ -128,7 +129,8 @@ function deleteView(r: DeleteRequest): ConfirmView {
 /** Steuert diese Datei, was Koda tut (Koda-Ordner, Skills, Arbeiten, Gedächtnis und jede Notiz oder jeder Ordner aus `kontext.notizen` einer Arbeit, `contextNotes`: sie laden von selbst)? Dann wird sie nie
  *  als Marken geschrieben, sondern vor dem Schreiben geprüft: ein nicht angenommener Vorschlag darf nichts steuern. Gelesen wie das strengste Dateisystem (`Skills `, `memory.md`); ohne Koda-Ordner gelten
  *  die drei Namen an der Vault-Wurzel. */
-export function steersKoda(path: string, kodaFolder: string, contextNotes: readonly string[] = []): boolean {
+export function steersKoda(path: string, kodaFolder: string, contextNotes: readonly string[] = [], libraryFolder: string | null = null): boolean {
+  if (isAgentLibraryProtected(path, libraryFolder)) return true;
   const folder = normalizeVaultDir(kodaFolder);
   const prefix = folder === "" ? "" : `${folder}/`;
   return [folder, `${prefix}${SKILLS_SUBFOLDER}`, `${prefix}${ARBEITEN_SUBFOLDER}`, `${prefix}${MEMORY_FILE}`, ...contextNotes]
@@ -140,6 +142,8 @@ export interface WriteConfirmOptions {
   mode: () => ChangeReviewMode;
   lang: () => "de" | "en";
   kodaFolder: () => string;
+  /** Der gemeinsame Ordner für Rollen, Skills und Gedächtnis: was dort liegt, steuert Koda ebenso. */
+  libraryFolder?: () => string;
   /** Die Einträge `kontext.notizen` ALLER Arbeiten (Notizen und Ordner mit `/` am Ende), zur Zeit des Schreibens gelesen; ihre Notizen steuern Koda ({@link steersKoda}). */
   contextNotes: () => readonly string[];
   /** Der Schreibweg „In der Notiz“ (`createInNoteReview`); fehlt er, wird vor dem Schreiben geprüft. */
@@ -166,7 +170,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
   let marked = false;
   const inNote: InNoteReview = async (request) => {
     if (o.inNote === undefined) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposalUnsaved };
-    if (steersKoda(request.path, o.kodaFolder(), o.contextNotes())) return { action: "fallback", reason: t("review.nothingInFolder") };
+    if (steersKoda(request.path, o.kodaFolder(), o.contextNotes(), o.libraryFolder?.() ?? null)) return { action: "fallback", reason: t("review.nothingInFolder") };
     if (request.scope?.kind === "file" && o.takeRevision?.(request.path) === true) {
       const revision = markRevision({ note: request.before, revised: request.after, path: request.path });
       if (!revision.ok) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposal[revision.reason] };

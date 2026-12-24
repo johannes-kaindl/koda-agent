@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/abilities/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { KODA_WORKS_SUBFOLDER } from "../../../../kit/koda-protected";
 /* Fähigkeiten und Arbeiten (Spec Vault-Cockpit `_SDD/2026-10-17-koda-faehigkeiten-und-arbeiten-design.md`).
  * Drei Ebenen: Grundeinstellung (Frontmatter der Skills, Einstellungen), Arbeit (Notiz unter
  * `<Koda-Ordner>/Arbeiten/`), Overlay (dieses Gespräch). Pure — kein Obsidian-Import. */
@@ -11,7 +12,7 @@ export const SKILL_MODES: readonly SkillMode[] = ["aus", "beschreibung", "ganz"]
 export type OnOff = "an" | "aus";
 
 /** Unterordner des Koda-Ordners, in dem Arbeiten liegen (Gegenstück zu `SKILLS_SUBFOLDER`). */
-export const ARBEITEN_SUBFOLDER = "Arbeiten";
+export const ARBEITEN_SUBFOLDER = KODA_WORKS_SUBFOLDER;
 
 export interface ArbeitKontext {
   modus?: ContextMode;
@@ -34,6 +35,10 @@ export interface Arbeit {
   kontext: ArbeitKontext;
   /** `"<Pfad>.base#<Ansicht>"` oder null — ausgewertet erst in Plan 2. */
   base: string | null;
+  /** Rolle dieser Arbeit (Name ohne .md); fehlt = die Rolle aus den Einstellungen. */
+  rolle?: string | null;
+  /** `rolle:` wie in der Datei geschrieben (Link mit Ordner oder Alias), damit Speichern ihn nicht umschreibt. */
+  rolleRef?: string;
 }
 
 /** Abweichungen dieses Gesprächs. Ein Eintrag, der dem Wert ohne Overlay gleicht, steht
@@ -49,6 +54,8 @@ export interface Overlay {
 export interface SessionState {
   /** Name der gewählten Arbeit, null = keine. */
   arbeit: string | null;
+  /** Rolle dieses Gesprächs: fehlt = wie Arbeit bzw. Einstellung, `null` = ausdrücklich keine. */
+  role?: string | null;
   overlay: Overlay;
   /** Entspricht dem bisherigen `contextManual`. */
   manual: string[];

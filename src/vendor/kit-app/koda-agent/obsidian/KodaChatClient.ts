@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
    Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
    ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
@@ -38,6 +38,8 @@ export interface ChatConfig {
   backend?: BackendId;
   /** Bittet den Server um die Token-Zahlen (`usage` im Ergebnis). Das Plugin setzt es nie; der Messrahmen zählt damit. */
   includeUsage?: boolean;
+  /** Die letzte Antwort brach am Token-Limit ab: dieser Aufruf bekommt das doppelte Budget, sofern der Server es annimmt ({@link canGrowBudget}). */
+  largerBudget?: boolean;
 }
 
 /** Transporte für Endpunkte mit `transport: "anthropic"` (native Messages-API): der Strom und, wenn der XHR
@@ -106,6 +108,22 @@ function userText(failure: ChatFailureFacts): string {
   return chatErrorText(failure, resolveChatWindowStrings({ lang: getLang() }));
 }
 
+/** Nur LM Studio und Open WebUI bekommen beim zweiten Versuch mehr: ein strenger Server antwortet auf ein an der Kontextgrenze scheiterndes `max_tokens` mit HTTP 400 (siehe {@link cautious}),
+ *  Anthropic bekommt ohnehin die Grenze des Modells. */
+export function canGrowBudget(cfg: ChatConfig): boolean {
+  // Gemessen an dem, was hinausgeht: hat die Familie schon eine höhere Reserve, wäre der zweite Versuch derselbe.
+  const budget = (larger: boolean): number => Number(sentParams({ ...cfg, largerBudget: larger }).max_tokens ?? 0);
+  return budget(true) > budget(false);
+}
+
+function serverTakesMore(cfg: ChatConfig): boolean {
+  return (cfg.transport ?? "http") === "http" && (cfg.backend === "lmstudio" || cfg.backend === "openwebui");
+}
+
+function httpBudget(cfg: ChatConfig): number {
+  return cfg.largerBudget === true && serverTakesMore(cfg) ? HTTP_MAX_TOKENS * 2 : HTTP_MAX_TOKENS;
+}
+
 /** Anfrage-Parameter. HTTP-Endpunkte mit bekannter Familie bekommen die Werte der Kit-Tabelle (Modus `agent`: Temperatur mit Untergrenze beim Denken, `top_p` u. a.,
  *  „aus“ je Familie, gpt-oss also `minimal` statt `none`); ohne Familie bleiben Kodas feste Werte, weil die Tabelle für ein unbekanntes Modell weder Denken abschalten noch
  *  etwas Eigenes sagen kann. Ohne eigene Stufenwahl geht kein `reasoning_effort` mit (Modellstandard). Für die Messages-API von Anthropic
@@ -125,7 +143,7 @@ function paramsFor(cfg: ChatConfig, suppress: boolean): Record<string, unknown> 
     // Inhalt). Vorlaeufiger Wert — die Sampling-Spec (Design-Session obsidian-kit-d8) legt
     // Budgets spaeter je Modus fest; llm-setup empfahl mindestens 8192, siehe Befundnotiz
     // "Tool-Use-Budget und Gemma-Schemas" 2026-09-23.
-    max_tokens: HTTP_MAX_TOKENS,
+    max_tokens: httpBudget(cfg),
     ...suppressParams(suppress),
     ...httpEffort(cfg.model, suppress, chosen),
   };
@@ -140,7 +158,7 @@ export function sentParams(cfg: ChatConfig): Record<string, unknown> {
  *  niedrigste Stufe seiner Liste (`minimal` bei gpt-oss), statt wie bisher `none`, das es mehr denken ließ. */
 function familyParams(cfg: ChatConfig, family: FamilyId, chosen: ThinkingLevel | null): Record<string, unknown> {
   const { params } = resolveRequestParams({
-    family, mode: "agent", backend: cfg.backend ?? "unknown", model: cfg.model, maxTokens: HTTP_MAX_TOKENS,
+    family, mode: "agent", backend: cfg.backend ?? "unknown", model: cfg.model, maxTokens: httpBudget(cfg),
     thinking: cfg.suppressThinking ? "off" : (chosen ?? "medium"),
   });
   if (!cfg.suppressThinking && (chosen === null || chosen === "off")) delete params.reasoning_effort;

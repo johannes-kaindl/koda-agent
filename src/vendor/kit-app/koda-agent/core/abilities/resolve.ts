@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/abilities/resolve.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/resolve.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Vorrang und Abbildung der drei Ebenen (Spec § 3): Overlay vor Arbeit vor Grundeinstellung.
  * Alles pure; die Obsidian-Schicht (`src/obsidian/arbeiten.ts`, `main.ts`) liest und schreibt nur. */
 import type { ContextMode } from "../context/types";
@@ -25,6 +25,11 @@ export function frontmatterMode(s: Skill): SkillMode {
   return s.pinned ? "ganz" : "beschreibung";
 }
 
+/** Das Frontmatter, darüber die Rolle: ihre Skills laden voll, abgeschaltete bleiben aus. */
+export function roleMode(s: Skill): SkillMode {
+  return s.rolePinned === true && s.enabled ? "ganz" : frontmatterMode(s);
+}
+
 /** Der Wert ohne Overlay: ausdrücklich in der Arbeit, sonst `übrige-skills`, sonst das Frontmatter. */
 export function baseSkillMode(s: Skill, arbeit: Arbeit | null): SkillMode {
   if (arbeit !== null) {
@@ -32,7 +37,7 @@ export function baseSkillMode(s: Skill, arbeit: Arbeit | null): SkillMode {
     if (explicit !== undefined) return explicit;
     if (arbeit.uebrigeSkills === "aus") return "aus";
   }
-  return frontmatterMode(s);
+  return roleMode(s);
 }
 
 export function effectiveSkillMode(s: Skill, arbeit: Arbeit | null, overlay: Overlay): SkillMode {

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/pure/endpoint-resolver.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/pure/endpoint-resolver.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Ein gemerkter Endpunkt-Auflöser samt genau einem Neuversuch, für Plugins mit eigenem Chat-Client (z. B. mit Werkzeugrunden). Wer den Kit-Chat-Client benutzt,
  *  nimmt `createLlmConnection`; die merkt sich nur die lokale Liste, nie die Antwort des Managers. Dieser Auflöser merkt sich jeden Treffer bis `invalidate()`.
  *
@@ -6,7 +6,7 @@
  *  diesen Preis zahlen, also einmal je Sitzung und erneut erst, wenn eine Anfrage scheitert. Zwei Abweichungen vom Original, beide Fehlerbehebungen: `invalidate()`
  *  verwirft auch einen noch laufenden Durchlauf (sein Ergebnis galt für die alte Liste und wurde sonst doch gemerkt), und ein Wurf in `onResolved` lässt die Auflösung
  *  nicht scheitern. */
-import type { ApiErrorCode, EndpointSourceResult } from "./endpoint-source";
+import type { EndpointSourceResult, SourceReason } from "./endpoint-source";
 
 /** Ein Ergebnis mit Endpunkt: nur ein solches wird gemerkt und an `run` gegeben. */
 export type ResolvedEndpointSource = EndpointSourceResult & { config: NonNullable<EndpointSourceResult["config"]> };
@@ -26,13 +26,13 @@ export interface EndpointResolver {
   /** Der gemerkte Treffer, synchron (`null`: noch nicht aufgelöst oder verworfen). */
   peek(): ResolvedEndpointSource | null;
   /** Warum der letzte Durchlauf keinen Endpunkt fand (nur der Manager nennt einen Grund); `null` sonst. */
-  failure(): ApiErrorCode | null;
+  failure(): SourceReason | null;
 }
 
 export function createEndpointResolver(o: EndpointResolverOptions): EndpointResolver {
   let cached: ResolvedEndpointSource | null = null;
   let pending: Promise<ResolvedEndpointSource | null> | null = null;
-  let reason: ApiErrorCode | null = null;
+  let reason: SourceReason | null = null;
 
   return {
     resolve() {

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.0, src/ts/pure/agent-messages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.145.0, src/ts/pure/agent-messages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** The history of a tool-using chat agent: messages with tool calls, the compaction mark, and the way from the history to the
  *  OpenAI wire format. Origin: `core/agent/types.ts` of the koda-agent app (Welle 48, stage 5, E24). The shape is the persisted
  *  one, so a stored session keeps working.
@@ -88,20 +88,59 @@ function toolContent(m: AgentMessage, imageUrls: ReadonlyMap<string, string> | u
   return [{ type: "text", text: m.content }, ...urls.map((url) => ({ type: "image_url", image_url: { url } }))];
 }
 
-/** Messages → OpenAI wire format. `imageUrls` maps an image path to a data URL. */
-export function toAgentWireMessages(msgs: readonly AgentMessage[], imageUrls?: ReadonlyMap<string, string>): unknown[] {
-  return msgs.map((m) => {
-    if (m.role === "assistant" && m.toolCalls && m.toolCalls.length > 0) {
-      return {
-        role: "assistant",
-        content: m.content,
-        // Both field names: the consumer decides which one it reads, a client cannot know (opencode reads `reasoning`,
-        // Open WebUI/gpt-oss ignores `reasoning_content`).
-        ...(m.reasoning !== undefined && m.reasoning !== "" ? { reasoning: m.reasoning, reasoning_content: m.reasoning } : {}),
-        tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: wireArguments(c.arguments) } })),
-      };
+/** Result sent for a tool call the history holds no answer to (a run stopped or crashed between the call and its result). */
+export const AGENT_MISSING_RESULT = "ERROR: no result recorded; the call may have run, check before repeating it";
+
+function assistantWire(m: AgentMessage, calls: readonly AgentToolCall[]): unknown {
+  return {
+    role: "assistant",
+    content: m.content,
+    // Both field names: the consumer decides which one it reads, a client cannot know (opencode reads `reasoning`,
+    // Open WebUI/gpt-oss ignores `reasoning_content`).
+    ...(m.reasoning !== undefined && m.reasoning !== "" ? { reasoning: m.reasoning, reasoning_content: m.reasoning } : {}),
+    tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: wireArguments(c.arguments) } })),
+  };
+}
+
+/** Messages → OpenAI wire format. `imageUrls` maps an image path to a data URL.
+ *
+ *  Strict servers reject a history for ever once it is inconsistent, so it is repaired here (the stored session stays as it is):
+ *  the `tool` messages directly after an assistant message answer its calls; a call without one gets `missingResult`; a `tool`
+ *  message that answers no call is left out; a repeated or empty call id is made unique, its result along with it. */
+export function toAgentWireMessages(msgs: readonly AgentMessage[], imageUrls?: ReadonlyMap<string, string>, missingResult = AGENT_MISSING_RESULT): unknown[] {
+  const out: unknown[] = [];
+  const used = new Set<string>();
+  const unique = (id: string): string => {
+    const base = id === "" ? "call" : id;
+    let candidate = base;
+    for (let n = 2; used.has(candidate); n++) candidate = `${base}_${n}`;
+    used.add(candidate);
+    return candidate;
+  };
+  /** Calls of the current assistant message that still wait for their result: stored id → id on the wire. */
+  let open: { stored: string; wire: string }[] = [];
+  const closeOpen = (): void => {
+    for (const c of open) out.push({ role: "tool", content: missingResult, tool_call_id: c.wire });
+    open = [];
+  };
+  for (const m of msgs) {
+    if (m.role === "tool") {
+      const i = open.findIndex((c) => c.stored === (m.toolCallId ?? ""));
+      const call = open[i];
+      if (call === undefined) continue;
+      open.splice(i, 1);
+      out.push({ role: "tool", content: toolContent(m, imageUrls), tool_call_id: call.wire });
+      continue;
     }
-    if (m.role === "tool") return { role: "tool", content: toolContent(m, imageUrls), tool_call_id: m.toolCallId ?? "" };
-    return { role: m.role, content: m.content };
-  });
+    closeOpen();
+    if (m.role === "assistant" && m.toolCalls && m.toolCalls.length > 0) {
+      const calls = m.toolCalls.map((c) => ({ ...c, id: unique(c.id) }));
+      open = calls.map((c, i) => ({ stored: m.toolCalls?.[i]?.id ?? "", wire: c.id }));
+      out.push(assistantWire(m, calls));
+      continue;
+    }
+    out.push({ role: m.role, content: m.content });
+  }
+  closeOpen();
+  return out;
 }

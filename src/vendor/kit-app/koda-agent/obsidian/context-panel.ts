@@ -1,12 +1,21 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { ContextMode, ContextSource } from "../core/context/types";
 import type { PanelViewModel } from "../core/context/panel-vm";
+import type { TurnView } from "../core/agent/compaction/project";
 import type { HubPanel } from "../../../kit-obsidian/hub";
 import { collapsibleSection, type CollapsibleStorage } from "../../../kit-obsidian/collapsible";
 import { isContextMode } from "../core/context/types";
 import { fillModeSelect } from "./mode-select";
 import { t } from "../../../kit/i18n";
+
+/** Eine gesammelte, noch nicht übernommene Änderung an einer Runde (`key` findet sie wieder). */
+export interface TurnChange {
+  turn: number;
+  key: string;
+  action: "drop" | "replace" | "restore";
+  text?: string;
+}
 
 /** Schmaler Host-Vertrag (UI-STANDARD §4): das Panel kennt weder Plugin noch Ports.
  *  Nur `viewModel()` hat einen Rückkanal — es liest Zustand, es ändert keinen. */
@@ -27,6 +36,13 @@ export interface ContextPanelHost {
   setAutoK(n: number): void;
   reset(): void;
   openNote(path: string): void;
+  history(): TurnView[];
+  /** Kennung des laufenden Gesprächs: wechselt sie (neu, geöffnet, zurückgespult), verfallen Vormerkungen. */
+  conversation(): unknown;
+  /** Während eines Laufs sind die Knöpfe gesperrt. */
+  historyLocked(): boolean;
+  applyHistory(changes: readonly TurnChange[]): Promise<boolean>;
+  askReplacement(question: string): Promise<string | null>;
   sectionStorage(): CollapsibleStorage;
   lang(): "de" | "en";
 }
@@ -55,6 +71,10 @@ export class ContextPanel implements HubPanel<"context"> {
    *  gezeichnet werden muss; `onShow` holt das nach. Ein sichtbares Panel aktualisiert
    *  weiterhin sofort — sonst zeigt ein offener Kontext-Tab veraltete Chips. */
   private sichtbar = false;
+
+  /** Gesammelte Änderungen am Verlauf, je `turn:key`; erst „Übernehmen“ schreibt sie. */
+  private pending = new Map<string, TurnChange>();
+  private pendingFor: unknown;
 
   constructor(private readonly host: ContextPanelHost) {}
 
@@ -152,6 +172,60 @@ export class ContextPanel implements HubPanel<"context"> {
     knopf("+", incAria, value + 1);
   }
 
+  /** Abschnitt „Verlauf“: je Runde Größe und Zustand, Knöpfe „Weglassen“, „Ersetzen“, „Zurücknehmen“. Gesammelt, weil das Modell nach einer Änderung alles neu einliest. */
+  private paintHistory(body: HTMLElement): void {
+    if (this.host.conversation() !== this.pendingFor) { this.pending.clear(); this.pendingFor = this.host.conversation(); }
+    const turns = this.host.history();
+    if (turns.length === 0) { this.pending.clear(); return; }
+    const inner = collapsibleSection(body, { title: t("history.title"), defaultCollapsed: true, key: "history", storage: this.host.sectionStorage() });
+    const locked = this.host.historyLocked();
+    for (const id of [...this.pending.keys()]) if (!turns.some((x) => `${x.turn}:${x.key}` === id && x.state !== "summarized")) this.pending.delete(id);
+    const list = inner.createDiv({ cls: "koda-ctx-turns" });
+    for (const turn of turns) {
+      const id = `${turn.turn}:${turn.key}`;
+      const change = this.pending.get(id);
+      const row = list.createDiv({ cls: "koda-ctx-turn" });
+      row.createDiv({ cls: "koda-ctx-turn-question", text: turn.question, attr: { title: turn.question } });
+      const state = change === undefined ? t(`history.state.${turn.state}`) : t(`history.pending.${change.action}`);
+      row.createDiv({ cls: "koda-ctx-note", text: t("history.size", String(turn.chars), String(turn.originalChars), state) });
+      if (turn.state === "summarized") continue;
+      const actions = row.createDiv({ cls: "koda-ctx-add" });
+      const knopf = (text: string, onClick: () => void): void => {
+        const b = actions.createEl("button", { text });
+        b.disabled = locked;
+        b.addEventListener("click", onClick);
+      };
+      const set = (c: TurnChange | null): void => {
+        if (c === null) this.pending.delete(id); else this.pending.set(id, c);
+        this.render();
+      };
+      if (change !== undefined) {
+        knopf(t("history.undoPending"), () => { set(null); });
+        continue;
+      }
+      if (turn.state !== "dropped") knopf(t("history.drop"), () => { set({ turn: turn.turn, key: turn.key, action: "drop" }); });
+      knopf(t("history.replace"), () => {
+        void this.host.askReplacement(turn.question).then((text) => {
+          if (text !== null && text.trim() !== "") set({ turn: turn.turn, key: turn.key, action: "replace", text });
+        });
+      });
+      if (turn.state !== "full") knopf(t("history.restore"), () => { set({ turn: turn.turn, key: turn.key, action: "restore" }); });
+    }
+    if (this.pending.size === 0) return;
+    const bar = inner.createDiv({ cls: "koda-ctx-add" });
+    const apply = bar.createEl("button", { cls: "mod-cta", text: t("history.apply", String(this.pending.size)) });
+    apply.disabled = locked;
+    apply.addEventListener("click", () => {
+      apply.disabled = true;
+      if (this.host.conversation() !== this.pendingFor) { this.render(); return; }
+      void this.host.applyHistory([...this.pending.values()]).then((ok) => {
+        if (ok) this.pending.clear();
+        this.render();
+      });
+    });
+    bar.createEl("button", { text: t("history.discard") }).addEventListener("click", () => { this.pending.clear(); this.render(); });
+  }
+
   private paint(vm: PanelViewModel): void {
     if (this.modeEl !== null) fillModeSelect(this.modeEl, this.host.lang(), this.host.vaultAvailable(), this.host.mode());
 
@@ -238,6 +312,8 @@ export class ContextPanel implements HubPanel<"context"> {
         add.createEl("button", { text: t("context.addFolder") }).addEventListener("click", () => { this.host.addFolder(); });
       }
     }
+
+    this.paintHistory(body);
 
     if (vm.hasOff) {
       body.createEl("button", { cls: "koda-ctx-reset", text: t("context.reset") })

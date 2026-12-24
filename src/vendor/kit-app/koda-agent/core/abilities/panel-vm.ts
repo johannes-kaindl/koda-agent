@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/abilities/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* ViewModel des Tabs „Fähigkeiten“ (UI-STANDARD §4: DOM ist eine Funktion des Zustands). Pure — das Panel
  * (`src/obsidian/abilities-panel.ts`) zeichnet nur, was hier steht. */
 import type { Skill } from "../skills/skill";
@@ -15,6 +15,9 @@ export interface AbilitiesVM {
   /** Namen aller Arbeiten, sortiert. */
   arbeiten: string[];
   selected: string | null;
+  /** Namen der wählbaren Rollen und die geltende. */
+  roles: string[];
+  role: string | null;
   /** Zahl der Abweichungen dieses Gespraechs gegenueber der Arbeit bzw. der Grundeinstellung. */
   changes: number;
   hints: string[];
@@ -38,6 +41,10 @@ export interface AbilitiesInput {
   arbeit: Arbeit | null;
   hints: string[];
   overlay: Overlay;
+  roles?: readonly string[];
+  role?: string | null;
+  /** Das Gespräch weicht in der Rolle ab (zählt als Änderung). */
+  roleChanged?: boolean;
   settingsDisabled: readonly string[];
   ownTools: readonly string[];
   providers: readonly ProviderTools[];
@@ -58,7 +65,9 @@ export function abilitiesViewModel(i: AbilitiesInput): AbilitiesVM {
   return {
     arbeiten: [...i.arbeiten].sort(byName),
     selected: i.selected,
-    changes: overlayCount(i.overlay),
+    roles: [...(i.roles ?? [])].sort(byName),
+    role: i.role ?? null,
+    changes: overlayCount(i.overlay) + (i.roleChanged === true ? 1 : 0),
     hints: i.hints,
     skills,
     failed: [...i.failed].sort((a, b) => byName(a.name, b.name)),

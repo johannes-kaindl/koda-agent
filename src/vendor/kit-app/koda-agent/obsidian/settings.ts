@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -91,6 +91,13 @@ import { resolveLlmConnectionStrings } from "../../../kit-obsidian/llm-connectio
 /** Sprache der Kit-Texte: die des Plugins (folgt Obsidian). */
 const lang = (): "de" | "en" => (getLang() === "de" ? "de" : "en");
 
+/** „Keine“ plus die Rollen; eine eingestellte, gerade fehlende bleibt wählbar, statt still zu verschwinden. */
+function roleOptions(names: readonly string[], current: string): Record<string, string> {
+  const out: Record<string, string> = { "": t("abilities.role.none") };
+  for (const n of current === "" || names.includes(current) ? names : [...names, current]) out[n] = n;
+  return out;
+}
+
 export class KodaSettingsTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -98,7 +105,7 @@ export class KodaSettingsTab extends PluginSettingTab {
   ) {
     super(app, koda.plugin);
     // Kurzwert und Warnzeichen der Unterseiten ziehen nach, wenn ein gespeicherter Wert sie ändert.
-    installSettingsOverviewRefresh(this, () => this.areas());
+    installSettingsOverviewRefresh(this, () => this.areas(), koda.plugin);
   }
 
   // ── Die eine Wahrheit ────────────────────────────────────────────────────
@@ -123,6 +130,17 @@ export class KodaSettingsTab extends PluginSettingTab {
       },
       areas: this.areas(),
       lang: lang(),
+      // Zeile „Aufbau der Einstellungen“ in der Darstellung; ein Wert des Settings Assistant geht vor.
+      layout: {
+        tab: this,
+        value: () => this.koda.settings.settingsLayout,
+        onChange: async (value) => {
+          const before = this.koda.settings.settingsLayout;
+          this.koda.settings.settingsLayout = value;
+          // Scheitert das Speichern, gilt weiter der gespeicherte Stand (der Baustein meldet den Fehler und zeichnet neu).
+          try { await this.koda.saveSettings(); } catch (e) { this.koda.settings.settingsLayout = before; throw e; }
+        },
+      },
     }) as SettingDefinitionItem<keyof KodaSettings>[];
   }
 
@@ -326,6 +344,16 @@ export class KodaSettingsTab extends PluginSettingTab {
         name: t("settings.folder"),
         desc: t("settings.folder.desc"),
         control: { type: "folder", key: "kodaFolder" },
+      },
+      {
+        name: t("settings.libraryFolder"),
+        desc: t("settings.libraryFolder.desc"),
+        control: { type: "folder", key: "libraryFolder" },
+      },
+      {
+        name: t("settings.role"),
+        desc: t("settings.role.desc"),
+        control: { type: "dropdown", key: "role", options: roleOptions(this.koda.roleNames(), this.koda.settings.role) },
       },
       // „Vergangene Chats“ (Kit `chat-archive`, UI-STANDARD §8): Ordner und Aufbewahrung. Vorgabe aus (0); eine Änderung der Aufbewahrung sagt es dem Plugin, damit der Verlauf-Knopf folgt.
       {

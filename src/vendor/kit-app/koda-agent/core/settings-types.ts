@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { AGENT_LIBRARY_DEFAULT_FOLDER } from "../../../kit/agent-library";
 import {
   validateSettings,
   clampIntField,
@@ -123,6 +124,10 @@ export interface KodaSettings {
    *  Modellstandard (HTTP sendet nichts, Claude `medium`). „aus“ ist `suppressThinking: true`, nie ein Wert hier; die Stufe bleibt beim Ausschalten stehen und kommt beim Einschalten zurueck. */
   thinkingLevel: ThinkingLevel | null;
   kodaFolder: string;
+  /** Gemeinsamer Ordner für Rollen, Skills und Gedächtnis (Kit `agent-library`). */
+  libraryFolder: string;
+  /** Rolle, die ohne Wahl im Gespräch oder in der Arbeit gilt; leer = keine. */
+  role: string;
   maxRounds: number;
   timeoutSec: number;
   skillBudgetChars: number;
@@ -146,6 +151,8 @@ export interface KodaSettings {
   changeReview: "before-write" | "in-note";
   /** Eingabe des Chats (Kit `chat-input-settings`): unten oder oben; „Enter sendet“ an: Enter sendet, Shift+Enter neue Zeile, aus: umgekehrt. */
   chatInputPosition: "bottom" | "top";
+  /** Aufbau der Einstellungsseite (`jump` | `pages` | `single`). */
+  settingsLayout: string;
   enterSends: boolean;
   contextWindowTokens: number;
   compactAtPercent: number;
@@ -188,6 +195,8 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   suppressThinking: true,
   thinkingLevel: null,
   kodaFolder: "Koda",
+  libraryFolder: AGENT_LIBRARY_DEFAULT_FOLDER,
+  role: "",
   maxRounds: 8,
   timeoutSec: 300,
   skillBudgetChars: 6000,
@@ -204,6 +213,7 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   changeReview: "before-write",
   chatInputPosition: "bottom",
   enterSends: true,
+  settingsLayout: "jump",
   contextWindowTokens: 8192,
   compactAtPercent: 75,
   keepToolResults: 3,
@@ -269,6 +279,7 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   // Ohne Enum-Pruefung liesse die generische Pruefung jeden String durch (typeof passt).
   changeReview: oneOf(["before-write", "in-note"]),
   chatInputPosition: oneOf(["bottom", "top"]),
+  settingsLayout: oneOf(["jump", "pages", "single"]),
   contextWindowTokens: clampIntField(CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX),
   compactAtPercent: clampIntField(COMPACT_AT_MIN, COMPACT_AT_MAX),
   keepToolResults: clampIntField(KEEP_TOOLS_MIN, KEEP_TOOLS_MAX),

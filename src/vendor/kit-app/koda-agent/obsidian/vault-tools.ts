@@ -1,12 +1,14 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import type { ToolOutcome, ToolRunner } from "../core/agent/types";
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { stringOr } from "../../../kit/read-value";
+import type { ToolOutcome, ToolRunner, TracedOutcome } from "../core/agent/types";
 import { NothingWritten } from "./runs";
 import { clamp } from "../../../kit/num";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";
 import { callProviderTool, outcomeFromProvider, type ProviderConfirmPreview, type ToolProviderApi } from "../../../kit/tool-provider";
 import { resolveFolderPath, resolveNotePath, READ_EXTENSIONS } from "../core/tools/path-guard";
-import { MEMORY_FILE, writePolicy } from "../core/tools/write-policy";
+import { MEMORY_FILE, writePolicy, type WriteDecision, type WriteMode } from "../core/tools/write-policy";
+import { SHARED_SKILLS_SUBFOLDER, libraryBase, libraryEntryName } from "../../../kit/agent-library";
 import { movePolicy, planMove } from "../core/tools/move";
 import { appendMemoryLine } from "../core/memory/memory";
 import { serializeFrontmatter } from "../../../kit/frontmatter";
@@ -28,6 +30,7 @@ import { validateInput, unsupportedSchemaKeywords } from "../../../kit/validate-
 import { parseWhere, matchesWhere, describeWhere } from "../core/tools/where";
 import { collectFolderTree, renderTreeBlock } from "../core/tools/tree";
 import { decodeByteTokens } from "../core/tools/decode-byte-tokens";
+import { normalizeModelChars } from "../../../kit/llm-answer";
 import { splitSelectionAffix } from "../../../kit/editor-span";
 import type { ProposalScope } from "../../../kit/critic-proposal";
 import { sameNoteText } from "../../../kit/note-edit";
@@ -149,6 +152,14 @@ const IMAGE_READ_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
 
 const SNIPPET = 80;
 
+/** `normalizeModelChars` für neuen Text, ohne Bestand umzuschreiben: ein Zeichen, das der alte Text schon trägt, bleibt, und Linkziele (`[[…]]`, `](…)`) bleiben wörtlich. */
+function normalizeNewText(text: string, old: string): string {
+  return text
+    .split(/(\[\[[^\]\n]*\]\]|\]\([^)\n]*\))/)
+    .map((part, i) => (i % 2 === 1 ? part : Array.from(part, (c) => (old.includes(c) ? c : normalizeModelChars(c))).join("")))
+    .join("");
+}
+
 export class VaultTools implements ToolRunner {
   constructor(
     private readonly vault: VaultPort,
@@ -221,6 +232,8 @@ export class VaultTools implements ToolRunner {
        *  Aufruf; `null` = unbekannt. `load_skill` lehnt einen Skill ab, der `aus` ist — auch wenn ihn nur
        *  das Overlay oder die Arbeit abgeschaltet hat (Spec Faehigkeiten § 7). Fehlt es, gilt das Frontmatter. */
       skillMode?: (name: string) => SkillMode | null;
+      /** Gemeinsamer Ordner (Kit `agent-library`): seine Skills lädt `load_skill` mit, und dort wird vor jedem Schreiben gefragt. Fehlt er, gibt es ihn nicht. */
+      libraryFolder?: () => string;
       /** Interne Schalter des Messrahmens (`rahmen.ts`); fehlt → `RAHMEN_STANDARD`. Das Plugin setzt es nie. */
       rahmen?: Readonly<RahmenSchalter>;
     },
@@ -410,7 +423,7 @@ export class VaultTools implements ToolRunner {
     const target = folder === undefined || folder.trim() === ""
       ? `${resolveFolderPath(this.opts.kodaFolder())}/images`.replace(/^\//, "")
       : resolveFolderPath(folder);
-    if (writePolicy(target, this.opts.kodaFolder()) === "confirm") {
+    if (this.policy(target) === "confirm") {
       if (this.opts.confirmImage === undefined) return { ok: false, error: `Erzeugen außerhalb des Koda-Ordners braucht die Bestätigung des Nutzers, und die ist hier nicht möglich: "${target}"` };
       const approved = await this.opts.confirmImage({ prompt: text, folder: target });
       if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
@@ -452,7 +465,9 @@ export class VaultTools implements ToolRunner {
     const api = this.opts.retrieval?.() ?? null;
     const semantic = api === null ? null : await api.search(query, { k: cap }).catch(() => null);
 
-    return { ok: true, content: formatSearchResult(hits, semantic) };
+    const paths = [...hits.map((h) => h.path), ...(semantic?.ok === true ? semantic.hits.map((h) => h.path) : [])];
+    const outcome: TracedOutcome = { ok: true, content: formatSearchResult(hits, semantic), paths };
+    return outcome;
   }
 
   /** Die einzige Stelle mit erweiterter Erlaubnis. Schreiben, Verschieben und Loeschen
@@ -516,6 +531,7 @@ export class VaultTools implements ToolRunner {
     }
     const decoded = decodeByteTokens(content);
     if (!decoded.ok) return { ok: false, error: decoded.error };
+    // Geschützte Bindestriche/Leerzeichen, die Modelle setzen, gehören nicht in die Notiz. Nur der neue Text, nie Pfade oder Suchtexte.
     content = decoded.text;
     const asked = resolveNotePath(path);
     // Nur eine neue Notiz bekommt einen neuen Namen; append/replace nennen eine vorhandene und bleiben bei ihrem Pfad.
@@ -534,6 +550,7 @@ export class VaultTools implements ToolRunner {
       }
     }
     if (mode !== "create" && !exists) return { ok: false, error: `nicht gefunden: "${norm}" — nutze create` };
+    content = normalizeNewText(content, mode === "replace" ? await this.current(norm) : "");
 
     // Effektiver Inhalt, EINMAL berechnet: append ergaenzt ggf. einen fuehrenden
     // Zeilenumbruch. Vorschau (ConfirmWritePort.newText) und der tatsaechliche
@@ -546,7 +563,7 @@ export class VaultTools implements ToolRunner {
     let note = "";
     // Der Stand, den die Prüfung gezeigt hat: ein Ersetzen schreibt nur über genau ihn (zwischen Zeigen und Schreiben liegt Nutzerzeit).
     let shown: string | undefined;
-    if (toMemory || writePolicy(norm, this.opts.kodaFolder(), mode) === "confirm") {
+    if (toMemory || this.policy(norm, mode) === "confirm") {
       const oldText = exists ? await this.current(norm) : "";
       const verdict = await this.ask({
         kind: "write", path: norm, mode, oldText, newText: effective, ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
@@ -588,7 +605,7 @@ export class VaultTools implements ToolRunner {
     }
 
     const toMemory = this.memoryAfterReading(plan.destination);
-    if (toMemory || movePolicy(plan.source, plan.destination, this.opts.kodaFolder()) === "confirm") {
+    if (toMemory || movePolicy(plan.source, plan.destination, this.opts.kodaFolder(), this.opts.libraryFolder?.() ?? null) === "confirm") {
       const req: MoveRequest = {
         kind: "move",
         path: plan.source,
@@ -598,8 +615,7 @@ export class VaultTools implements ToolRunner {
       };
       // Die Quelle ist die Memory-Datei genau dann, wenn die Schreibregel sie frei schreiben laesst, aber das Ersetzen (`replace`) fragt:
       // dieselbe Entscheidung wie in `movePolicy`, kein zweiter Pfadvergleich. Skills und Arbeiten fragen schon ohne Modus.
-      const kodaFolder = this.opts.kodaFolder();
-      if (writePolicy(plan.source, kodaFolder) === "free" && writePolicy(plan.source, kodaFolder, "replace") === "confirm") {
+      if (this.policy(plan.source) === "free" && this.policy(plan.source, "replace") === "confirm") {
         req.effect = t("confirm.move.memoryEffect");
       }
       if (toMemory) req.effect = t("confirm.memory.afterReading");
@@ -670,7 +686,7 @@ export class VaultTools implements ToolRunner {
     // bleibt die Vorpruefung (ein Name nur aus unerlaubten Zeichen ist ein Fehler, kein Skill namens „---“) und der Rueckfall ohne die Option.
     const policy = this.opts.safeName;
     const clean = policy === undefined ? stripped : policy(`${name.replace(/\.md$/i, "")}.md`, "file").replace(/\.md$/i, "").replace(/\s+/g, " ").trim();
-    const desc = oneLine(description);
+    const desc = oneLine(normalizeModelChars(description));
     if (desc === "") return { ok: false, error: "description fehlt — sie erklaert dem Nutzer, was sich kuenftig aendert" };
 
     const path = skillPath(this.opts.kodaFolder(), clean);
@@ -680,7 +696,9 @@ export class VaultTools implements ToolRunner {
 
     // `replace` schreibt das Frontmatter neu — ein vom Nutzer gesetzter Pin darf dabei nicht
     // verloren gehen, sonst verschwaende der Skill beim naechsten Gespraech aus dem Prompt.
-    const old = exists ? parseSkill(clean, await this.vault.read(path)) : null;
+    const oldRaw = exists ? await this.vault.read(path) : "";
+    body = normalizeNewText(body, oldRaw);
+    const old = exists ? parseSkill(clean, oldRaw) : null;
     const pinned = old !== null && old.ok && old.skill.pinned;
     const fm: Record<string, string> = pinned ? { description: desc, enabled: "true", pinned: "true" } : { description: desc, enabled: "true" };
     const content = `${serializeFrontmatter(fm, pinned ? ["description", "enabled", "pinned"] : ["description", "enabled"])}\n${body.trim()}\n`;
@@ -690,7 +708,7 @@ export class VaultTools implements ToolRunner {
     let approved = content;
     let note = "";
     let shown: string | undefined;
-    if (writePolicy(path, this.opts.kodaFolder()) === "confirm") {
+    if (this.policy(path) === "confirm") {
       const oldText = exists ? await this.current(path) : "";
       const verdict = await this.ask({
         kind: "write", path, mode, oldText, newText: content, effect: desc, ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
@@ -711,6 +729,27 @@ export class VaultTools implements ToolRunner {
     return { ok: true, content: `Skill geschrieben: ${path}${note}` };
   }
 
+  private policy(path: string, mode?: WriteMode): WriteDecision {
+    return writePolicy(path, this.opts.kodaFolder(), mode, this.opts.libraryFolder?.() ?? null);
+  }
+
+  /** Eigene Skills, dahinter die gemeinsamen; bei Namensgleichheit (Groß/klein egal) gewinnt der eigene. */
+  private skillFiles(): { path: string; name: string }[] {
+    const paths = [...this.vault.listMarkdownPaths()].sort((a, b) => (a < b ? -1 : 1));
+    const own = joinVaultPath(this.opts.kodaFolder(), SKILLS_SUBFOLDER);
+    const files = paths.filter((p) => isInFolder(p, own, { recursive: false, ignoreCase: true }))
+      .map((path) => ({ path, name: path.slice(own.length + 1).replace(/\.md$/i, "") }));
+    const library = this.opts.libraryFolder?.();
+    if (library === undefined) return files;
+    const shared = joinVaultPath(libraryBase(library), SHARED_SKILLS_SUBFOLDER);
+    const taken = new Set(files.map((f) => f.name.toLowerCase()));
+    for (const path of paths) {
+      const name = libraryEntryName(path, shared, { skillFolders: true });
+      if (name !== null && !taken.has(name.toLowerCase())) { taken.add(name.toLowerCase()); files.push({ path, name }); }
+    }
+    return files;
+  }
+
   /** Der Body eines Skills aus `<Koda-Ordner>/Skills/` — die zweite Stufe des Skill-Ladens.
    *  Gelesen wird ausschliesslich unter `Skills/` und flach: der Name wird nie zum Pfad, er
    *  wird gegen die Dateiliste des Ordners aufgeloest (ohne Beachtung der Gross-/Kleinschreibung,
@@ -719,13 +758,13 @@ export class VaultTools implements ToolRunner {
   private async loadSkill(name: string): Promise<ToolOutcome> {
     const ref = cleanSkillRef(name);
     if (ref === null) return { ok: false, error: `Ungueltiger Skill-Name: "${name}" — nur der Name aus der Liste unter ## Skills, ohne Pfad.` };
-    const dir = joinVaultPath(this.opts.kodaFolder(), SKILLS_SUBFOLDER);
-    const files = this.vault.listMarkdownPaths().filter((p) => isInFolder(p, dir, { recursive: false, ignoreCase: true }));
-    const nameOf = (p: string): string => p.slice(dir.length + 1).replace(/\.md$/i, "");
-    const hit = files.find((p) => nameOf(p).toLowerCase() === ref.toLowerCase());
+    const files = this.skillFiles();
+    const byPath = new Map(files.map((f) => [f.path, f.name]));
+    const nameOf = (p: string): string => byPath.get(p) ?? "";
+    const hit = files.find((f) => f.name.toLowerCase() === ref.toLowerCase())?.path;
     const available = async (): Promise<string> => {
       const names: string[] = [];
-      for (const p of files) {
+      for (const { path: p } of files) {
         const r = parseSkill(nameOf(p), noteForModel(p, await this.vault.read(p).catch(() => "")));
         if (r.ok && (this.opts.skillMode?.(r.skill.name) ?? (r.skill.enabled ? "beschreibung" : "aus")) !== "aus") names.push(r.skill.name);
       }
@@ -740,7 +779,9 @@ export class VaultTools implements ToolRunner {
     if (mode === "aus") return { ok: false, error: `Skill "${ref}" ist abgeschaltet (in diesem Gespraech oder in der gewaehlten Arbeit). Verfuegbar: ${await available()}` };
     if (mode === null && !parsed.skill.enabled) return { ok: false, error: `Skill "${ref}" ist abgeschaltet (enabled: false). Verfuegbar: ${await available()}` };
     const { name: skillName, description, body } = parsed.skill;
-    return { ok: true, content: body === "" ? `### ${skillName}\n${description}` : `### ${skillName}\n${description}\n\n${body}` };
+    const content = body === "" ? `### ${skillName}\n${description}` : `### ${skillName}\n${description}\n\n${body}`;
+    const outcome: TracedOutcome = { ok: true, content, paths: [hit] };
+    return outcome;
   }
 
   private async saveMemory(text: string): Promise<ToolOutcome> {
@@ -748,7 +789,7 @@ export class VaultTools implements ToolRunner {
     // Meist ohne Confirm: deshalb direkt vor dem Schreiben dekodieren, auch vor der Rueckfrage nach fremdem Lesen.
     const decoded = decodeByteTokens(text);
     if (!decoded.ok) return { ok: false, error: decoded.error };
-    text = decoded.text;
+    text = normalizeModelChars(decoded.text);
     // Abweichung vom Brief: LLM-Text kann eingebettete Zeilenumbrueche enthalten;
     // appendMemoryLine setzt genau EINE Zeile pro Eintrag voraus (Bullet-Format).
     // Ein bloßes trim() liesse Folgezeilen als nicht-Bullet-Text im Memory-File
@@ -758,7 +799,7 @@ export class VaultTools implements ToolRunner {
     const path = joinVaultPath(this.opts.kodaFolder(), MEMORY_FILE);
     const read = async (): Promise<string> => ((await this.vault.exists(path)) ? this.current(path) : "");
     // Ein leerer Koda-Ordner enthaelt nichts: dann ist `Memory.md` an der Wurzel eine Datei des Nutzers und wird wie jede andere nur mit Rueckfrage ergaenzt.
-    if (this.foreignRead || writePolicy(path, this.opts.kodaFolder()) === "confirm") {
+    if (this.foreignRead || this.policy(path) === "confirm") {
       const old = await read();
       const next = appendMemoryLine(old, clean, this.opts.today(), t("memory.header"));
       const added = next.startsWith(old) ? next.slice(old.length) : next;
@@ -811,10 +852,12 @@ export class VaultTools implements ToolRunner {
     // Tiefe 1 ist die Unterordner-Zeile, die es schon gibt — ein Baum lohnt erst ab 2. Er
     // teilt sich die Zeilengrenze mit der Notizliste: beides landet im selben Kontextfenster.
     const tree = depth >= 2 && !filtered ? renderTreeBlock(collectFolderTree(all, folders, norm, depth, max), depth) : undefined;
-    return {
+    const outcome: TracedOutcome = {
       ok: true,
       content: formatListResult({ folder: norm, recursive, total: paths.length, rows, subfolders, subfolderMax: max, tree, others, filter: filtered ? describeWhere(where.clauses) : undefined }),
+      paths: [...shown, ...others],
     };
+    return outcome;
   }
 
   private getWorkspace(radius: number): ToolOutcome {
@@ -822,7 +865,12 @@ export class VaultTools implements ToolRunner {
     if (ws === undefined) return { ok: false, error: "Arbeitsplatz nicht verfügbar: kein Zugriff auf den Workspace." };
     const snap = ws.snapshot();
     const fmMax = this.opts.contextFrontmatterChars?.() ?? DEFAULT_SETTINGS.contextFrontmatterChars;
-    return { ok: true, content: renderWorkspaceReport(snap, ws.linesAround(radius), this.opts.lang?.() ?? "de", fmMax) };
+    const outcome: TracedOutcome = {
+      ok: true,
+      content: renderWorkspaceReport(snap, ws.linesAround(radius), this.opts.lang?.() ?? "de", fmMax),
+      paths: [...(snap.active === null ? [] : [snap.active.path]), ...snap.tabs.map((tab) => tab.path)],
+    };
+    return outcome;
   }
 
   /** Invariante „Vorschau == geschriebener Inhalt": Pfad und Markierung werden VOR dem Modal
@@ -851,11 +899,12 @@ export class VaultTools implements ToolRunner {
     }
     // Der Rand der Markierung (Zeilenumbrueche davor und danach) gehoert der Notiz, nicht dem Modell: ohne ihn verschwindet die Leerzeile hinter dem Ersatz und die Folgezeile
     // haengt an Tabelle oder Liste (gemessen 2026-12-02, 10 von 10 Laeufen). Vor der Rueckfrage, damit die Vorschau das Geschriebene zeigt.
+    text = normalizeNewText(text, old);
     const rand = splitSelectionAffix(old);
     if (rand.lead !== "" || rand.trail !== "") text = rand.lead + splitSelectionAffix(text).core + rand.trail;
     const toMemory = this.memoryAfterReading(active);
     let note = "";
-    if (toMemory || writePolicy(active, this.opts.kodaFolder(), mode === "replace_selection" ? "replace" : "append") === "confirm") {
+    if (toMemory || this.policy(active, mode === "replace_selection" ? "replace" : "append") === "confirm") {
       const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
       const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...(scope === null ? {} : { scope }) };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer
@@ -900,7 +949,7 @@ export class VaultTools implements ToolRunner {
   }
 }
 
-function str(v: unknown): string { return typeof v === "string" ? v : ""; }
+const str = (v: unknown): string => stringOr(v, "");
 
 /** Eine Zeile aus Modelltext: jeder Leerraum-Lauf mit Zeilenumbruch wird ein Leerzeichen. Frühere Fassung (Regex aus Leerraum, Zeilenumbruch, Leerraum) war auf einem langen Lauf
  *  ohne Zeilenumbruch quadratisch (Fuzz in `tests/linear-fuzz.test.ts`, dort an `formatFieldValue` gemessen, dieselbe Form). */

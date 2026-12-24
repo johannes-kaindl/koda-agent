@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { watchTyping } from "../../../kit-obsidian/chat-window";
 import { t, getLang } from "../../../kit/i18n";
@@ -11,7 +11,7 @@ import { debounced } from "../../../kit/debounce";
 import { buildModelBar, type ModelBar } from "../../../kit-obsidian/model-bar";
 import type { SessionState } from "../core/abilities/types";
 import { describeStateChange } from "../core/abilities/session";
-import { isChatMessage, isCompactionRecord, isErrorRecord, isSessionStateRecord, type CompactionRecord, type LogEntry } from "../core/agent/types";
+import { isChatMessage, isCompactionRecord, isErrorRecord, isSessionStateRecord, isTurnEditRecord, type CompactionRecord, type LogEntry } from "../core/agent/types";
 import { nextActivity, toolStepLine, IDLE, type Activity, type ActivityEvent } from "../core/chat/activity";
 import { buildReasoningBlock, buildStreamArea, type StreamArea } from "../../../kit-obsidian/stream-area";
 import { createCopyButton, type CopyButton } from "../../../kit-obsidian/copy-button";
@@ -122,6 +122,11 @@ export class KodaView extends ItemView {
       setAutoK: (n) => { this.plugin.setContextAutoK(n); },
       vaultAvailable: () => this.plugin.vaultAvailable(),
       viewModel: () => this.plugin.contextViewModel(),
+      history: () => this.plugin.historyTurns(),
+      conversation: () => this.plugin.chatLog,
+      historyLocked: () => this.plugin.busy,
+      applyHistory: (changes) => this.plugin.applyTurnEdits(changes),
+      askReplacement: (question) => this.plugin.askTurnReplacement(question),
       toggle: (s, p) => { this.plugin.toggleContextItem(s, p); },
       remove: (p) => { this.plugin.removeContextPath(p); },
       removeBase: (id) => { this.plugin.removeContextBase(id); },
@@ -139,6 +144,7 @@ export class KodaView extends ItemView {
     this.abPanel = new AbilitiesPanel({
       viewModel: () => this.plugin.abilitiesViewModel(),
       chooseArbeit: (n) => { this.plugin.chooseArbeit(n); },
+      chooseRole: (n) => { this.plugin.setRole(n); },
       save: () => void this.plugin.saveArbeit(),
       saveAs: () => { this.askArbeitName(); },
       resetOverlay: () => { this.plugin.resetOverlay(); },
@@ -204,7 +210,11 @@ export class KodaView extends ItemView {
     this.ctxPanel?.render();
   }
 
-  syncContextPanel(): void { this.ctxPanel?.render(); }
+  /** Auch die Statuszeile: ihre Prozentzahl hängt am selben Verlauf (Weglassen, Ersetzen). */
+  syncContextPanel(): void {
+    this.ctxPanel?.render();
+    if (this.statusEl !== undefined) this.paintStatus();
+  }
 
   /** Die Modellzeile dieser Ansicht, für den Befehl „Denken umschalten“. */
   modelRow(): ModelBar | null { return this.bar; }
@@ -593,6 +603,7 @@ export class KodaView extends ItemView {
         if (line !== null) this.logEl.createDiv({ cls: "koda-msg koda-notice koda-session", text: line });
         continue;
       }
+      if (isTurnEditRecord(m)) continue;
       if (isCompactionRecord(m)) { this.renderCompaction(this.logEl, m); continue; }
       if (isErrorRecord(m)) { this.logEl.createDiv({ cls: "koda-msg koda-error", text: m.text }); continue; }
       if (m.role === "user") {
@@ -662,6 +673,12 @@ export class KodaView extends ItemView {
     const writer = this.streamWriter;
     this.streamWriter = null;
     writer?.destroy();
+  }
+
+  /** Eine verworfene Antwort (Wiederholung des Aufrufs) verschwindet samt ihren Gedanken. */
+  discardStream(): void {
+    this.streamArea?.rootEl.remove();
+    this.endStream();
   }
 
   /** Legt Bereich + Schreiber einmalig je Antwort an — Gedanken koennen vor dem ersten

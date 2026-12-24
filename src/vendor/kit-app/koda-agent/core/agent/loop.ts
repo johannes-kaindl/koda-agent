@@ -1,13 +1,13 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { type ChatMessage, type LogEntry, type ToolOutcome, type ToolRunner } from "./types";
 import type { LlmResult } from "../../obsidian/KodaChatClient";
 import type { ToolResultRule } from "./compaction/project";
 import { RAHMEN_STANDARD, WIEDERHOLUNGS_HINWEIS, type RahmenSchalter } from "./rahmen";
 import { KODA_AGENT_TEXTS, kodaCompactionTexts } from "./texts";
 import type { ContextAttachment } from "../context/types";
-import { runAgent as runKitAgent, type AgentDeps as KitAgentDeps, type AgentEvent as KitAgentEvent } from "../../../../kit/agent-loop";
+import { runAgent as runKitAgent, type AgentDeps as KitAgentDeps, type AgentEvent as KitAgentEvent, type AgentRecovery, type AgentRequest } from "../../../../kit/agent-loop";
 
-export type { ToolOutcome, ToolRunner };
+export type { ToolOutcome, ToolRunner, AgentRecovery, AgentRequest };
 
 export interface LoopLlm {
   complete(
@@ -22,6 +22,8 @@ export interface LoopLlm {
     // Optional: Gemma 4 auf LM Studio schreibt das Denken ohne Öffner in `content`; erst das Kanalende verrät es.
     // Der Aufruf heißt: den bisher gezeigten Antworttext verwerfen, das Denken kommt über `onReasoning`.
     onContentReset?: () => void,
+    /** Nur bei einer Wiederholung (`AgentDeps.recovery`): größeres Antwortbudget. */
+    request?: AgentRequest,
   ): Promise<LlmResult>;
 }
 
@@ -65,6 +67,8 @@ export interface AgentDeps {
   projectionRules?: () => readonly ToolResultRule[];
   /** Interne Schalter des Messrahmens (`rahmen.ts`); fehlt → `RAHMEN_STANDARD`. Das Plugin setzt es nie. */
   rahmen?: Readonly<RahmenSchalter>;
+  /** Fehlerart → Reaktion (code-kit `agent-loop`): abgeschnitten → einmal mit größerem Budget, Denken trotz „aus“ → Ereignis. `reconnect` setzt Koda nicht: `withEndpointRetry` versucht es schon. */
+  recovery?: AgentRecovery;
 }
 
 /** Der Agent-Loop (code-kit `runAgent`, gehoben aus dieser Datei, W48 E24): LLM → Tools → LLM … bis zur finalen Antwort, zum Fehler oder zum Runden-Limit, mit Verdichtung vor jedem
@@ -92,6 +96,7 @@ export async function runAgent(
     ...(c !== undefined ? { compaction: { budgetTokens: c.budgetTokens, keepToolResults: c.keepToolResults, overheadChars: c.overheadChars, summarize: c.summarize, summaryMaxChars: c.summaryMaxChars, now: c.now } } : {}),
     ...(deps.ocrFallback !== undefined ? { ocrFallback: deps.ocrFallback } : {}),
     ...(deps.projectionRules !== undefined ? { projectionRules: deps.projectionRules } : {}),
+    ...(deps.recovery !== undefined ? { recovery: deps.recovery } : {}),
     ...(rahmen.wiederholungsHinweis ? { repeatHint: WIEDERHOLUNGS_HINWEIS } : {}),
   };
   return runKitAgent(kit, history, onToken, onReasoning, onEvent, signal, onContentReset);

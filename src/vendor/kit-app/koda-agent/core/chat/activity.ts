@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was Koda gerade tut — als Zustand, nicht als Ja/Nein.
  *
  * Anlass (Quicktask Johannes): „Wenn Koda aktiv ist, ohne etwas zu schreiben, dann weiss man
@@ -97,7 +97,7 @@ function toolActivity(name: string, rawArgs: string): Activity {
   return { busy: true, labelKey: `activity.tool.${name}`, labelArg: arg };
 }
 
-/** Die Zeile eines Werkzeugschritts im Verlauf: Ausgang, Werkzeug, Ziel aus dem Aufruf, wie die Zeile während des Laufs. Das Ergebnis selbst steht bewusst nicht darin:
+/** Die Zeile eines Werkzeugschritts im Verlauf: Ausgang, Werkzeug, Ziel aus dem Aufruf. Das Ergebnis selbst steht bewusst nicht darin:
  *  es ist der Text fürs Modell und immer deutsch (`core/agent/texts.ts`), in englischer Oberfläche stand sonst ein deutscher Satz im Chat. Aufgeklappt bleibt es unverändert lesbar. */
 export function toolStepLine(name: string, rawArgs: string, result: string): string {
   const target = argFor(STEP_FIELD, name, rawArgs);

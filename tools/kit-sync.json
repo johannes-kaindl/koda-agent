@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.162.3"
+      "ref": "0.167.0"
     },
     "code-kit": {
-      "ref": "0.131.0"
+      "ref": "0.145.0"
     }
   },
   "targets": [
@@ -43,11 +43,18 @@
         "shared-settings",
         "tasknotes-provider",
         "vault-retrieval-source",
-        "endpoint-origin"
+        "endpoint-origin",
+        "agent-library",
+        "koda-handoff-source",
+        "koda-protected"
       ],
       "rewrite": [
         [
           "../vendor/code-kit/pure/",
+          "./"
+        ],
+        [
+          "../vendor/code-kit/web/",
           "./"
         ]
       ]
@@ -144,7 +151,8 @@
         "time-text",
         "typed-emitter",
         "run-slot",
-        "race-abort"
+        "race-abort",
+        "read-value"
       ]
     },
     {
@@ -264,7 +272,9 @@
         "show-text",
         "tasknotes-tool-provider",
         "external-settings",
-        "link-update-setting"
+        "link-update-setting",
+        "agent-library",
+        "dropdown-measure"
       ],
       "rewrite": [
         [

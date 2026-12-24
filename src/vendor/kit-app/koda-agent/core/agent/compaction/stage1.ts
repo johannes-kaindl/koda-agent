@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/agent/compaction/stage1.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/agent/compaction/stage1.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ChatMessage, CompactionRecord } from "../types";
 import { planStage1 as planKitStage1 } from "../../../../../kit/agent-compaction";
 

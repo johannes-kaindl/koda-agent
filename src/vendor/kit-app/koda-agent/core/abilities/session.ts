@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Sitzungs-Marke im Verlauf (Spec § 3 „Gespräch, neues Gespräch, Neustart“): Arbeit und Overlay gehören
  * zum Gespräch und werden mit ihm im JSONL gespeichert. Pure. */
 import { isContextMode } from "../context/types";
@@ -17,6 +17,7 @@ function isValueMap(v: unknown, allowed: readonly string[]): boolean {
 export function isSessionState(v: unknown): v is SessionState {
   if (!isPlainObject(v)) return false;
   if (v["arbeit"] !== null && typeof v["arbeit"] !== "string") return false;
+  if (v["role"] !== undefined && v["role"] !== null && typeof v["role"] !== "string") return false;
   if (!Array.isArray(v["manual"]) || !v["manual"].every((p) => typeof p === "string")) return false;
   // `bases` fehlt in Marken aus der Zeit vor Plan 2 (gueltig); die Schnappschuesse selbst prueft nur die Form der Liste — ein
   // kaputter Eintrag kostet beim Rendern den Eintrag, nicht das Gespraech.
@@ -44,12 +45,12 @@ export function latestSessionState(entries: readonly LogEntry[]): SessionState |
  *  ohne Arbeit bleibt nur der Kontext-Teil des Overlays — wie heute der Modus. */
 export function sessionForNewChat(s: SessionState): SessionState {
   const overlay: Overlay = s.arbeit !== null ? emptyOverlay() : { ...emptyOverlay(), kontext: { ...s.overlay.kontext } };
-  return { arbeit: s.arbeit, overlay, manual: [] };  // ohne `bases`: die Schnappschuesse gehoeren dem alten Gespraech
+  return { arbeit: s.arbeit, ...(s.role === undefined ? {} : { role: s.role }), overlay, manual: [] };  // ohne `bases`: die Schnappschuesse gehoeren dem alten Gespraech
 }
 
 const WORDS = {
-  de: { task: "Arbeit", none: "keine", reset: "zurückgesetzt", aus: "aus", beschreibung: "Beschreibung", ganz: "ganz", an: "an" },
-  en: { task: "Task", none: "none", reset: "reset", aus: "off", beschreibung: "description", ganz: "full", an: "on" },
+  de: { task: "Arbeit", role: "Rolle", byDefault: "wie Grundeinstellung", none: "keine", reset: "zurückgesetzt", aus: "aus", beschreibung: "Beschreibung", ganz: "ganz", an: "an" },
+  en: { task: "Task", role: "Role", byDefault: "as default", none: "none", reset: "reset", aus: "off", beschreibung: "description", ganz: "full", an: "on" },
 } as const;
 
 function changed(prev: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>, lang: "de" | "en"): string[] {
@@ -71,6 +72,7 @@ export function describeStateChange(prev: SessionState | null, next: SessionStat
   const parts: string[] = [];
   const switched = before.arbeit !== next.arbeit;
   if (switched) parts.push(`${w.task}: ${next.arbeit ?? w.none}`);
+  if (before.role !== next.role) parts.push(`${w.role}: ${next.role === undefined ? w.byDefault : next.role ?? w.none}`);
   const base = switched ? emptyOverlay() : before.overlay;
   parts.push(
     ...changed(base.skills, next.overlay.skills, lang),
@@ -85,6 +87,6 @@ export function describeStateChange(prev: SessionState | null, next: SessionStat
  *  Arbeiten bleibt damit so, wie es vor den Arbeiten war). */
 export function needsSessionRecord(entries: readonly LogEntry[], state: SessionState): boolean {
   const prev = latestSessionState(entries);
-  if (prev === null) return state.arbeit !== null || overlayCount(state.overlay) > 0 || state.manual.length > 0 || (state.bases?.length ?? 0) > 0;
+  if (prev === null) return state.arbeit !== null || state.role !== undefined || overlayCount(state.overlay) > 0 || state.manual.length > 0 || (state.bases?.length ?? 0) > 0;
   return JSON.stringify(prev) !== JSON.stringify(state);
 }

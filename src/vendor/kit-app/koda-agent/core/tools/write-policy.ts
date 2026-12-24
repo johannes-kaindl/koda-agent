@@ -1,5 +1,7 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/tools/write-policy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/tools/write-policy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { isAgentLibraryProtected } from "../../../../kit/agent-library";
 import { ARBEITEN_SUBFOLDER } from "../abilities/types";
+import { KODA_MEMORY_FILE, KODA_SKILLS_SUBFOLDER } from "../../../../kit/koda-protected";
 import { isInFolder } from "../../../../kit/folder-scope";
 
 export type WriteDecision = "free" | "confirm";
@@ -7,11 +9,9 @@ export type WriteDecision = "free" | "confirm";
 /** Was ein Schreibvorgang mit dem Inhalt macht; nur `replace` verliert alten Text. */
 export type WriteMode = "create" | "append" | "replace";
 
-/** Dateiname des Gedaechtnisses im Koda-Ordner (`save_memory` haengt an, der Prompt liest es). */
-export const MEMORY_FILE = "Memory.md";
-
-/** Unterordner des Koda-Ordners, in dem Skills liegen. */
-export const SKILLS_SUBFOLDER = "Skills";
+/** Dateiname des Gedaechtnisses (`save_memory` haengt an, der Prompt liest es) und Unterordner der Skills: dieselbe Liste, die vault-crews sperrt (`pure/koda-protected`). */
+export const MEMORY_FILE = KODA_MEMORY_FILE;
+export const SKILLS_SUBFOLDER = KODA_SKILLS_SUBFOLDER;
 
 /** Schreibregel: im Koda-Ordner frei, sonst Bestaetigung — MIT ZWEI AUSNAHMEN.
  *
@@ -24,7 +24,9 @@ export const SKILLS_SUBFOLDER = "Skills";
  *
  *  Vergleich case-insensitiv und segment-genau: "Koda-Archiv" matcht "Koda" nicht,
  *  "Skillset.md" matcht "Skills/" nicht. */
-export function writePolicy(path: string, kodaFolder: string, mode?: WriteMode): WriteDecision {
+export function writePolicy(path: string, kodaFolder: string, mode?: WriteMode, libraryFolder: string | null = null): WriteDecision {
+  // Die gemeinsame Sammlung wirkt in mehreren Plugins: dort fragt Koda immer, auch wenn sie im Koda-Ordner liegt.
+  if (isAgentLibraryProtected(path, libraryFolder)) return "confirm";
   // Ordnerzugehoerigkeit aus code-kit `folder-scope`: der Ordner selbst zaehlt mit (`self`), Gross/klein egal (`ignoreCase`), ganze
   // Segmente. Ein leerer Koda-Ordner enthaelt NICHTS (kein `root`) — also Rueckfrage; ein Pfad mit `..` liegt in keinem Ordner.
   // Die Freizone ist eine Zone, in die ohne Rueckfrage geschrieben wird: sie liest den Pfad, wie er dasteht (`Koda /x.md` liegt

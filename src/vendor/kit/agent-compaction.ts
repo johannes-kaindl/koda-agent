@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.0, src/ts/pure/agent-compaction.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.145.0, src/ts/pure/agent-compaction.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Two-stage compaction of an agent history (`agent-messages`). Origin: `core/agent/compaction/*` of the koda-agent app
  *  (Welle 48, stage 5, E24).
  *
@@ -10,8 +10,15 @@
  *  model calls) summarizes completed turns. Removing the stage-2 region cannot orphan a tool result because a user message never
  *  appears in the middle of a turn — the caller must refuse input while a run is going on.
  *
+ *  A second kind of mark is set by hand (`TurnEditRecord`): leave a whole turn out, stand own text in for its answer, or take
+ *  that back. Like every mark it works on what stands before it; the history keeps the turn. A turn that a stage-2 mark has
+ *  summarized is gone from the projection and can no longer be edited. A turn that is left out when a summary is made is NOT
+ *  taken up: it stays editable, and restored it is sent after the summary, that is after turns that were younger than it.
+ *  `listTurns` is what a UI shows.
+ *
  *  All wording is a parameter (`CompactionTexts`, English defaults). Pure: no I/O, the model call is injected. */
 import { isCompactionRecord, toAgentWireMessages, type AgentContext, type AgentLogEntry, type AgentMessage, type AgentToolCall, type CompactionRecord, isAgentMessage } from "./agent-messages";
+import { fnv1a32Hex } from "./fnv1a";
 import { formatBytes } from "./format-bytes";
 import { estimateTokens } from "./model-context";
 
@@ -67,7 +74,7 @@ export const COMPACTION_TEXTS_EN: CompactionTexts = {
 };
 
 /** A rule about the CURRENT state instead of a mark with a position: sees a tool result with its call and returns the
- *  replacement text, or null ("not mine"). */
+ *  replacement text, or null ("not mine"). A rule that throws counts as null. */
 export type ToolResultRule = (call: { name: string; args: string }, content: string) => string | null;
 
 export interface ProjectionOptions<C extends AgentContext = AgentContext> {
@@ -114,7 +121,38 @@ export function stage1Targets(msgs: readonly AgentMessage[], keep: number): numb
   return targets;
 }
 
+/** A hand-set mark about one turn (a user message and everything up to the next one). Stored in the history like a compaction
+ *  mark; older readers skip it, as every record with a `kind`. The latest mark for a turn counts. */
+export interface TurnEditRecord {
+  kind: "turn-edit";
+  /** ISO time stamp, for display and logs only. */
+  at: string;
+  /** Position of the turn's user message among all user messages of the history, from 0. */
+  turn: number;
+  /** `turnKey` of that message. It finds the turn again when lines before it were lost; without a unique match the mark is ignored. */
+  key: string;
+  action: "drop" | "replace" | "restore";
+  /** `replace`: stands for everything that answered the question, tool calls and results included. Empty: the mark is ignored. */
+  text?: string;
+  /** `replace`: stands for the question. Missing: the question as typed. The attached context is left out either way. */
+  question?: string;
+}
+
+export function turnKey(content: string): string {
+  return `${content.length}-${fnv1a32Hex(content)}`;
+}
+
+export function isTurnEditRecord(e: object): e is TurnEditRecord {
+  const r = e as Partial<Record<keyof TurnEditRecord, unknown>>;
+  if (r.kind !== "turn-edit" || typeof r.turn !== "number" || typeof r.key !== "string") return false;
+  if (r.question !== undefined && typeof r.question !== "string") return false;
+  if (r.action === "replace") return typeof r.text === "string" && r.text.trim() !== "";
+  return r.action === "drop" || r.action === "restore";
+}
+
 interface Slot<C extends AgentContext> {
+  /** Number of the turn this message belongs to; missing before the first user message and in a summary. */
+  turn?: number;
   msg: AgentMessage<C>;
   /** The call this tool result answers, resolved where it stands: ids repeat across runs. */
   call?: AgentToolCall;
@@ -138,9 +176,28 @@ function coreArgument(args: string, keys: readonly string[]): string | null {
   return null;
 }
 
-function applyStage1<C extends AgentContext>(slots: Slot<C>[], rec: CompactionRecord, texts: CompactionTexts<C>, keys: readonly string[]): void {
+type TurnEdits = Map<number, TurnEditRecord>;
+
+const editOf = (slot: Slot<AgentContext>, edits: TurnEdits): TurnEditRecord | undefined =>
+  slot.turn === undefined ? undefined : edits.get(slot.turn);
+
+/** The turn is settled against ALL questions so far, summarized ones too: a mark for a summarized turn must not move on to a
+ *  later question with the same words. A turn that is no longer in the slots is left alone. */
+function applyTurnEdit<C extends AgentContext>(slots: readonly Slot<C>[], questions: readonly string[], rec: TurnEditRecord, edits: TurnEdits): void {
+  const found = questions.flatMap((q, turn) => (turnKey(q) === rec.key ? [turn] : []));
+  const turn = found.includes(rec.turn) ? rec.turn : found.length === 1 ? found[0] : undefined;
+  if (turn === undefined || !slots.some((s) => s.turn === turn && s.msg.role === "user")) return;
+  if (rec.action === "restore") edits.delete(turn);
+  else edits.set(turn, rec);
+}
+
+function applyStage1<C extends AgentContext>(slots: Slot<C>[], rec: CompactionRecord, texts: CompactionTexts<C>, keys: readonly string[], edits: TurnEdits): void {
   // The count sees the slot flag, so a block that is stubbed already does not count again.
-  const view = slots.map((s): AgentMessage<C> => (s.contextStubbed === true ? { ...s.msg, contextStubbed: true } : s.msg));
+  // An edited turn holds no candidate: the mark was planned on a projection without its results and context.
+  const view = slots.map((s): AgentMessage<C> => {
+    if (editOf(s, edits) !== undefined) return EMPTY as AgentMessage<C>;
+    return s.contextStubbed === true ? { ...s.msg, contextStubbed: true } : s.msg;
+  });
   for (const i of stage1Targets(view, rec.keepToolResults)) {
     const slot = slots[i];
     if (slot === undefined) continue;
@@ -158,7 +215,7 @@ function applyStage1<C extends AgentContext>(slots: Slot<C>[], rec: CompactionRe
   }
 }
 
-function applyStage2<C extends AgentContext>(slots: Slot<C>[], rec: CompactionRecord, header: string): Slot<C>[] {
+function applyStage2<C extends AgentContext>(slots: Slot<C>[], rec: CompactionRecord, header: string, edits: TurnEdits): Slot<C>[] {
   if (rec.summary === undefined || rec.summary === "") return slots;
   const start = slots.findIndex((s) => s.msg.role !== "system");
   if (start === -1) return slots;
@@ -171,14 +228,17 @@ function applyStage2<C extends AgentContext>(slots: Slot<C>[], rec: CompactionRe
   const parts: string[] = [];
   for (const s of slots.slice(start, lastUser)) {
     if (s.msg.role !== "user") continue;
+    const edit = editOf(s, edits);
     if (s.parts) for (const p of s.parts) parts.push(p); // flat, never nested
-    else parts.push(s.msg.content);
+    else if (edit?.action !== "drop") parts.push(edit?.question || s.msg.content);
   }
   // One `user` message instead of several: some chat templates reject two user roles in a row.
   const body = parts.map((p, i) => `${i + 1}. ${p}`).join("\n");
   const merged: Slot<C> = { msg: { role: "user", content: `${header}\n${body}`, merged: true }, parts };
   const summary: Slot<C> = { msg: { role: "assistant", content: rec.summary } };
-  return [...slots.slice(0, start), merged, summary, ...slots.slice(lastUser)];
+  // A dropped turn is not part of the summary, so it is not taken up: its slots stay (they send nothing) and `restore` finds them.
+  const dropped = slots.slice(start, lastUser).filter((s) => editOf(s, edits)?.action === "drop");
+  return [...slots.slice(0, start), merged, summary, ...dropped, ...slots.slice(lastUser)];
 }
 
 /** Rules run after the fold on every result that is neither a stub nor an error; the first hit wins. The replacement is a stub
@@ -188,7 +248,12 @@ function applyRules<C extends AgentContext>(slots: Slot<C>[], rules: readonly To
     const m = slot.msg;
     if (m.role !== "tool" || m.stubbed === true || m.content.startsWith("ERROR:") || slot.call === undefined) continue;
     for (const rule of rules) {
-      const out = rule({ name: slot.call.name, args: slot.call.arguments }, m.content);
+      let out: string | null;
+      try {
+        out = rule({ name: slot.call.name, args: slot.call.arguments }, m.content);
+      } catch {
+        continue; // a throwing rule is "not mine": it must not break the run
+      }
       if (out === null) continue;
       slots[i] = { ...slot, msg: { role: "tool", toolCallId: m.toolCallId, content: out, stubbed: true } };
       break;
@@ -196,34 +261,107 @@ function applyRules<C extends AgentContext>(slots: Slot<C>[], rules: readonly To
   }
 }
 
-export function projectForModel<C extends AgentContext = AgentContext>(
-  entries: readonly AgentLogEntry<C>[],
-  opts: ProjectionOptions<C> = {},
-): AgentMessage<C>[] {
+interface Folded<C extends AgentContext> {
+  slots: Slot<C>[];
+  edits: TurnEdits;
+  /** Per turn, the user message as stored. */
+  questions: string[];
+  texts: CompactionTexts<C>;
+}
+
+function fold<C extends AgentContext>(entries: readonly AgentLogEntry<C>[], opts: ProjectionOptions<C>): Folded<C> {
   const texts = { ...(COMPACTION_TEXTS_EN as CompactionTexts<C>), ...opts.texts };
   const keys = opts.argumentKeys ?? STUB_ARGUMENT_KEYS;
   let slots: Slot<C>[] = [];
+  const edits: TurnEdits = new Map();
+  const questions: string[] = [];
   const calls = new Map<string, AgentToolCall>();
   for (const e of entries) {
     if (isCompactionRecord(e)) {
-      if (e.stage === 1) applyStage1(slots, e, texts, keys);
-      else slots = applyStage2(slots, e, texts.mergedHeader);
+      if (e.stage === 1) applyStage1(slots, e, texts, keys, edits);
+      else slots = applyStage2(slots, e, texts.mergedHeader, edits);
+      continue;
+    }
+    if (isTurnEditRecord(e)) {
+      applyTurnEdit(slots, questions, e, edits);
       continue;
     }
     if (!isAgentMessage(e)) continue;
     if (e.role === "assistant" && e.toolCalls) for (const c of e.toolCalls) calls.set(c.id, c);
+    if (e.role === "user") questions.push(e.content);
+    const slot: Slot<C> = { msg: e };
     const call = e.role === "tool" ? calls.get(e.toolCallId ?? "") : undefined;
-    slots.push(call === undefined ? { msg: e } : { msg: e, call });
+    if (call !== undefined) slot.call = call;
+    if (questions.length > 0 && e.role !== "system") slot.turn = questions.length - 1;
+    slots.push(slot);
   }
   applyRules(slots, opts.rules ?? []);
+  return { slots, edits, questions, texts };
+}
+
+/** What one slot sends: nothing, itself, or the two messages of a replaced turn. */
+function render<C extends AgentContext>(s: Slot<C>, edits: TurnEdits, texts: CompactionTexts<C>): AgentMessage<C>[] {
+  const m = s.msg;
+  const edit = editOf(s, edits);
+  if (edit !== undefined) {
+    if (edit.action !== "replace" || m.role !== "user") return [];
+    return [{ role: "user", content: edit.question || m.content }, { role: "assistant", content: edit.text ?? "" }];
+  }
   // Context is woven in only here: stage 2 sees the plain user text, messages without context pass by reference.
-  return slots.map((s) => {
-    const m = s.msg;
-    if (m.role !== "user" || m.context === undefined) return m;
-    const head = s.contextStubbed === true ? texts.contextStub(m.context, m.context.text.length) : m.context.text;
-    const out: AgentMessage<C> = { ...m, content: `${head}\n\n${m.content}` };
-    if (s.contextStubbed === true) out.contextStubbed = true;
+  if (m.role !== "user" || m.context === undefined) return [m];
+  const head = s.contextStubbed === true ? texts.contextStub(m.context, m.context.text.length) : m.context.text;
+  const out: AgentMessage<C> = { ...m, content: `${head}\n\n${m.content}` };
+  if (s.contextStubbed === true) out.contextStubbed = true;
+  return [out];
+}
+
+export function projectForModel<C extends AgentContext = AgentContext>(
+  entries: readonly AgentLogEntry<C>[],
+  opts: ProjectionOptions<C> = {},
+): AgentMessage<C>[] {
+  const { slots, edits, texts } = fold(entries, opts);
+  return slots.flatMap((s) => render(s, edits, texts));
+}
+
+/** One turn as a UI lists it. `turn` and `key` go into a `TurnEditRecord` for it. */
+export interface TurnView {
+  turn: number;
+  key: string;
+  question: string;
+  /** Characters the turn sends now (context, answer, tool calls and results, images); 0 when dropped or summarized. */
+  chars: number;
+  /** The same without hand-set marks, to show what an edit saves; 0 when summarized. */
+  originalChars: number;
+  /** `summarized`: a stage-2 mark has taken it up, it cannot be edited. */
+  state: "full" | "dropped" | "replaced" | "summarized";
+}
+
+export function listTurns<C extends AgentContext = AgentContext>(
+  entries: readonly AgentLogEntry<C>[],
+  opts: ProjectionOptions<C> = {},
+): TurnView[] {
+  const imageChars = opts.imageChars ?? AGENT_IMAGE_CHARS;
+  const sizes = (f: Folded<C>): Map<number, number> => {
+    const out = new Map<number, number>();
+    for (const s of f.slots) {
+      if (s.turn === undefined) continue;
+      const chars = render(s, f.edits, f.texts).reduce(
+        (n, m) => n + m.content.length + (m.images?.length ?? 0) * imageChars + (m.toolCalls ?? []).reduce((a, c) => a + c.arguments.length, 0),
+        0,
+      );
+      out.set(s.turn, (out.get(s.turn) ?? 0) + chars);
+    }
     return out;
+  };
+  const now = fold(entries, opts);
+  const nowSizes = sizes(now);
+  const originalSizes = sizes(fold(entries.filter((e) => !isTurnEditRecord(e)), opts));
+  // Without the marks a summary would have taken up a turn that stayed only because it was left out: size it as it stands.
+  const keptSizes = sizes({ ...now, edits: new Map() });
+  return now.questions.map((question, turn): TurnView => {
+    const action = now.edits.get(turn)?.action;
+    const state = !nowSizes.has(turn) ? "summarized" : action === "drop" ? "dropped" : action === "replace" ? "replaced" : "full";
+    return { turn, key: turnKey(question), question, chars: nowSizes.get(turn) ?? 0, originalChars: originalSizes.get(turn) ?? keptSizes.get(turn) ?? 0, state };
   });
 }
 

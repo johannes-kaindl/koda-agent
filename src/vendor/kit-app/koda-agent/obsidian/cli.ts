@@ -1,15 +1,16 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`koda-agent:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface or the agent makes and the result into an answer; the work stays in
 // the plugin. No action here writes to the vault: what Koda asks about before writing is not offered at the CLI. The answers are
 // English and do not go through the plugin's i18n; the text of a listing is the one the model reads.
 import type { KodaApp } from "./app";
 import { isChatMessage } from "../core/agent/types";
-import { addPaths } from "../core/context/manual";
+import { addPaths, removePath } from "../core/context/manual";
+import { pathsInFolder } from "../../../kit/folder-scope";
 import { AVAILABLE_MODES, type ContextMode } from "../core/context/types";
 import { parseWhere, WHERE_OPS } from "../core/tools/where";
 import { cliTargetLabel, cliTargetNote, type CliAction, type CliCall } from "../../../kit-obsidian/cli-actions";
-import { CliActionError, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
+import { CliActionError, cliRequiredChoiceParam, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
 import { splitList } from "../../../kit/split-list";
 import { visibleLine } from "../../../kit/visible-line";
 
@@ -131,10 +132,7 @@ async function dateTime(plugin: KodaApp): Promise<CliOutcome> {
 }
 
 function modeParam(call: CliCall): ContextMode {
-  const given = call.values.mode ?? "";
-  const mode = AVAILABLE_MODES.find((m) => m === given);
-  if (mode === undefined) throw new CliActionError("usage", `"${visibleLine(given, 40)}" is not a context mode`, `mode= is one of ${AVAILABLE_MODES.join(", ")}.`);
-  return mode;
+  return cliRequiredChoiceParam(call.values, "mode", AVAILABLE_MODES);
 }
 
 /** The switch of the context mode, planned (`apply` false) or done. */
@@ -167,6 +165,66 @@ function contextAdd(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome 
   if (planned === before) return { summary: `${file.path} is already in the context list of this conversation.`, details, effect: "unchanged", data };
   if (apply) plugin.addContextPaths([file.path]);
   return { summary: `${apply ? "Added" : "Would add"} ${file.path} to the context list of this conversation.`, details, effect: "changed", data };
+}
+
+async function searchNotes(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
+  const query = call.values.query ?? "";
+  const shown = visibleLine(query, 60);
+  return readAnswer(`Searched the vault for ${shown}.`, await readTool(plugin, "search_notes", { query }, `searching for ${shown}`), { query });
+}
+
+/** A change of the context list of this conversation, planned (`apply` false) or done. `next` is the list it would become. */
+function contextList(before: readonly string[], next: readonly string[], apply: boolean, commit: () => void, done: string, would: string, unchanged: string): CliOutcome {
+  const data = { notes_in_list: next.length, notes_before: before.length };
+  if (next.length === before.length && next.every((p, i) => p === before[i])) return { summary: unchanged, effect: "unchanged", data };
+  if (apply) commit();
+  return { summary: apply ? done : would, effect: "changed", data };
+}
+
+function contextRemove(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome {
+  const file = cliTargetNote(call);
+  const before = plugin.contextManual;
+  return contextList(before, removePath(before, file.path), apply, () => plugin.removeContextPath(file.path),
+    `Removed ${file.path} from the context list of this conversation.`, `Would remove ${file.path} from the context list of this conversation.`,
+    `${file.path} is not in the context list of this conversation.`);
+}
+
+function contextFolder(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome {
+  const target = call.target;
+  if (target?.kind !== "folder" || target.folder.isRoot()) throw new CliActionError("usage", "this action needs a folder below the vault root", "Give folder=.");
+  const folder = target.folder.path;
+  const notes = pathsInFolder(plugin.app.vault.getMarkdownFiles().map((f) => f.path), folder);
+  if (notes.length === 0) throw new CliActionError("refused", `${folder} has no notes`);
+  const before = plugin.contextManual;
+  return contextList(before, addPaths(before, notes), apply, () => plugin.addContextPaths(notes),
+    `Added the notes of ${folder} to the context list of this conversation.`, `Would add the notes of ${folder} to the context list of this conversation.`,
+    `The notes of ${folder} are already in the context list of this conversation.`);
+}
+
+function contextReset(plugin: KodaApp, apply: boolean): CliOutcome {
+  const entries = plugin.contextManual.length + plugin.contextBases.length + plugin.contextOff.size;
+  const data = { entries };
+  if (entries === 0) return { summary: "There is nothing to reset in the context of this conversation.", effect: "unchanged", data };
+  if (apply) plugin.resetContextSelection();
+  return { summary: `${apply ? "Reset" : "Would reset"} the context selection of this conversation.`, effect: "changed", data };
+}
+
+function contextDepth(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome {
+  const raw = call.values.depth ?? "";
+  if (!/^\d{1,2}$/.test(raw)) throw new CliActionError("usage", "depth= is not a number", "Give a number of link levels.");
+  if (apply) plugin.setContextLinkDepth(Number(raw));
+  return { summary: `${apply ? "Set" : "Would set"} the link depth of this conversation to ${raw} (kept within the limits of the settings).`, effect: "changed", data: { depth: Number(raw) } };
+}
+
+function taskChoose(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome {
+  const name = call.values.name ?? "";
+  if (name !== "" && !plugin.arbeiten.some((a) => a.name === name)) {
+    throw new CliActionError("not-found", `no task named ${visibleLine(name, 60)}`, "Give the name of a task as shown in the Abilities tab, or nothing for no task.");
+  }
+  const previous = plugin.session.arbeit ?? "";
+  if (previous === name) return { summary: `The task of this conversation is already ${name === "" ? "none" : name}.`, effect: "unchanged", data: { task: name } };
+  if (apply) plugin.chooseArbeit(name === "" ? null : name);
+  return { summary: `${apply ? "Chose" : "Would choose"} ${name === "" ? "no task" : `the task ${name}`} for this conversation.`, effect: "changed", data: { task: name, previous } };
 }
 
 /** The actions of this plugin. */
@@ -237,6 +295,62 @@ export function kodaCliActions(plugin: KodaApp): CliAction[] {
       scope: ["path", "file"],
       preview: (call) => contextAdd(plugin, call, false),
       run: (call) => contextAdd(plugin, call, true),
+    },
+    {
+      name: "search",
+      description: "Search the notes by name and text, and by meaning when Vault Retrieval is available (the search_notes tool of Koda; its text is in German). Reads only. Refused when the tool is switched off for Koda.",
+      writes: false,
+      params: [{ name: "query", value: "<text>", description: "What to look for.", required: true }],
+      run: (call) => searchNotes(plugin, call),
+    },
+    {
+      name: "context-remove",
+      description: "Take one note off the context list of the current conversation. Plugin state only; no note is touched.",
+      writes: true,
+      dryRun: true,
+      stateOnly: true,
+      scope: ["path", "file"],
+      preview: (call) => contextRemove(plugin, call, false),
+      run: (call) => contextRemove(plugin, call, true),
+    },
+    {
+      name: "context-folder",
+      description: "Add the notes of a folder and its subfolders to the context list of the current conversation. Plugin state only; nothing is sent until a question is asked in Obsidian.",
+      writes: true,
+      dryRun: true,
+      stateOnly: true,
+      scope: ["folder"],
+      preview: (call) => contextFolder(plugin, call, false),
+      run: (call) => contextFolder(plugin, call, true),
+    },
+    {
+      name: "context-reset",
+      description: "Drop everything chosen by hand in the context of the current conversation (added notes, excluded items, base snapshots). Plugin state only.",
+      writes: true,
+      dryRun: true,
+      stateOnly: true,
+      preview: () => contextReset(plugin, false),
+      run: () => contextReset(plugin, true),
+    },
+    {
+      name: "context-depth",
+      description: "Set the link depth of the current conversation, as the slider in the Context tab does. Plugin state only.",
+      writes: true,
+      dryRun: true,
+      stateOnly: true,
+      params: [{ name: "depth", value: "<n>", description: "Link levels.", required: true }],
+      preview: (call) => contextDepth(plugin, call, false),
+      run: (call) => contextDepth(plugin, call, true),
+    },
+    {
+      name: "task-choose",
+      description: "Choose the task (Arbeit) of the current conversation, as in the Abilities tab; without name no task. Plugin state only, but a task with a base opens that base.",
+      writes: true,
+      dryRun: true,
+      stateOnly: true,
+      params: [{ name: "name", value: "<task>", description: "Name of the task; leave out for none." }],
+      preview: (call) => taskChoose(plugin, call, false),
+      run: (call) => taskChoose(plugin, call, true),
     },
   ];
 }

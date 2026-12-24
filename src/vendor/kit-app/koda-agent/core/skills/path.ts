@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/skills/path.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/skills/path.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { SKILLS_SUBFOLDER } from "../tools/write-policy";
 import { joinVaultPath } from "../../../../kit/vault-path";
 

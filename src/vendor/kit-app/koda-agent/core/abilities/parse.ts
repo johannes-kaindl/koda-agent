@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/abilities/parse.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/parse.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { libraryRefName } from "../../../../kit/agent-library";
 import { isContextMode } from "../context/types";
 import {
   CONTEXT_AUTO_K_MAX, CONTEXT_AUTO_K_MIN, CONTEXT_BUDGET_MAX, CONTEXT_BUDGET_MIN,
@@ -7,7 +8,7 @@ import {
 import { SKILL_MODES, type Arbeit, type ArbeitKontext, type OnOff, type SkillMode } from "./types";
 import { isPlainObject } from "../../../../kit/settings_schema";
 
-const KNOWN_KEYS = ["koda", "skills", "übrige-skills", "werkzeuge", "anbieter", "kontext", "base"] as const;
+const KNOWN_KEYS = ["koda", "skills", "übrige-skills", "werkzeuge", "anbieter", "kontext", "base", "rolle"] as const;
 
 function asciiFold(key: string): string {
   return key.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
@@ -98,5 +99,14 @@ export function parseArbeit(name: string, fm: unknown): ParsedArbeit | null {
     if (gemeint !== undefined) invalid.push(`${key} (${gemeint}?)`);
   }
 
-  return { arbeit: { name, skills, uebrigeSkills, werkzeuge, anbieter, kontext, base }, invalid };
+  // `rolle: false` heißt ausdrücklich „keine Rolle“, auch gegen die Vorgabe der Einstellungen.
+  let rolle: string | null | undefined;
+  let rolleRef: string | undefined;
+  const r = fm["rolle"];
+  const rolleName = typeof r === "string" ? libraryRefName(r) : "";
+  if (r === false || rolleName.toLowerCase() === "false") rolle = null;
+  else if (rolleName !== "") { rolle = rolleName; rolleRef = (r as string).trim(); }
+  else if (r !== undefined && r !== null) invalid.push("rolle");
+
+  return { arbeit: { name, skills, uebrigeSkills, werkzeuge, anbieter, kontext, base, ...(rolle === undefined ? {} : { rolle }), ...(rolleRef === undefined ? {} : { rolleRef }) }, invalid };
 }

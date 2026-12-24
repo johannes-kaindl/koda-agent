@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.162.3, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Failover über die Endpunkt-Liste — pure.
 
    Zwischenspeichern und genau EINEN Neuversuch trägt der Kit (`pure/endpoint-resolver`, `withEndpointRetry`; seit Welle 48, E8). Hier bleibt, was Koda gehört:
@@ -6,7 +6,7 @@
 import { rowModel, type EndpointConfig } from "../../../../kit/endpoint_config";
 import {
   resolveEndpointSource,
-  type ApiErrorCode, type ApiModelInfo, type EndpointChoice, type EndpointTransport, type LlmEndpointManagerApi,
+  type SourceReason, type ApiModelInfo, type EndpointChoice, type EndpointTransport, type LlmEndpointManagerApi,
 } from "../../../../kit/endpoint-source";
 import { createEndpointResolver, type EndpointResolver } from "../../../../kit/endpoint-resolver";
 import type { BackendId, FamilyId } from "../../../../kit/sampling-profiles";
@@ -38,7 +38,7 @@ export interface KodaResolver extends Pick<EndpointResolver, "resolve" | "invali
   /** Der Manager-Eintrag der gemerkten Auflösung (`undefined`: noch nicht aufgelöst, lokal oder ohne Kennung). */
   peekEndpointId(): string | undefined;
   /** Warum die Wahl des Nutzers nicht galt und „Automatisch“ einsprang (nur Manager). */
-  peekReason(): ApiErrorCode | undefined;
+  peekReason(): SourceReason | undefined;
   /** Woher der gemerkte Endpunkt kam (`null`: noch nicht aufgelöst oder keiner gefunden). */
   peekKind(): "manager" | "local" | null;
 }
