@@ -6530,8 +6530,8 @@ async function main(): Promise<void> {
           await cdp.evaluate(`
             const mk = async (d) => { if (!(await app.vault.adapter.exists(d))) await app.vault.createFolder(d); };
             for (const d of [${JSON.stringify(vorher.kodaFolder)}, ${JSON.stringify(basis)}, ${JSON.stringify(`${basis}/Roles`)}, ${JSON.stringify(`${basis}/Skills`)}]) await mk(d);
-            await app.vault.create(${JSON.stringify(`${basis}/Skills/smoke-rollenskill.md`)}, "---\ndescription: Smoke-Skill\n---\nROLLENSKILL-TEXT\n");
-            await app.vault.create(${JSON.stringify(`${basis}/Roles/smoke-rolle.md`)}, "---\ndescription: Smoke-Rolle\nskills: [\"[[smoke-rollenskill]]\"]\n---\nROLLEN-TEXT\n");
+            await app.vault.create(${JSON.stringify(`${basis}/Skills/smoke-rollenskill.md`)}, "---\\ndescription: Smoke-Skill\\n---\\nROLLENSKILL-TEXT\\n");
+            await app.vault.create(${JSON.stringify(`${basis}/Roles/smoke-rolle.md`)}, "---\\ndescription: Smoke-Rolle\\nskills: [\\"[[smoke-rollenskill]]\\"]\\n---\\nROLLEN-TEXT\\n");
             const p = ${PL}; p.settings.libraryFolder = ${JSON.stringify(basis)}; p.settings.endpoints = [{ url: ${JSON.stringify(rollen.url)} }]; await p.saveSettings(); await p.newChat(); return true;`);
           const gewaehlt = await pollUntil<boolean>(cdp, `
             app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-context`)});
