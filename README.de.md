@@ -76,6 +76,12 @@ Ein Plugin-Befehl in einem Vault, der nicht der Standard-Vault ist, wird nur mit
 | `koda-agent:datetime` | | Liest: Datum und Uhrzeit, wie Koda sie sieht |
 | `koda-agent:context-mode` | `mode=off`, `workspace`, `note`, `tabs` oder `vault`; `dry-run` | Setzt, welcher Kontext mit der nächsten Frage des laufenden Gesprächs mitgeht |
 | `koda-agent:context-add` | `path=` oder `file=`; `dry-run` | Fügt eine Notiz der Kontextliste des laufenden Gesprächs hinzu |
+| `koda-agent:search` | `query=` | Liest: das Suchwerkzeug von Koda, Namen, Text und Bedeutung |
+| `koda-agent:context-remove` | `path=` oder `file=`; `dry-run` | Nimmt eine Notiz aus der Kontextliste |
+| `koda-agent:context-folder` | `folder=`; `dry-run` | Fügt die Notizen eines Ordners der Kontextliste hinzu |
+| `koda-agent:context-reset` | `dry-run` | Verwirft alles von Hand Gewählte im Kontext |
+| `koda-agent:context-depth` | `depth=`; `dry-run` | Setzt die Verlinkungstiefe des Gesprächs |
+| `koda-agent:task-choose` | `name=`; `dry-run` | Wählt die Aufgabe des Gesprächs; ohne `name` keine |
 
 `folder=` nennt einen Ordner ab der Vault-Wurzel (`folder=/` oder `all` ist der ganze Vault). `direct` listet nur die Notizen direkt im Ordner. `where=` nimmt JSON wie `[{"field":"status","op":"=","value":"done"}]`; `op` ist `=`, `!=`, `contains`, `exists` oder `missing`. `path=` ist ein genauer Pfad ab der Vault-Wurzel, `file=` wird wie ein Wikilink aufgelöst.
 

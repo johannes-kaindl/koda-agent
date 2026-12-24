@@ -512,7 +512,18 @@ const SEITEN = {
 
 /** Zurück auf die Übersicht; steht sie schon da, geschieht nichts. */
 async function zurUebersicht(settings: Cdp): Promise<void> {
-  await settings.evaluate(`document.querySelector(".modal-setting-back-button")?.click(); return true;`);
+  await settings.evaluate(`
+    document.querySelector(".modal-setting-back-button")?.click();
+    // Ein Punkt, der die Einstellungen neu lädt, fällt auf die Vorgabe „jump“ zurück: dann ohne Übersicht.
+    const host = window.app ?? window.opener?.app; // das Einstellungsfenster hat kein eigenes app
+    const p = host?.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+    if (p && p.settings.settingsLayout !== "pages") {
+      p.settings.settingsLayout = "pages";
+      await p.saveSettings();
+      host.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+    }
+    return true;
+  `);
   await pollUntil<boolean>(settings, `return document.querySelector(".setting-item.mod-navigable") ? true : null;`, 8000);
 }
 
@@ -606,6 +617,10 @@ async function main(): Promise<void> {
   await cdp.evaluate(`
     await app.plugins.disablePlugin(${JSON.stringify(PLUGIN_ID)});
     await app.plugins.enablePlugin(${JSON.stringify(PLUGIN_ID)});
+    // Die Unterseiten-Punkte messen den Aufbau „pages“; die Vorgabe seit Welle 50 ist das Sprungmenü.
+    const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+    p.settings.settingsLayout = "pages";
+    await p.saveSettings();
     return true;
   `);
   // Seit dem Kit mit Sprungmenü ist „jump“ die Vorgabe der Einstellungsseite; die Punkte fahren die Unterseiten („pages“).
@@ -4166,7 +4181,7 @@ async function main(): Promise<void> {
         const dekodiert = r52.text === soll;
         const abgelehnt = r52.kaputt?.ok === false && r52.kaputtDa === false && /<0xF0><0x9F>/.test(r52.kaputt.error ?? "");
         ok52 = r52.gut?.ok === true && dekodiert && abgelehnt;
-        detail52 = `Datei enthält ${dekodiert ? "🗂, U+202F und das literale <0x0A>" : `FALSCH: ${JSON.stringify(r52.text)}`} · `
+        detail52 = `Datei enthält ${dekodiert ? "🗂, U+202F als Leerzeichen und das literale <0x0A>" : `FALSCH: ${JSON.stringify(r52.text)}`} · `
           + `unvollständige Folge ${abgelehnt ? "abgelehnt, keine Datei" : `NICHT abgelehnt (ok=${r52.kaputt?.ok}, Datei da=${r52.kaputtDa})`}`;
       }
     } catch (error) {

@@ -63,6 +63,7 @@ async function load(stored: unknown): Promise<any> {
 /** Erwarteter Stand nach dem Update: derselbe Bestand, `openOnStartup` unter dem neuen Namen, die gespeicherte Sprache entfällt (D1). */
 function expectedAfterUpdate(): Record<string, unknown> {
   const { openOnStartup, language: _language, ...rest } = STORED_0_44_1;
+  // `settingsLayout` kam in Welle 50 dazu; ein älterer Bestand bekommt die Vorgabe.
   return { ...rest, openSidebarOnStartup: openOnStartup, settingsLayout: "jump" };
 }
 
