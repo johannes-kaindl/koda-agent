@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - A plugin API that lets another plugin hand a conversation over to Koda: it lands in the input field with the model and endpoint named above it; nothing is sent until you send it.
 - CLI actions `search`, `context-remove`, `context-folder`, `context-reset`, `context-depth` and `task-choose`.
 - All side views: command "Open sidebar".
+- Choose a role per conversation, per task (`rolle:`) or as the default. Skills from the shared folder are offered next to Koda's own; Koda asks before writing into that folder.
+- A notice appears when the model thinks although thinking is off.
 
 ### Changed
 
@@ -20,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Written text no longer contains non-breaking hyphens you did not already have.
 - Notes found by search, listing, workspace, earlier rounds and handed-over conversations now count for the LLM Lab's folder exclusion.
+- Stored versions of a file follow a rename or move.
 
 ## [0.48.3] — 2026-12-23
 
