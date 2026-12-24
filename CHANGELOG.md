@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The context tab lists the turns of the conversation; leave one out or replace it with your own text, and restore it. A cut-off answer is asked again once with a larger budget (LM Studio, Open WebUI).
+
 ## [0.48.3] — 2026-12-23
 
 ### Changed

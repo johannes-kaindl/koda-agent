@@ -46,6 +46,14 @@ Whether a deselection lasts beyond the next message is the setting **Keep contex
 
 In the **Vault** mode, the tab previews the matching notes while you type, so you see what will go along before you send.
 
+## Leave out or replace earlier turns
+
+The **History** section of the Context tab (collapsed at first) lists the turns of the current conversation, each with its size and state.
+
+- **Leave out** drops a turn, question and answer, from what goes to the model. **Replace** keeps the question and sends your own text instead of the answer. **Restore** brings the original back.
+- Changes are collected and take effect with **Apply**; **Discard** drops them. The model reads the whole conversation again after a change, so apply them together.
+- The chat itself still shows the original messages. A turn that has already been summarised to save space cannot be edited.
+
 ## Add notes and folders by hand
 
 The buttons **+ Active note**, **+ Note…** and **+ Folder…** in the Context tab (and the commands **Koda: Add the active note to the context / Add a note to the context… / Add a folder to the context…**) add notes to the context, in the section **Manual**. A folder is added as its notes at that moment, including subfolders; notes created later are not picked up. The **×** on a manual chip removes it.
