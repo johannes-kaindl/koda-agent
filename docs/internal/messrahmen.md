@@ -41,6 +41,17 @@ Nachlauf nur für den zweiten Satz, mit eigenem `--out` und denselben Modellen u
 node "$TMPDIR/messrahmen.mjs" --endpoint http://127.0.0.1:1234 --modelle <id>[,<id>] --arme basis --wiederholungen 5 --aufgaben kontext-projekt,suche-bedeutung --out <ordner-satz2>
 ```
 
+### Basisläufe Satz 2 (2026-12-24)
+
+Arm `basis`, 5 Wiederholungen je Aufgabe, Fenster 8192, Temperatur 0,2, Denken unterdrückt, LM Studio. Nicht mit den Raten des ersten Satzes zusammengezogen.
+
+| Modell | `kontext-projekt` | `suche-bedeutung` | gesamt | Befund aus den Verläufen |
+|---|---|---|---|---|
+| `qwen/qwen3.8-27b` | 5/5 | 0/5 | 5/10 | sucht wörtlich: 3 Antworten nennen die Notiz zum Mac mini nicht, 2 Läufe enden am Rundenlimit (8 Runden) |
+| `google/gemma-4-e4b` | 0/5 | 0/5 | 0/10 | im Mittel 0,5 Werkzeugaufrufe je Lauf, die Notizen des Auftrags werden nicht gelesen |
+
+Nicht gemessen: `gemma-4-26b`.
+
 ## Arme
 
 Die drei Arme sind interne Schalter (`src/vendor/kit-app/koda-agent/core/agent/rahmen.ts`), kein Settings-Feld und keine Oberfläche; nur der Läufer setzt sie. Der Standard ist das Verhalten davor, `obsidian-kit:tests/apps/koda-agent/rahmen_schalter.test.ts` belegt das je Schalter.
