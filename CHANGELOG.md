@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - The context tab lists the turns of the conversation; leave one out or replace it with your own text, and restore it. A cut-off answer is asked again once with a larger budget (LM Studio, Open WebUI).
+- Text written by Koda’s write tools uses plain hyphens and spaces instead of non-breaking hyphens and narrow spaces.
+
 
 ## [0.48.3] — 2026-12-23
 
