@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- When Koda edits the open note, it now waits until the note has finished loading and saving. Before, if you switched to another note at that moment, one of the two notes could lose text or end up with text of the other, and Koda could report success although nothing was written. If the note is no longer open for editing, Koda writes nothing and says why, and its answer contains the text.
+- In reading view, Koda no longer edits the open note and says so before it asks you.
+
 ## [0.49.0] — 2026-12-25
 
 ### Added
