@@ -1875,12 +1875,14 @@ async function main(): Promise<void> {
       await starte("Model steering");
       const b = (await bestaetige()) as { ok: boolean; content?: string } | null;
       const inhaltB = await cdp.evaluate<string>(`return app.workspace.getMostRecentLeaf(app.workspace.rootSplit).view.editor.getValue();`);
-      ok23 = a?.ok === false && /geändert|changed/.test(a?.error ?? "") && inhaltA.includes("Model control makes") && b?.ok === true && inhaltB.includes("Model steering makes");
+      // Was im Editor steht, sichert Obsidian von selbst; gelesen wird die Datei, ohne nachzuhelfen.
+      const platteB = await pollUntil<string>(cdp, `const x = await app.vault.adapter.read("Notes/Project plan.md"); return x.includes("Model steering makes") ? x : null;`, 10_000).catch(() => null);
+      ok23 = platteB !== null && a?.ok === false && /geändert|changed/.test(a?.error ?? "") && inhaltA.includes("Model control makes") && b?.ok === true && inhaltB.includes("Model steering makes");
       // Die Zeile nennt, WAS gemessen wurde (Model-Zeile in A und B), nicht nur das ok/verweigert-
       // Fazit — ein rotes Ergebnis ohne diese Zeile kostete die dritte Runde eine volle
       // Nachstellung, weil "GESCHRIEBEN, ok true" wie ein bestandener Punkt aussah.
       const zeile = (t: string): string => t.split("\n").find((l) => l.startsWith("Model ")) ?? "(keine Model-Zeile)";
-      detail23 = `veraltet: ${a?.ok === false ? "verweigert" : "GESCHRIEBEN"} (${a?.error ?? ""}) · gueltig: ${b?.ok === true ? "geschrieben" : "verweigert"} · A: „${zeile(inhaltA).slice(0, 40)}“ · B: „${zeile(inhaltB).slice(0, 40)}“${b?.content ? ` · ${b.content}` : ""}`;
+      detail23 = `veraltet: ${a?.ok === false ? "verweigert" : "GESCHRIEBEN"} (${a?.error ?? ""}) · gueltig: ${b?.ok === true ? "geschrieben" : "verweigert"} · A: „${zeile(inhaltA).slice(0, 40)}“ · B: „${zeile(inhaltB).slice(0, 40)}“ · auf der Platte: ${platteB !== null}${b?.content ? ` · ${b.content}` : ""}`;
     } catch (error) {
       detail23 = `Abbruch: ${errorMessage(error)}`;
     } finally {
