@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/obsidian/agent-library.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/obsidian/agent-library.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Liest Rollen und Skills der gemeinsamen Sammlung aus dem Vault (`pure/agent-library` trägt Ordner, Format und Schutz). */
 import type { App, TFile } from "obsidian";
 import {

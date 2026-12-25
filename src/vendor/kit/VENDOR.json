@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.168.0",
-  "sha": "80a98d1",
+  "version": "0.169.0",
+  "sha": "2ca6f17",
   "code_kit_version": "0.145.0",
   "vendored": "frontmatter.ts, explain-texts.ts, ocr-provider.ts, image-gen-provider.ts, endpoint-source.ts, endpoint-secret-hook.ts, tool-provider.ts, provider-error-texts.ts, audio-provider.ts, filename-sanitizer-source.ts, vault-path.ts, describe-provider.ts, pseudonymizer-source.ts, vault-crews-source.ts, llm-settings.ts, block-writer.ts, note-edit.ts, plugin-id.ts, vault-write-guard.ts, link-retarget.ts, link-target.ts, drawpad-provider.ts, link-sources.ts, image-generation-api.ts, tasknotes-source.ts, endpoint-resolver.ts, output-target.ts, shared-settings.ts, tasknotes-provider.ts, vault-retrieval-source.ts, endpoint-origin.ts, agent-library.ts, koda-handoff-source.ts, koda-protected.ts, note-fields.ts, note-where.ts",
   "note": "Verbatim snapshot aus ZWEI Quellen (obsidian-kit + code-kit); welche Datei woher stammt, sagt ihr eigener Kopf. Pins in tools/kit-sync.json, re-vendor via tools/sync-kit.sh (zentrales kit-sync im Dach). Never hand-edit. version/sha gelten AUSSCHLIESSLICH fuer die unter \"vendored\" gelisteten Dateien; explain-texts.ts und sse.ts tragen ihren eigenen Pin im \"vendored\"-Text und im Header. kit-obsidian/ siehe dortige VENDOR.json.",

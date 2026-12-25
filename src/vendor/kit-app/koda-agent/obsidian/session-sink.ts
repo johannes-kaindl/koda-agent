@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/obsidian/session-sink.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/session-sink.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Schreibweg des Sitzungsprotokolls (`sessions/current.jsonl`). Ersetzt wird über den Kit-Weg `.tmp` → `.prev` → Ziel (`adapter.write` kürzte vor dem Schreiben auf 0);
    Anhängen steht in derselben Reihe: ein `append` zwischen Beiseitelegen und Umbenennen legte das Ziel neu an und ließe das Ersetzen scheitern.
    Die Reihe liegt am Adapter, nicht im Modul (dort hält sie `runExclusive`): beim Neuladen des Plugins hat die neue Instanz eine eigene Modulkopie, und ihr Lesen muss hinter allem stehen, was die alte vorgemerkt hat. */

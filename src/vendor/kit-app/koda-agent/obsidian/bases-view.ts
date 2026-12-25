@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/obsidian/bases-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/bases-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die Bases-Ansicht „Koda-Kontext“ (Spec E7). Bases liefern Daten NUR an eine registrierte
  * Ansicht; was sie dabei tun und lassen, steht gemessen in koda-agent `docs/internal/measurements.md` (Bases-View-API).
  *

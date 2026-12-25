@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/memory/memory.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/memory/memory.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 const DEFAULT_NOTE = "Von Koda gepflegt — du kannst hier jederzeit editieren oder löschen.";
 /** Deutsche Fassung des Kopfs einer neuen Memory.md (Vorgabe von `appendMemoryLine`; die Oberfläche übergibt den Hinweis in ihrer Sprache, String `memory.header`). */
 export const MEMORY_HEADER = `# Koda Memory\n\n${DEFAULT_NOTE}`;

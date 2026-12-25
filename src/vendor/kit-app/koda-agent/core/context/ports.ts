@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/context/ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Vertraege zwischen Kern und Obsidian-Adapter (Spec E3). Pure: nur Typen. */
 
 export interface ActiveNote {
@@ -33,6 +33,11 @@ export interface EditorPort {
   insertAtCursor(text: string): void;
   /** Sichert die Notiz vor einem Schreiben in den Editor; `done` danach mit dem Stand direkt nach dem Schreiben (`null`: nichts geschrieben; ohne Angabe zählt die Platte). Wirft, wenn nicht gesichert werden kann. */
   secure?(path: string): Promise<{ done(written?: string | null): Promise<void> }>;
+  /** Wartet, bis in der Ansicht nichts mehr geladen oder gesichert wird, und sagt, ob dort `path` fertig steht. Danach OHNE weiteres `await` prüfen und schreiben: Während Obsidian eine andere Notiz öffnet,
+   *  nennt `path()` noch die alte, und was dann in den Editor geht, ist weg oder steht im Text der falschen Notiz. */
+  settled?(path: string): Promise<boolean>;
+  /** Zeigt die Ansicht die Leseansicht? Ihr Editor ist verborgen; was hineingeschrieben wird, verschwindet ohne Fehler. */
+  reading?(): boolean;
   /** Der Text der ganzen Notiz im Editor, frisch. */
   noteText?(): string;
   /** Die Markierung als Stelle in der Notiz (Editorform, `\n`), für die Prüfung in der Notiz; `null` ohne Markierung. */

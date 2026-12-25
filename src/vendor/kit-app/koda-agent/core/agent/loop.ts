@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { type ChatMessage, type LogEntry, type ToolOutcome, type ToolRunner } from "./types";
 import type { LlmResult } from "../../obsidian/KodaChatClient";
 import type { ToolResultRule } from "./compaction/project";

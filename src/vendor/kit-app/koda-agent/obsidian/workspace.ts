@@ -1,6 +1,7 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { FileView, MarkdownView, type App, type Editor, type WorkspaceLeaf } from "obsidian";
 import { machineReadLines, machineReadRange, machineReadText } from "../../../kit/machine-read";
+import { noteSettled } from "../../../kit-obsidian/note-settled";
 import type { EditorPort, WorkspaceSnapshot } from "../core/context/ports";
 
 /** Der Leaf, in dem der Nutzer arbeitet. NICHT `activeEditor` und NICHT `getActiveViewOfType`:
@@ -85,6 +86,12 @@ export function editorPort(app: App): EditorPort {
       const editor = markdownView(app)?.editor;
       if (editor !== undefined) editor.replaceRange(text, editor.getCursor("to"));
     },
+    settled: async (path) => {
+      const view = markdownView(app);
+      // Zuletzt noch dieselbe Ansicht: Inzwischen kann ein anderer Bereich aktiv sein, der dieselbe Notiz gerade verlässt.
+      return view !== null && view.file !== null && view.file.path === path && (await noteSettled(app, view, view.file)) && markdownView(app) === view;
+    },
+    reading: () => markdownView(app)?.getMode() === "preview",
     noteText: () => markdownView(app)?.editor.getValue() ?? "",
     noteScope: () => {
       const editor = markdownView(app)?.editor;

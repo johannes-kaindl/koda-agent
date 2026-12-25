@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/pure/note-where.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/pure/note-where.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Frontmatter-Filter eines Werkzeugs, das Notizen auflistet: Feld, Operator, Wert, alle Bedingungen zusammen (UND). „Alle offenen Aufgaben eines Projekts“ soll ein Aufruf
  *  sein, nicht „alles listen und selbst durchsehen“. Das hier ist STRUKTURELL, kein Urteil über Treffergüte; Retrieval bleibt bei vault-retrieval.
  *  Herkunft: koda-agent `core/tools/where.ts` (Welle 50, BR-13). `lang` ist neu und steht auf „de“, damit Koda dieselben Texte behält. */

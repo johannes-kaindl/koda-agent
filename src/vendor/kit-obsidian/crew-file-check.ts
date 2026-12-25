@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/obsidian/crew-file-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/obsidian/crew-file-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Prüft eine gerade geschriebene Crew-Datei über die Crews-API von vault-crews (Welle 50, BR-10; Vertrag `pure/vault-crews-source`: `crewFileKind`, `validate`, `template`).
 //
 // Für jedes Plugin, das Notizen an frei gewählte Orte schreibt (koda-agent als erster Konsument): Landet eine davon im Crew-Ordner, sagt vault-crews selbst, ob sie so laufen würde. Ob ein Pfad

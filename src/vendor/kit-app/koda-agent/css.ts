@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Koda Agent — Plugin-CSS (UI-STANDARD § 4). `styles.css` im Plugin ist die erzeugte Kopie (`npm run styles`); dort nicht ändern. Die eingebetteten Kit-Blöcke stehen verbatim hier, der Test `kit_css` hält sie gegen die Kit-Konstanten.
 // Die Konstante bleibt ohne Rückstrich (Wächter `kit-css-literal`): Namen in CSS-Kommentaren stehen in einfachen Anführungszeichen, nicht in Backticks.
 import { DROPDOWN_MEASURE_CSS } from "../../kit-obsidian/dropdown-measure";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/agent/texts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/agent/texts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Sätze, die Koda dem Modell in Werkzeug-Ergebnisse, Stubs und den Zusammenfassungs-Auftrag schreibt: deutsch, wie im Bestand (das Kit liefert englische
  *  Vorgaben, code-kit `agent-loop` und `agent-compaction`; ein gespeicherter Verlauf trägt diese Wortlaute und bleibt gültig). */
 import { modeLabel } from "../context/labels";

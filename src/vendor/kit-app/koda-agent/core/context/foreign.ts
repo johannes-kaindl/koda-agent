@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/context/foreign.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/foreign.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isInFolder } from "../../../../kit/folder-scope";
 import type { ContextAttachment } from "./types";
 

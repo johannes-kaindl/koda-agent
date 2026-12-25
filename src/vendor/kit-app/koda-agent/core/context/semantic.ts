@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/context/semantic.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/semantic.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Semantische Kandidaten aus vault-rag — Treffer zur Frage (Modus Vault) und Nachbarn der
  * aktiven Notiz (Modus Notiz). Pure: die API kommt als Port herein (`readPluginApi` mit `isVaultRetrievalApi` im
  * Adapter liefert sie oder null).

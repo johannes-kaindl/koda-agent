@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/abilities/parse.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/abilities/parse.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { libraryRefName } from "../../../../kit/agent-library";
 import { isContextMode } from "../context/types";
 import {

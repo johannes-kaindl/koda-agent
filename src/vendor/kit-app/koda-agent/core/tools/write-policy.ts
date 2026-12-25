@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/tools/write-policy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/tools/write-policy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isAgentLibraryProtected } from "../../../../kit/agent-library";
 import { ARBEITEN_SUBFOLDER } from "../abilities/types";
 import { KODA_MEMORY_FILE, KODA_SKILLS_SUBFOLDER } from "../../../../kit/koda-protected";

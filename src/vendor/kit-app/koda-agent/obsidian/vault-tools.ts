@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { stringOr } from "../../../kit/read-value";
 import type { ToolOutcome, ToolRunner, TracedOutcome } from "../core/agent/types";
 import { NothingWritten } from "./runs";
@@ -928,6 +928,9 @@ export class VaultTools implements ToolRunner {
     if (active.toLowerCase() !== target.toLowerCase()) {
       return { ok: false, error: `Aktiv ist inzwischen ${active}, nicht ${target} — nichts geschrieben.` };
     }
+    // Vor der Rückfrage: Bestätigen hülfe hier nicht.
+    const inReading = `${active} ist in der Leseansicht offen, dort gibt es keine Schreibmarke — nichts geschrieben. Den Nutzer bitten, in die Bearbeitungsansicht zu wechseln; ans Ende der Notiz schreibt write_note mit mode append.`;
+    if (ed.reading?.() === true) return { ok: false, error: inReading };
     const old = mode === "replace_selection" ? ed.selection() : "";
     if (mode === "replace_selection" && old === "") {
       return { ok: false, error: "Keine Markierung im Editor — für replace_selection muss Text markiert sein." };
@@ -959,23 +962,24 @@ export class VaultTools implements ToolRunner {
       note = verdict.note;
       feedback = verdict.feedback;
     }
+    // Der Text geht mit zurück: In der Prüfung kann der Nutzer ihn geändert haben, und dann kennt ihn sonst niemand mehr.
+    const refused = (why: string): { ok: false; error: string } => ({ ok: false, error: `${why}\n\nNicht geschriebener Text:\n${text}` });
     // Der Stand vor dem Schreiben, VOR den letzten Prüfungen: das Sichern wartet, und danach darf zwischen Prüfen und Schreiben nichts mehr liegen.
     let secured: { done(written?: string | null): Promise<void> } | undefined;
     try {
       secured = await ed.secure?.(active);
     } catch (error) {
-      return { ok: false, error: `Der Stand vor dem Schreiben konnte nicht gesichert werden — nichts geschrieben: ${errorMessage(error)}` };
+      return refused(`Der Stand vor dem Schreiben konnte nicht gesichert werden — nichts geschrieben: ${errorMessage(error)}`);
     }
     // Was Koda in den Editor geschrieben hat: `null` solange nichts, sonst der Editorstand direkt nach dem Schreiben (ohne `noteText` unbekannt, dann zählt die Platte).
     let written: string | null | undefined = null;
     try {
+      const settled = (await ed.settled?.(active)) ?? true;
       const activeNow = ed.path();
-      if (activeNow !== active) {
-        return { ok: false, error: `Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${active} — nichts geschrieben.` };
-      }
-      if (mode === "replace_selection" && ed.selection() !== old) {
-        return { ok: false, error: "Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen." };
-      }
+      if (activeNow !== active) return refused(`Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${active} — nichts geschrieben.`);
+      if (!settled) return refused(`${active} wird gerade gewechselt oder geladen — nichts geschrieben. Erneut aufrufen.`);
+      if (ed.reading?.() === true) return refused(inReading);
+      if (mode === "replace_selection" && ed.selection() !== old) return refused("Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen.");
       if (mode === "replace_selection") ed.replaceSelection(text);
       else ed.insertAtCursor(text);
       written = ed.noteText?.();

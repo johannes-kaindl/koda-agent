@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/chat/rewind.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/chat/rewind.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isChatMessage, isTurnEditRecord, type LogEntry } from "../agent/types";
 
 /** Eine eigene Nachricht noch einmal bearbeiten: der Verlauf endet VOR ihr (`head`), ihr Text geht zurueck in die Eingabe.
