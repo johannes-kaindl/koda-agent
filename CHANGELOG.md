@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- When Koda writes a crew or agent file, Vault Crews checks it, and Koda sees what is wrong together with an example of the structure. Without Vault Crews, or with an older version of it, nothing changes.
 - The **Context** tab has a **History** section with the turns of the conversation: leave a turn out, replace its answer with your own text, or restore it. The saved conversation keeps every turn.
 - An answer that hits the token limit before any text appears is asked again once with a larger budget (LM Studio, Open WebUI).
 - A plugin API that lets another plugin hand a conversation over to Koda: it lands in the input field with the model and endpoint named above it; nothing is sent until you send it.
@@ -15,13 +16,37 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The command **Open chat** is now called **Open sidebar**; a hotkey you set for it keeps working.
+- Past chats that go beyond **Chats to keep**, or that you delete, now follow Obsidian's setting **Deleted files** (system trash, `.trash` folder or permanent). Before, they were deleted for good.
+- The settings page now shows all areas on one page with a jump menu at the top. The new row **Settings layout** under **Appearance** switches back to **Subpages** or to **Single page**.
+- The line that unfolds the thinking of an answer has more contrast and is easier to tap on phones, and the copy buttons are larger.
 - Every round of a run is written to the conversation as it happens, so a restart in the middle keeps what Koda already did.
 
 ### Fixed
 
+- **Past chats** keeps one file per chat across restarts. Before, every restart started a second file for the same chat; those counted towards **Chats to keep** and pushed out older chats. Files that already exist twice stay as they are.
+- A chat file that was edited by hand, continued on another device or has not fully arrived through sync is never overwritten; the chat goes on in a new file. A renamed file in the folder is found again.
+- While **New chat** or opening a past chat is still writing, Koda takes no question; the text stays in the input field. Before, the question could end up in the wrong chat or disappear.
+- If the old chat cannot be cleared, for example because the disk is full, a notice says why and the chat stays.
+- Long dialog titles no longer run under the close button. On phones, a dropdown with long entries no longer makes the settings page scroll sideways.
+- A past chat whose title the disk refuses as a file name is saved under its date and time instead of not at all.
+- When Koda replaces text in a note that mixes Windows and Unix line endings, unchanged lines at its start and end keep theirs. Before, the whole note was changed to Windows line endings.
 - Koda now writes a plain hyphen and a plain space where the model uses a non-breaking hyphen or a narrow no-break space. Characters already in the note and link targets stay as they are.
 - Notes that Koda found by searching or listing, that went along as context or were open in the workspace, or that came up earlier in the conversation now count for the folder exclusion of LLM Lab.
 - Stored versions of a file follow a rename or move.
+
+### Security
+
+- Requests to a model server no longer follow a redirect to another address. Before, your text and the API key could be sent on to that address. A server entered as `http://` that redirects to `https://` is now refused: enter the `https://` address.
+- On phones and tablets, the status check and the model list of a server with an API key now need CORS on the server too, as the chat already did. A chat request that gets redirected ends with an error there, with or without a key: enter the final address.
+- Koda now also tells LLM Lab the paths of the notes in the system prompt (skills, role, memory), so a folder you excluded there covers them too. With **Strict folder exclusion** off they count only if no other note was involved; an older LLM Lab ignores them.
+- Koda now also replaces passwords it recognizes (in an address, behind a label such as `password:`, in a `curl` command) and more kinds of API keys (for example from Google, Hugging Face, Groq, xAI and GitLab) with placeholders before a message is sent.
+- The question before Koda creates or changes a TaskNotes task now shows the values it will write; before, it showed only the title or the names of the fields.
+- An endpoint address that contains a user, a password or a key is no longer saved when you enter it; put the key into the API key field. An address you saved earlier stays and shows a warning.
+
+### Known limits
+
+- If you switch to another note at the very moment Koda writes into the open note, one of the two notes can, in rare cases, lose text or end up with text of the other. Let Koda finish writing before you switch. Earlier versions behave the same; the next update is meant to fix it.
 
 ## [0.48.3] — 2026-12-23
 
