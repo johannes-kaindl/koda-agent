@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { AGENT_LIBRARY_DEFAULT_FOLDER } from "../../../kit/agent-library";
 import {
   validateSettings,
@@ -204,7 +204,7 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   saveThinking: true,
   listNotesMaxRows: 150,
   imageMaxKb: 4096,
-  textFallback: false, // Default laut koda-lab-Befund setzen (Vault-Cockpit `_Intern/LAB.md`)
+  textFallback: false, // aus: die gemessenen Modelle rufen Werkzeuge nativ auf (koda-agent `docs/internal/measurements.md`)
   openSidebarOnStartup: false,
   allowObsidianLinks: false,
   allowLocalImages: false,

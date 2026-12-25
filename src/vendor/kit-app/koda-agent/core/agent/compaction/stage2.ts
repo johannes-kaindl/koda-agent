@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/agent/compaction/stage2.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/agent/compaction/stage2.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Stufe 2 (code-kit `agent-compaction`): abgeschlossene Runden durch das Modell zusammenfassen. Hier nur Kodas Sätze (`texts.ts`). */
 import type { ChatMessage, CompactionRecord } from "../types";
 import {

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/tools/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/tools/retrieval.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { VaultRetrievalResult } from "../../../../kit/vault-retrieval-source";
 
 /** Ein Volltext-Treffer, wie ihn Kodas eigene Suche erzeugt. */

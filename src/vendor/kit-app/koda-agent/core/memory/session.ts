@@ -1,14 +1,18 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../../kit/is-record";
 import { appendJsonl, parseJsonl, serializeJsonlLine, type JsonlParseResult } from "../../../../kit/jsonl";
 import { isSessionState } from "../abilities/session";
 import { isTurnEditRecord, type LogEntry } from "../agent/types";
 import { isContextAttachment } from "../context/types";
 
+/** Anhänge, die zusammengehören (die Zeilen eines Laufs): nach dem ersten gescheiterten schreibt keiner mehr, sonst stünde im Verlauf eine spätere Zeile ohne die frühere. */
+export interface AppendChain { broken: boolean }
+
 export interface SessionSink {
   read(path: string): Promise<string | null>;
   write(path: string, data: string): Promise<void>;
-  append(path: string, data: string): Promise<void>;
+  /** `chain` prüft und setzt der Auftrag selbst, wenn er an der Reihe ist: die Zeilen dahinter sind dann schon vorgemerkt. */
+  append(path: string, data: string, chain?: AppendChain): Promise<void>;
 }
 
 export function serializeLine(m: LogEntry): string {
@@ -76,10 +80,10 @@ export class SessionStore {
     }
   }
 
-  /** false: das Anhängen scheiterte (gemeldet in der Konsole); der Lauf stützt sich darauf, welche Zeilen schon auf der Platte stehen. */
-  async appendMessages(msgs: LogEntry[]): Promise<boolean> {
+  /** Merkt die Zeilen sofort beim Aufruf vor. false: das Anhängen scheiterte (gemeldet in der Konsole); der Lauf stützt sich darauf, welche Zeilen schon auf der Platte stehen. */
+  async appendMessages(msgs: LogEntry[], chain?: AppendChain): Promise<boolean> {
     try {
-      await appendJsonl(this.sink, this.current, msgs);
+      await appendJsonl({ append: (path, data) => this.sink.append(path, data, chain) }, this.current, msgs);
       return true;
     } catch (e) {
       console.warn("Koda: session append failed", e);

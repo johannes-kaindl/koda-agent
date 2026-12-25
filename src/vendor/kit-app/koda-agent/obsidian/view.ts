@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { watchTyping } from "../../../kit-obsidian/chat-window";
 import { t, getLang } from "../../../kit/i18n";
@@ -351,16 +351,13 @@ export class KodaView extends ItemView {
   }
 
   /** Neu: gesperrt, solange das Gespraech leer ist und solange ein Lauf laeuft (wer laeuft, drueckt erst Stopp); Verlauf: nur sichtbar, solange der Verlauf an ist; Senden und Stopp teilen sich einen Platz. */
-  private syncComposer(): void {
+  syncComposer(): void {
     const busy = this.plugin.busy;
     if (this.newBtn !== null) this.newBtn.disabled = busy || !this.plugin.chatLog.some((e) => isChatMessage(e) && e.role === "user");
     if (this.archiveBtn !== null) { this.archiveBtn.toggleClass("koda-hidden", !this.plugin.archiveOn()); this.archiveBtn.disabled = busy; }
     if (this.sendBtn !== null) this.sendBtn.toggleClass("koda-hidden", busy);
     if (this.stopBtn !== null) this.stopBtn.toggleClass("koda-hidden", !busy);
   }
-
-  /** Aufbewahrung geaendert (Einstellungen): der Verlauf-Knopf folgt. */
-  syncArchive(): void { this.syncComposer(); }
 
   focusInput(): void {
     this.inputEl.focus();

@@ -1,11 +1,11 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/tools/tree.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/tools/tree.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // tree.ts — Ordnerbaum fuer `list_notes` mit `depth`. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es das gibt: Koda fragte am 2026-09-26 nach einer „Landkarte" des Vaults — ob jeder
 // Projektordner die Standard-Struktur traegt, liess sich mit der flachen Liste nur mit einem
 // Aufruf je Projekt beantworten. Bewusst KEIN eigenes Werkzeug, sondern ein Parameter an
 // `list_notes`: jedes weitere Werkzeug macht lokale Modelle bei der Auswahl unsicherer
-// (Vault-Cockpit `_Intern/LAB.md`), und `list_notes` waehlt Koda schon zuverlaessig. Aus demselben Grund steht
+// (koda-agent `docs/internal/decisions.md`), und `list_notes` waehlt Koda schon zuverlaessig. Aus demselben Grund steht
 // seit 0.15.2 die Unterordner-Zeile im Ergebnis des Werkzeugs, das Koda ohnehin ruft.
 //
 // Was der Baum NICHT sagt: ob ein Ordner fehlt, der da sein sollte. Das ist eine Konvention
@@ -13,7 +13,8 @@
 // das Urteil gegen einen Soll-Stand ins Gespraech (oder in einen Skill, der ihn beschreibt).
 
 import { countInFolders } from "../../../../kit/folder-scope";
-import { cell, countLabel, knownFolders, nf } from "./list";
+import { cell, nf } from "../../../../kit/note-fields";
+import { countLabel, knownFolders } from "./list";
 
 export interface TreeNode { path: string; level: number; notes: number }
 

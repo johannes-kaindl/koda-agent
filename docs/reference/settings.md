@@ -1,12 +1,12 @@
 ---
 plugin: koda-agent
 bereich: reference
-summary: "Settings → Koda opens an overview with the Help row and seven pages: Agent, Chat, Context, Storage, Appearance, Connection and Advanced."
+summary: "Settings → Koda opens one page with a jump menu and seven areas: Agent, Chat, Context, Storage, Appearance, Connection and Advanced."
 ---
 
 # Settings
 
-**Settings → Koda** opens an overview with the Help row and seven pages: **Agent**, **Chat**, **Context**, **Storage**, **Appearance**, **Connection** and **Advanced**. The tables below follow those pages. A stored number outside its range is clamped to it. The interface and prompt language follow Obsidian's language.
+**Settings → Koda** opens one page with the Help row, a jump menu and seven areas: **Agent**, **Chat**, **Context**, **Storage**, **Appearance**, **Connection** and **Advanced**. **Appearance** → **Settings layout** switches to **Subpages** or **Single page**. The tables below follow those areas. A stored number outside its range is clamped to it. The interface and prompt language follow Obsidian's language.
 
 ## Agent
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { type ChatMessage, type LogEntry, type ToolOutcome, type ToolRunner } from "./types";
 import type { LlmResult } from "../../obsidian/KodaChatClient";
 import type { ToolResultRule } from "./compaction/project";
@@ -55,7 +55,7 @@ export interface AgentDeps {
   /** Die Antwort, mit der ein Lauf am Rundenlimit endet (Sprache des Aufrufers). Fehlt sie: englischer Satz. */
   roundLimitText?: string;
   /** true: JSON-Tool-Objekte im Antworttext werden als Tool-Call behandelt
-   *  (Default laut koda-lab-Befund, Vault-Cockpit `_Intern/LAB.md`). */
+   *  (Vorgabe aus, Messung in koda-agent `docs/internal/measurements.md`). */
   textFallback: boolean;
   /** Fehlt: keine Verdichtung (Bestandsverhalten, alte Tests). */
   compaction?: CompactionDeps;

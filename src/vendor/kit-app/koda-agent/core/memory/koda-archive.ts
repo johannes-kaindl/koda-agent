@@ -1,9 +1,10 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/memory/koda-archive.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/memory/koda-archive.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Verlauf vergangener Gespräche (Kit `chat-archive`, Payload `koda-log/1`): hier nur, was Kodas Log betrifft und ohne Obsidian-Import zu prüfen ist.
 // Der Kit-Speicher schreibt eine `.json` je Gespräch in einen Vault-Ordner; `current.jsonl` bleibt die Absturzsicherung des laufenden Gesprächs (`SessionStore`).
-// Eine Wahrheit je Gespräch: `ConvoArchive` merkt sich, welche Datei zu ihm gehört, damit das Ende einer Runde und dann Neu keine zweite Datei anlegen.
+// Eine Wahrheit je Gespräch: `ConvoArchive` merkt sich, welche Datei zu ihm gehört, damit das Ende einer Runde und dann Neu keine zweite Datei anlegen. Nach einem Neustart findet es sie
+// am Inhalt wieder; sonst legte jeder Neustart eine zweite an, und die Doppel verdrängten in der Aufbewahrung ältere Gespräche.
 import { isChatMessage, type LogEntry } from "../agent/types";
-import type { ChatRecord } from "../../../../kit/chat-archive";
+import { chatTitle, type ChatRecord } from "../../../../kit/chat-archive";
 import type { JsonValue } from "../../../../kit/chat-history";
 import { neutralizeModelMarkdown } from "../../../../kit/safe-markdown";
 import type { ThinkingLevel } from "../../../../kit/sampling-profiles";
@@ -64,19 +65,35 @@ export interface ArchiveSave {
   payload: JsonValue;
 }
 
-/** Was `ConvoArchive` vom Speicher braucht (`ChatArchive` des Kits erfüllt es). */
+/** Eine Datei der Ablage, wie sie jetzt dasteht. `untouched`: Zeichen für Zeichen so, wie der Speicher sie schrieb. */
+export interface ArchivedFile { title: string; created: string; payload: JsonValue; untouched: boolean }
+
+/** Was `ConvoArchive` vom Speicher braucht (`ChatArchive` des Kits, `load` mit der Auskunft über Änderungen von Hand). */
 export interface ArchivePort {
   enabled(): boolean;
   save(input: ArchiveSave): Promise<{ name: string } | null>;
+  /** `null`, wenn es die Datei nicht (mehr) gibt oder sie sich nicht lesen lässt. */
+  load(name: string): Promise<ArchivedFile | null>;
+  list(): Promise<{ entries: readonly { name: string; title: string; payloadType: string }[] }>;
 }
 
 export interface ConvoRef { name: string; created: string }
 
-/** Der Stand eines Gesprächs gegenüber seiner Datei. Ein Neu oder Öffnen legt ein neues Objekt an; Schreibvorgänge, die noch laufen, tragen ihr altes weiter und können das neue nie berühren. */
-interface Convo { ref: ConvoRef | null; savedLen: number | null }
+/** Der Stand eines Gesprächs gegenüber seiner Datei. Ein Neu oder Öffnen legt ein neues Objekt an; Schreibvorgänge, die noch laufen, tragen ihr altes weiter und können das neue nie berühren.
+ *  `saved`: was Koda selbst zuletzt in die Datei schrieb. `resumed`: ein Gespräch aus `current.jsonl`, dessen Datei noch zu suchen ist. */
+interface Convo { ref: ConvoRef | null; savedLen: number | null; saved: string | null; resumed: boolean }
+const fresh = (): Convo => ({ ref: null, savedLen: null, saved: null, resumed: false });
+
+/** Steht alles aus `part` am Anfang von `whole`? Dann geht beim Überschreiben nichts verloren. */
+function isStartOf(part: JsonValue, whole: JsonValue): part is JsonValue[] {
+  return Array.isArray(part) && Array.isArray(whole) && part.length <= whole.length && part.every((e, i) => JSON.stringify(e) === JSON.stringify(whole[i]));
+}
+
+/** Trägt die Datei noch den Titel, den der Speicher aus der ersten Frage bildet? Eine Frage ohne Text bekommt einen Titel je Sprache, da sagt der Vergleich nichts. */
+const hasOwnTitle = (file: { title: string }, title: string): boolean => { const own = chatTitle(title, undefined, ""); return own === "" || file.title === own; };
 
 export class ConvoArchive {
-  private cur: Convo = { ref: null, savedLen: null };
+  private cur: Convo = fresh();
   private chain: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly port: ArchivePort, private readonly now: () => Date = () => new Date()) {}
@@ -97,23 +114,58 @@ export class ConvoArchive {
     const job = this.chain.then(async (): Promise<boolean> => {
       if (!this.port.enabled()) return false;
       if (!hasQuestion || c.savedLen === len) return true;
-      const created = c.ref?.created ?? this.now().toISOString();
+      const file = await this.fileFor(c, snapshot, title);
+      if (file?.len === len) {   // nach einem Neustart: die Datei hat den Stand schon
+        c.ref = file.ref; c.savedLen = len; c.saved = JSON.stringify(snapshot);
+        return true;
+      }
+      const created = file?.ref.created ?? c.ref?.created ?? this.now().toISOString();
       const saved = await this.port.save({
-        ...(c.ref === null ? {} : { name: c.ref.name }),
+        ...(file === null ? {} : { name: file.ref.name }),
         title, created, model: meta.model, thinking: meta.thinking, payloadType: KODA_LOG_PAYLOAD, payload: snapshot,
       });
       if (saved === null) return false;
       c.ref = { name: saved.name, created };
       c.savedLen = len;
+      c.saved = JSON.stringify(snapshot);
       return true;
     }).catch((e: unknown): boolean => { console.warn("Koda: Verlauf konnte nicht abgelegt werden", e); return false; });
     this.chain = job;
     return job;
   }
 
+  /** Die Datei, in die dieser Stand darf; `null`: eine neue. Überschrieben wird nur, was der neue Stand ganz enthält oder was Koda selbst zuletzt schrieb. Hat jemand die Datei von Hand geändert
+   *  oder ein anderes Gerät das Gespräch dort weitergeführt, bleibt sie liegen. Liegt sie nicht mehr an ihrem Platz, wird sie gesucht (umbenannt), wie nach einem Neustart. */
+  private async fileFor(c: Convo, snapshot: JsonValue, title: string): Promise<{ ref: ConvoRef; len: number | null } | null> {
+    if (c.ref !== null) {
+      const file = await this.port.load(c.ref.name);
+      if (file !== null) {
+        const ours = file.untouched && hasOwnTitle(file, title) && (JSON.stringify(file.payload) === c.saved || isStartOf(file.payload, snapshot));
+        return ours ? { ref: c.ref, len: null } : null;
+      }
+    } else if (!c.resumed) return null;
+    return this.find(snapshot, title);
+  }
+
+  /** Unter den Dateien mit dem Titel des Gesprächs die mit dem längsten Stand, der ganz an seinem Anfang steht. Gesucht statt neben `current.jsonl` vermerkt: So findet auch ein Gespräch seine Datei,
+   *  das eine frühere Fassung begonnen hat, und ein Vermerk kann nicht auf die Datei eines anderen Gesprächs zeigen. */
+  private async find(snapshot: JsonValue, title: string): Promise<{ ref: ConvoRef; len: number } | null> {
+    let best: { ref: ConvoRef; len: number } | null = null;
+    for (const e of (await this.port.list()).entries) {
+      if (e.payloadType !== KODA_LOG_PAYLOAD || !hasOwnTitle(e, title)) continue;
+      const file = await this.port.load(e.name);
+      if (file === null || !file.untouched || !isStartOf(file.payload, snapshot)) continue;
+      if (best === null || file.payload.length > best.len) best = { ref: { name: e.name, created: file.created }, len: file.payload.length };
+    }
+    return best;
+  }
+
   /** Ein neues, leeres Gespräch. */
-  reset(): void { this.cur = { ref: null, savedLen: null }; }
+  reset(): void { this.cur = fresh(); }
+
+  /** Das Gespräch aus `current.jsonl` geht weiter: Beim nächsten Ablegen sucht es seine Datei. */
+  resume(): void { this.cur = { ...fresh(), resumed: true }; }
 
   /** Ein geöffneter alter Chat: weitere Runden gehen in seine Datei zurück. */
-  adopt(ref: ConvoRef, log: readonly LogEntry[]): void { this.cur = { ref: { ...ref }, savedLen: log.length }; }
+  adopt(ref: ConvoRef, log: readonly LogEntry[]): void { this.cur = { ...fresh(), ref: { ...ref }, savedLen: log.length }; }
 }

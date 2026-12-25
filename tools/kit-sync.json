@@ -1,7 +1,7 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.167.0"
+      "ref": "0.168.0"
     },
     "code-kit": {
       "ref": "0.145.0"
@@ -46,7 +46,9 @@
         "endpoint-origin",
         "agent-library",
         "koda-handoff-source",
-        "koda-protected"
+        "koda-protected",
+        "note-fields",
+        "note-where"
       ],
       "rewrite": [
         [
@@ -274,7 +276,10 @@
         "external-settings",
         "link-update-setting",
         "agent-library",
-        "dropdown-measure"
+        "dropdown-measure",
+        "chat-archive-adapter",
+        "crew-file-check",
+        "trash-path"
       ],
       "rewrite": [
         [

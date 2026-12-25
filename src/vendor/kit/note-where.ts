@@ -1,12 +1,9 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/tools/where.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// where.ts — Frontmatter-Filter für list_notes. Rein: kein obsidian-Import (check:pure).
-//
-// Warum es das gibt: „alle offenen Aufgaben eines Projekts“ soll ein Aufruf sein, nicht
-// „alles listen und selbst durchsehen“ — dasselbe Argument wie bei list_notes selbst
-// (Vollständigkeit kostet sonst N Schritte, Raten ist billiger). Das hier ist STRUKTURELL
-// (Feld, Operator, Wert), kein Urteil über Treffergüte; Retrieval bleibt bei vault-rag.
-
-import { nf } from "./list";
+// vendored from obsidian-kit@0.168.0, src/pure/note-where.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/** Frontmatter-Filter eines Werkzeugs, das Notizen auflistet: Feld, Operator, Wert, alle Bedingungen zusammen (UND). „Alle offenen Aufgaben eines Projekts“ soll ein Aufruf
+ *  sein, nicht „alles listen und selbst durchsehen“. Das hier ist STRUKTURELL, kein Urteil über Treffergüte; Retrieval bleibt bei vault-retrieval.
+ *  Herkunft: koda-agent `core/tools/where.ts` (Welle 50, BR-13). `lang` ist neu und steht auf „de“, damit Koda dieselben Texte behält. */
+import type { ToolLang } from "./tool-provider";
+import { nf } from "./note-fields";
 
 export const WHERE_OPS = ["=", "!=", "contains", "exists", "missing"] as const;
 export type WhereOp = (typeof WHERE_OPS)[number];
@@ -19,20 +16,24 @@ const OPS_TEXT = WHERE_OPS.map((o) => `"${o}"`).join(", ");
 /** Prüft die Modell-Eingabe. Fehler sind Werte mit Klartext: ein stillschweigend verworfener
  *  Filter lieferte eine vollständig aussehende, aber ungefilterte Liste — genau die
  *  Fehlerklasse, gegen die list_notes antritt. */
-export function parseWhere(raw: unknown): WhereParse {
+export function parseWhere(raw: unknown, lang: ToolLang = "de"): WhereParse {
+  const say = (de: string, en: string): { ok: false; error: string } => ({ ok: false, error: lang === "de" ? de : en });
   if (raw === undefined || raw === null) return { ok: true, clauses: [] };
   if (!Array.isArray(raw)) {
-    return { ok: false, error: `where muss eine Liste von Bedingungen sein, z. B. [{"field":"status","op":"=","value":"offen"}] — bekommen: ${typeof raw}.` };
+    return say(
+      `where muss eine Liste von Bedingungen sein, z. B. [{"field":"status","op":"=","value":"offen"}] — bekommen: ${typeof raw}.`,
+      `where has to be a list of conditions, e.g. [{"field":"status","op":"=","value":"open"}] — got: ${typeof raw}.`,
+    );
   }
   const clauses: WhereClause[] = [];
   for (const [i, c] of raw.entries()) {
     const at = `where[${i}]`;
-    if (typeof c !== "object" || c === null) return { ok: false, error: `${at} ist keine Bedingung (erwartet {field, op, value}).` };
+    if (typeof c !== "object" || c === null) return say(`${at} ist keine Bedingung (erwartet {field, op, value}).`, `${at} is not a condition (expected {field, op, value}).`);
     const o = c as Record<string, unknown>;
-    if (typeof o.field !== "string" || o.field.trim() === "") return { ok: false, error: `${at}: field fehlt (Name des Frontmatter-Felds).` };
+    if (typeof o.field !== "string" || o.field.trim() === "") return say(`${at}: field fehlt (Name des Frontmatter-Felds).`, `${at}: field is missing (name of the frontmatter field).`);
     const op = o.op;
     if (typeof op !== "string" || !(WHERE_OPS as readonly string[]).includes(op)) {
-      return { ok: false, error: `${at}: unbekannter Operator "${String(op)}" — erlaubt sind ${OPS_TEXT}.` };
+      return say(`${at}: unbekannter Operator "${String(op)}" — erlaubt sind ${OPS_TEXT}.`, `${at}: unknown operator "${String(op)}" — allowed are ${OPS_TEXT}.`);
     }
     if (op === "exists" || op === "missing") {
       clauses.push({ field: o.field.trim(), op });
@@ -40,7 +41,7 @@ export function parseWhere(raw: unknown): WhereParse {
     }
     const v = o.value;
     if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") {
-      return { ok: false, error: `${at}: value fehlt (Operator "${op}" braucht einen Wert).` };
+      return say(`${at}: value fehlt (Operator "${op}" braucht einen Wert).`, `${at}: value is missing (operator "${op}" needs one).`);
     }
     clauses.push({ field: o.field.trim(), op: op as WhereOp, value: String(v) });
   }
@@ -87,10 +88,12 @@ export function matchesWhere(fm: Record<string, unknown> | null, clauses: WhereC
   });
 }
 
-export function describeWhere(clauses: WhereClause[]): string {
+/** Der Filter lesbar für die Kopfzeile eines Ergebnisses. */
+export function describeWhere(clauses: WhereClause[], lang: ToolLang = "de"): string {
+  const de = lang === "de";
   return clauses.map((c) => {
-    if (c.op === "exists") return `${c.field} gesetzt`;
-    if (c.op === "missing") return `${c.field} fehlt`;
+    if (c.op === "exists") return `${c.field} ${de ? "gesetzt" : "set"}`;
+    if (c.op === "missing") return `${c.field} ${de ? "fehlt" : "missing"}`;
     return `${c.field} ${c.op} "${c.value ?? ""}"`;
-  }).join(" UND ");
+  }).join(de ? " UND " : " AND ");
 }

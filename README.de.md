@@ -120,7 +120,7 @@ $ obsidian koda-agent:context-add file=Twin format=json
 
 ## Konfiguration
 
-Alles liegt unter **Einstellungen → Koda**, auf sieben Seiten: **Agent** (Werkzeugaufrufe je Antwort, Skills, Modell-Steuerung), **Chat**, **Kontext** (Arbeitskontext, Verdichtung), **Ablage** (der Koda-Ordner, Standard `Koda`, und vergangene Chats), **Darstellung**, **Verbindung** (Endpunkte, jeder mit seinem Modell) und **Erweitert**. Die [Einstellungs-Referenz](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/reference/settings.md) führt jede Einstellung mit Standard und Wertebereich (auf Englisch).
+Alles liegt unter **Einstellungen → Koda**, auf einer Seite mit Sprungmenü für sieben Bereiche (**Darstellung** → **Aufbau der Einstellungen** stellt auf Unterseiten um): **Agent** (Werkzeugaufrufe je Antwort, Skills, Modell-Steuerung), **Chat**, **Kontext** (Arbeitskontext, Verdichtung), **Ablage** (der Koda-Ordner, Standard `Koda`, und vergangene Chats), **Darstellung**, **Verbindung** (Endpunkte, jeder mit seinem Modell) und **Erweitert**. Die [Einstellungs-Referenz](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/reference/settings.md) führt jede Einstellung mit Standard und Wertebereich (auf Englisch).
 
 <a href="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/settings.png"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/thumbs/settings.png" width="380" alt="Einstellungen → Koda → Verbindung: eine geprüfte Endpunkt-Zeile mit ihrem Modell und Active, die Knöpfe + LM Studio, + Ollama und Test und das Zeitlimit"></a><br><sub>Ein Klick auf die Vorschau zeigt die Einstellungsseite in voller Größe.</sub>
 

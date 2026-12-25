@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/llm/probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/llm/probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Transport-Vertrag der Endpunkt-Abfragen — pure, HTTP injiziert. Die Erreichbarkeits-Probe selbst ist der Kit-Aufruf `probeModelList`. */
 
 export interface HttpProbe {

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/abilities/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/abilities/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { KODA_WORKS_SUBFOLDER } from "../../../../kit/koda-protected";
 /* Fähigkeiten und Arbeiten (Spec Vault-Cockpit `_SDD/2026-10-17-koda-faehigkeiten-und-arbeiten-design.md`).
  * Drei Ebenen: Grundeinstellung (Frontmatter der Skills, Einstellungen), Arbeit (Notiz unter

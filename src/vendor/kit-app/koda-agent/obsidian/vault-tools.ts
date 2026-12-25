@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { stringOr } from "../../../kit/read-value";
 import type { ToolOutcome, ToolRunner, TracedOutcome } from "../core/agent/types";
 import { NothingWritten } from "./runs";
@@ -23,11 +23,12 @@ import type { SkillMode } from "../core/abilities/types";
 import { formatSearchResult, type TextHit } from "../core/tools/retrieval";
 import type { VaultRetrievalReadApi } from "../../../kit/vault-retrieval-source";
 import {
-  collectFolderNotes, pickFields, formatListResult, suggestFolders, formatEmptyFolder,
+  collectFolderNotes, formatListResult, suggestFolders, formatEmptyFolder,
   collectSubfolders, folderExists,
 } from "../core/tools/list";
 import { validateInput, unsupportedSchemaKeywords } from "../../../kit/validate-input";
-import { parseWhere, matchesWhere, describeWhere } from "../core/tools/where";
+import { pickFields } from "../../../kit/note-fields";
+import { parseWhere, matchesWhere, describeWhere } from "../../../kit/note-where";
 import { collectFolderTree, renderTreeBlock } from "../core/tools/tree";
 import { decodeByteTokens } from "../core/tools/decode-byte-tokens";
 import { normalizeModelChars } from "../../../kit/llm-answer";
@@ -44,7 +45,9 @@ import type { OcrProviderApi } from "../../../kit/ocr-provider";
 import type { DescribeProviderApi } from "../../../kit/describe-provider";
 import type { ImageGenProviderApi, ImageGenProviderError } from "../../../kit/image-gen-provider";
 import { imageGenErrorText } from "../../../kit/provider-error-texts";
+import type { CrewFileReport } from "../../../kit-obsidian/crew-file-check";
 import { errorMessage } from "../../../kit/error-message";
+import { raceAbort } from "../../../kit/race-abort";
 import { joinVaultPath } from "../../../kit/vault-path";
 
 /** Wie ein Überschreiben geschrieben hat, wenn davon abhängt, was danach in der Datei steht: über den offenen Quell-Editor (LF ohne BOM), über den Vault in den Zeilenenden der Datei,
@@ -142,7 +145,8 @@ export type WriteVerdict =
 
 export type ConfirmWritePort = (req: WriteRequest) => Promise<WriteVerdict>;
 
-type Asked = { ok: true; text: string | undefined; note: string } | { ok: false; error: string };
+/** `feedback` steht immer am Ende einer Meldung: Was dahinter käme, läse das Modell als Worte des Nutzers. */
+type Asked = { ok: true; text: string | undefined; note: string; feedback: string } | { ok: false; error: string };
 
 const CHANGED_MEANWHILE = "Die Notiz hat sich seit dem Vorschlag geändert — nichts geschrieben. Lies sie neu und ruf erneut auf.";
 
@@ -234,6 +238,8 @@ export class VaultTools implements ToolRunner {
       skillMode?: (name: string) => SkillMode | null;
       /** Gemeinsamer Ordner (Kit `agent-library`): seine Skills lädt `load_skill` mit, und dort wird vor jedem Schreiben gefragt. Fehlt er, gibt es ihn nicht. */
       libraryFolder?: () => string;
+      /** Prüft eine gerade geschriebene Notiz als Crew-Datei (Kit `checkWrittenCrewFile`); `null` = keine Crew-Datei oder niemand kann prüfen. Fehlt der Port, wird nicht geprüft. */
+      crewFile?: (path: string, content: string) => Promise<CrewFileReport | null>;
       /** Interne Schalter des Messrahmens (`rahmen.ts`); fehlt → `RAHMEN_STANDARD`. Das Plugin setzt es nie. */
       rahmen?: Readonly<RahmenSchalter>;
     },
@@ -361,7 +367,11 @@ export class VaultTools implements ToolRunner {
         case "get_datetime": return { ok: true, content: zonedDateTime((this.opts.now ?? Date.now)(), { timeZone: this.opts.timeZone?.() }) };
         case "read_image": return await this.readImage(str(a.path));
         case "generate_image": return await this.generateImage(str(a.prompt), a.folder === undefined ? undefined : str(a.folder));
-        case "edit_active_note": return await this.editActiveNote(str(a.path), str(a.mode), str(a.text));
+        case "edit_active_note": {
+          const r = await this.editActiveNote(str(a.path), str(a.mode), str(a.text));
+          // Erst hier: `editActiveNote` schließt im `finally` seinen gesicherten Lauf ab, das Prüfen gehört nicht hinein.
+          return r.ok ? { ok: true, content: `${r.content}${await this.crewFindings(r.path)}${r.feedback}` } : r;
+        }
         default: return { ok: false, error: `unbekanntes Tool: ${name}` };
       }
     } catch (e) {
@@ -514,11 +524,32 @@ export class VaultTools implements ToolRunner {
   /** Fragt die Freigabe ein und übersetzt das Urteil: die Meldung an das Modell trägt die Rückmeldung des Nutzers, damit sie die nächste Runde steuert. */
   private async ask(req: WriteRequest): Promise<Asked> {
     const verdict = await this.confirm(req);
-    if (verdict === true) return { ok: true, text: undefined, note: "" };
+    if (verdict === true) return { ok: true, text: undefined, note: "", feedback: "" };
     if (verdict === false) return { ok: false, error: "vom Nutzer abgelehnt" };
     const feedback = verdict.feedback === undefined || verdict.feedback === "" ? "" : `\n\nRückmeldung des Nutzers:\n${verdict.feedback}`;
     if (!verdict.ok) return { ok: false, error: `${verdict.revise === true ? "vom Nutzer zur Überarbeitung zurückgegeben — nichts geschrieben" : "vom Nutzer abgelehnt"}${feedback}` };
-    return { ok: true, text: verdict.text, note: `${verdict.message === undefined ? "" : ` — ${verdict.message}`}${feedback}` };
+    return { ok: true, text: verdict.text, note: verdict.message === undefined ? "" : ` — ${verdict.message}`, feedback };
+  }
+
+  /** Zusatz zum Ergebnis eines gelungenen Schreibens: was vault-crews an einer Crew-Datei auszusetzen hat, mit Vorlage. Geprüft wird der Stand, der jetzt in der Notiz steht, nicht der Text des
+   *  Aufrufs (Anhängen, Einfügen, vom Nutzer geänderte Freigabe). Das Schreiben ist geschehen und bleibt gemeldet: Wer nicht prüfen kann, sagt nichts. */
+  private async crewFindings(path: string): Promise<string> {
+    if (this.opts.crewFile === undefined) return "";
+    try {
+      const { crewFile } = this.opts;
+      // Stopp beendet das Warten: Geschrieben ist schon, und vault-crews antwortet erst, wenn seine Liste steht.
+      const report = await raceAbort(async () => crewFile(path, await this.current(path)), this.opts.signal?.());
+      if (report === null) return "";
+      if (report.valid) return " — von Vault Crews geprüft: gültig";
+      // Die Befunde zitieren die Notiz und nennen vorhandene Agenten: fremder Inhalt wie bei `read_note`.
+      this.foreignRead = true;
+      const template = report.template === null ? "" : report.kind === "team"
+        ? `\n\nBeispiel für ein Team, zum Vergleich des Aufbaus (die Agenten, die es nennt, müssen unter agents/ vorhanden sein):\n\n${report.template.trim()}`
+        : `\n\nBeispiel für einen Agenten, zum Vergleich des Aufbaus:\n\n${report.template.trim()}`;
+      return `\n\nVault Crews hat die Datei geprüft und kann sie so nicht verwenden:\n${report.errors.map((e) => `- ${e}`).join("\n")}${template}`;
+    } catch {
+      return "";
+    }
   }
 
   private current(path: string): Promise<string> {
@@ -561,6 +592,7 @@ export class VaultTools implements ToolRunner {
     const toMemory = this.memoryAfterReading(norm);
     let approved = effective;
     let note = "";
+    let feedback = "";
     // Der Stand, den die Prüfung gezeigt hat: ein Ersetzen schreibt nur über genau ihn (zwischen Zeigen und Schreiben liegt Nutzerzeit).
     let shown: string | undefined;
     if (toMemory || this.policy(norm, mode) === "confirm") {
@@ -572,6 +604,7 @@ export class VaultTools implements ToolRunner {
       if (!verdict.ok) return verdict;
       approved = verdict.text ?? effective;
       note = verdict.note;
+      feedback = verdict.feedback;
       if (mode === "replace") {
         if (!sameNoteText(await this.current(norm), oldText)) return { ok: false, error: CHANGED_MEANWHILE };
         shown = oldText;
@@ -581,7 +614,7 @@ export class VaultTools implements ToolRunner {
     if (mode === "create") await this.vault.create(norm, approved);
     else if (mode === "append") await this.vault.append(norm, approved);
     else await this.vault.overwrite(norm, approved, shown);
-    return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}${note}` };
+    return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}${note}${await this.crewFindings(norm)}${feedback}` };
   }
 
   /** Verschieben und Umbenennen — fuer Obsidian dieselbe Operation, fuer den Nutzer nicht.
@@ -707,6 +740,7 @@ export class VaultTools implements ToolRunner {
     // an EINE Stelle, und diese Zeile bricht auffaellig, wenn sie dort je wegfaellt.
     let approved = content;
     let note = "";
+    let feedback = "";
     let shown: string | undefined;
     if (this.policy(path) === "confirm") {
       const oldText = exists ? await this.current(path) : "";
@@ -718,6 +752,7 @@ export class VaultTools implements ToolRunner {
       if (!verdict.ok) return verdict;
       approved = verdict.text ?? content;
       note = verdict.note;
+      feedback = verdict.feedback;
       if (mode === "replace") {
         if (!sameNoteText(await this.current(path), oldText)) return { ok: false, error: CHANGED_MEANWHILE };
         shown = oldText;
@@ -726,7 +761,7 @@ export class VaultTools implements ToolRunner {
 
     if (mode === "create") await this.vault.create(path, approved);
     else await this.vault.overwrite(path, approved, shown);
-    return { ok: true, content: `Skill geschrieben: ${path}${note}` };
+    return { ok: true, content: `Skill geschrieben: ${path}${note}${feedback}` };
   }
 
   private policy(path: string, mode?: WriteMode): WriteDecision {
@@ -875,7 +910,7 @@ export class VaultTools implements ToolRunner {
 
   /** Invariante „Vorschau == geschriebener Inhalt": Pfad und Markierung werden VOR dem Modal
    *  gelesen und NACH der Bestaetigung erneut geprueft. Zwischen beiden liegt Nutzerzeit. */
-  private async editActiveNote(path: string, mode: string, text: string): Promise<ToolOutcome> {
+  private async editActiveNote(path: string, mode: string, text: string): Promise<{ ok: true; content: string; path: string; feedback: string } | { ok: false; error: string }> {
     const ed = this.opts.editor;
     if (ed === undefined) return { ok: false, error: "Kein Editor verfügbar." };
     if (mode !== "replace_selection" && mode !== "insert_at_cursor") {
@@ -904,6 +939,7 @@ export class VaultTools implements ToolRunner {
     if (rand.lead !== "" || rand.trail !== "") text = rand.lead + splitSelectionAffix(text).core + rand.trail;
     const toMemory = this.memoryAfterReading(active);
     let note = "";
+    let feedback = "";
     if (toMemory || this.policy(active, mode === "replace_selection" ? "replace" : "append") === "confirm") {
       const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
       const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...(scope === null ? {} : { scope }) };
@@ -921,6 +957,7 @@ export class VaultTools implements ToolRunner {
       if (!verdict.ok) return verdict;
       text = verdict.text ?? text;
       note = verdict.note;
+      feedback = verdict.feedback;
     }
     // Der Stand vor dem Schreiben, VOR den letzten Prüfungen: das Sichern wartet, und danach darf zwischen Prüfen und Schreiben nichts mehr liegen.
     let secured: { done(written?: string | null): Promise<void> } | undefined;
@@ -942,7 +979,7 @@ export class VaultTools implements ToolRunner {
       if (mode === "replace_selection") ed.replaceSelection(text);
       else ed.insertAtCursor(text);
       written = ed.noteText?.();
-      return { ok: true, content: mode === "replace_selection" ? `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${active}${note}` : `${text.length} Zeichen am Cursor eingefügt in ${active}${note}` };
+      return { ok: true, path: active, feedback, content: mode === "replace_selection" ? `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${active}${note}` : `${text.length} Zeichen am Cursor eingefügt in ${active}${note}` };
     } finally {
       await secured?.done(written);
     }

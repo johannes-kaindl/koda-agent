@@ -122,7 +122,7 @@ $ obsidian koda-agent:context-add file=Twin format=json
 
 ## Configuration
 
-Everything is under **Settings → Koda**, on seven pages: **Agent** (tool calls per answer, skills, model control), **Chat**, **Context** (working context, compaction), **Storage** (the Koda folder, default `Koda`, and past chats), **Appearance**, **Connection** (endpoints, each with its model) and **Advanced**. The [settings reference](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/reference/settings.md) lists every setting with its default and range.
+Everything is under **Settings → Koda**, on one page with a jump menu for its seven areas (**Appearance** → **Settings layout** switches to subpages): **Agent** (tool calls per answer, skills, model control), **Chat**, **Context** (working context, compaction), **Storage** (the Koda folder, default `Koda`, and past chats), **Appearance**, **Connection** (endpoints, each with its model) and **Advanced**. The [settings reference](https://github.com/johannes-kaindl/koda-agent/blob/main/docs/reference/settings.md) lists every setting with its default and range.
 
 <a href="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/settings.png"><img src="https://raw.githubusercontent.com/johannes-kaindl/koda-agent/main/docs/images/thumbs/settings.png" width="380" alt="Settings → Koda → Connection: an endpoint row with its model, checked and marked Active, the buttons + LM Studio, + Ollama and Test, and the timeout"></a><br><sub>Click the preview for the full-size settings page.</sub>
 

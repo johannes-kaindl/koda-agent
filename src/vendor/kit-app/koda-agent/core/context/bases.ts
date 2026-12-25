@@ -1,12 +1,12 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Bases als Kontextquelle (Spec E7, Etappe 3b). Pure: Obsidians Bases-Objekte erreichen
  * diesen Kern nie. Der Adapter (src/obsidian/bases-view.ts) kopiert beim Uebernehmen Pfade
  * und Zeichenketten — alte BasesEntry liefern nach einem Update still veraltete Werte
- * (docs/LAB.md, Spike-Falle 4). Fehlende Werte kommen hier als `null` an; das Wort „null"
- * (NullValue.toString(), Falle 1) darf nie in einen Block.
+ * (koda-agent `docs/internal/measurements.md`, Bases-View-API). Fehlende Werte kommen hier als `null` an; das Wort „null"
+ * (NullValue.toString()) darf nie in einen Block.
  *
  * Schnappschuss statt Live-Abo (Etappe-3-Zuschnitt Punkt 5): eine Base im Hintergrund
- * liefert keine Updates (Falle 3) — der Zeitstempel sagt, welchen Stand der Block zeigt. */
+ * liefert keine Updates — der Zeitstempel sagt, welchen Stand der Block zeigt. */
 import type { ContextAttachment, ContextItem } from "./types";
 
 export const BASE_FORMS = ["table", "notes", "both"] as const;

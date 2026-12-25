@@ -6,22 +6,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- The context tab lists the turns of the conversation; leave one out or replace it with your own text, and restore it. A cut-off answer is asked again once with a larger budget (LM Studio, Open WebUI).
+- The **Context** tab has a **History** section with the turns of the conversation: leave a turn out, replace its answer with your own text, or restore it. The saved conversation keeps every turn.
+- An answer that hits the token limit before any text appears is asked again once with a larger budget (LM Studio, Open WebUI).
 - A plugin API that lets another plugin hand a conversation over to Koda: it lands in the input field with the model and endpoint named above it; nothing is sent until you send it.
 - CLI actions `search`, `context-remove`, `context-folder`, `context-reset`, `context-depth` and `task-choose`.
-- All side views: command "Open sidebar".
 - Choose a role per conversation, per task (`rolle:`) or as the default. Skills from the shared folder are offered next to Koda's own; Koda asks before writing into that folder.
 - A notice appears when the model thinks although thinking is off.
 
 ### Changed
 
 - Every round of a run is written to the conversation as it happens, so a restart in the middle keeps what Koda already did.
-- Text is only sent to the endpoint you chose; if it is unavailable, nothing is sent.
 
 ### Fixed
 
-- Written text no longer contains non-breaking hyphens you did not already have.
-- Notes found by search, listing, workspace, earlier rounds and handed-over conversations now count for the LLM Lab's folder exclusion.
+- Koda now writes a plain hyphen and a plain space where the model uses a non-breaking hyphen or a narrow no-break space. Characters already in the note and link targets stay as they are.
+- Notes that Koda found by searching or listing, that went along as context or were open in the workspace, or that came up earlier in the conversation now count for the folder exclusion of LLM Lab.
 - Stored versions of a file follow a rename or move.
 
 ## [0.48.3] — 2026-12-23

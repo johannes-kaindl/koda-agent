@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.167.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.168.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Failover über die Endpunkt-Liste — pure.
 
    Zwischenspeichern und genau EINEN Neuversuch trägt der Kit (`pure/endpoint-resolver`, `withEndpointRetry`; seit Welle 48, E8). Hier bleibt, was Koda gehört:
@@ -6,7 +6,7 @@
 import { rowModel, type EndpointConfig } from "../../../../kit/endpoint_config";
 import {
   resolveEndpointSource,
-  type SourceReason, type ApiModelInfo, type EndpointChoice, type EndpointTransport, type LlmEndpointManagerApi,
+  type EndpointSourceResult, type SourceReason, type ApiModelInfo, type EndpointChoice, type EndpointTransport, type LlmEndpointManagerApi,
 } from "../../../../kit/endpoint-source";
 import { createEndpointResolver, type EndpointResolver } from "../../../../kit/endpoint-resolver";
 import type { BackendId, FamilyId } from "../../../../kit/sampling-profiles";
@@ -46,8 +46,8 @@ export interface KodaResolver extends Pick<EndpointResolver, "resolve" | "invali
 export function createKodaResolver(
   getEndpoints: () => EndpointConfig[],
   ping: (ep: EndpointConfig) => Promise<boolean>,
-  /** Nach jeder neuen Auflösung (nicht beim Treffer aus dem Zwischenspeicher): wer das gesendete Modell liest (Thinking-Schalter), zieht damit nach. */
-  onResolved: () => void = () => {},
+  /** Nach jeder neuen Auflösung (nicht beim Treffer aus dem Zwischenspeicher), auch ohne Endpunkt: wer das gesendete Modell liest (Thinking-Schalter), zieht damit nach. */
+  onResolved: (result: EndpointSourceResult) => void = () => {},
   getSource: () => EndpointSourceState = () => ({ manager: null, choice: {} }),
 ): KodaResolver {
   const core = createEndpointResolver({
@@ -67,7 +67,7 @@ export function createKodaResolver(
       );
       return { ...r, sentModel: r.sentModel || r.model, transport: r.transport ?? "http" };
     },
-    onResolved: () => onResolved(),
+    onResolved,
   });
 
   const peek = (rows: readonly EndpointConfig[]): string => {
