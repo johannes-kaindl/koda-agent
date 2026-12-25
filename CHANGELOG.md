@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.49.0] — 2026-12-25
+
 ### Added
 
 - When Koda writes a crew or agent file, Vault Crews checks it, and Koda sees what is wrong together with an example of the structure. Without Vault Crews, or with an older version of it, nothing changes.
