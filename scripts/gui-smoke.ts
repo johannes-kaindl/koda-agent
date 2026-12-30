@@ -6897,6 +6897,11 @@ async function main(): Promise<void> {
             await new Promise((r) => setTimeout(r, 600));
           }
           const ab = (await pollUntil<boolean>(cdp, `const c = ${CHIPS}; return c.length > 0 && c.every((e) => e.classList.contains("is-off")) ? true : null;`, 8000, 300)) === true;
+          // Bild zum Ansehen (kein Messpunkt): der Kontext-Tab mit der abgewaehlten Notiz.
+          if (bilderOrdner !== "") {
+            mkdirSync(bilderOrdner, { recursive: true });
+            writeFileSync(join(bilderOrdner, `kontext-abgewaehlt-${marke}.png`), await capture(cdp, (await boxOf(cdp, ".koda-root")) ?? undefined));
+          }
           return { vorherDrin, chips, ab, danachDrin: await imKontext() };
         };
         /** Über Eingabefeld und Senden-Knopf; ohne `frage` geht, was im Feld steht. Wahr, sobald die Anfrage mit diesem Text beim Stub liegt. */
