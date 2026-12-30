@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/canvas-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/canvas-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: written here for Koda (koda-agent, 2026-12-30): a model writes a whole `.canvas` file, and a broken one must not reach
 // the vault. Structure per JSON Canvas 1.0 (jsoncanvas.org). Says only WHAT is wrong, as codes: the wording is the caller's.
 //

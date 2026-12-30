@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/external-refs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/external-refs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: written here for Koda (koda-agent, 2026-12-30): before a model's `.canvas` or `.base` file is written without a
 // question, the host must know whether the file newly reaches out to the network (a link card, an image address, a Bases formula
 // that draws HTML). Compare the result for the old and the new content; a new entry is a reason to ask.

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/core/tools/folder-grant.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/core/tools/folder-grant.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Ordner, die der Nutzer in diesem Gespräch zum Anlegen und Anhängen freigegeben hat. Nur im Speicher: ein neues oder geladenes Gespräch beginnt ohne Freigaben.
  * Die Freigabe gilt genau für den Ordner (nicht für Unterordner), nie für die Vault-Wurzel und nie für Dateien, die Koda steuern (`isProtected`, je Pfad frisch geprüft). */
 

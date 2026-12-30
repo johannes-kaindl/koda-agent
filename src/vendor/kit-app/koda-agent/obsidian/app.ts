@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import { contextWindowFor, type ContextWindowSource } from "../../../kit/model-profiles";
 import { profileThinking, type ModelProfile } from "../../../kit/sampling-profiles";

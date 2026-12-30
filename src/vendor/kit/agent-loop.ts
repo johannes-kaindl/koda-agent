@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/agent-loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/agent-loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** The tool loop of a chat agent: model → tools → model … until a final answer, an error or the round limit, with compaction
  *  (`agent-compaction`) before every model call, a forced compaction after an overflow, an image-to-text fallback after an HTTP
  *  error and a text fallback for models without native tool calling. Origin: `core/agent/{loop,text-fallback}.ts` of the

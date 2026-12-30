@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/core/context/selection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/core/context/selection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Welche Notizen der Nutzer abgewählt hat. Pure — der Zustand lebt im Plugin, hier steht nur, was er bedeutet.
  *
  * Der tragende Entwurfsgedanke: abgewählt wird der SNAPSHOT, nicht der gerenderte Block.

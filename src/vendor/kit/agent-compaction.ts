@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/agent-compaction.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/agent-compaction.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Two-stage compaction of an agent history (`agent-messages`). Origin: `core/agent/compaction/*` of the koda-agent app
  *  (Welle 48, stage 5, E24).
  *

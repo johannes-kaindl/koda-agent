@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/base-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/base-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: written here for Koda (koda-agent, 2026-12-30): a model writes a whole `.base` file, and a broken one must not reach the
 // vault. The input is the PARSED YAML (the parser is the host's). Structure as Obsidian Bases reads it. Says only WHAT is wrong,
 // as codes: the wording is the caller's.
