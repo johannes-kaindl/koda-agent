@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/tools/path-guard.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-/* Path-Guard: vault-relativ, kein Traversal, nur .md. Die Segmentregeln kommen seit code-kit 0.31.0 aus `rel-path`
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/core/tools/path-guard.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/* Path-Guard: vault-relativ, kein Traversal, ohne Angabe nur .md. Die Segmentregeln kommen seit code-kit 0.31.0 aus `rel-path`
  * (Bibliothek ab Eins: sechs lokale Fassungen mit sechs Antworten); hier bleiben die Meldungen an das Modell und die Endungen.
  *
  * Unterschiede zur Fassung vor dem Tausch, je mit Grund (Dach-AGENTS § Kit-first Punkt 3):
@@ -20,9 +20,9 @@ function refusal(problem: RelPathProblem, rel: string): Error {
   }
 }
 
-/** Was Koda LESEN darf. Schreiben bleibt `.md` — `.base` (YAML) und `.canvas` (JSON) sind
- *  strukturierte Formate, die ein vom Modell geschriebener Teiltext kaputt macht. Spec E9
- *  Punkt 5: „Lesen erlaubt .md/.base/.canvas, Schreiben bleibt .md." */
+/** Was Koda lesen darf. `.base` (YAML) und `.canvas` (JSON) sind strukturierte Formate, die ein vom Modell geschriebener
+ *  Teiltext kaputt macht: ganz geschrieben, verschoben und gelöscht werden sie (`write_note` prüft den Aufbau, `structured-file`),
+ *  angehängt, gesammelt (`write_notes`) und im Editor (`edit_active_note`) bleibt es bei `.md`, dem Default unten. */
 export const READ_EXTENSIONS: readonly string[] = [".md", ".base", ".canvas"];
 
 const WRITE_EXTENSIONS: readonly string[] = [".md"];

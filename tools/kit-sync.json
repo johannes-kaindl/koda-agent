@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.173.0"
+      "ref": "1fe3d2203a8a90d7e17c49ee56235c7149413a1c"
     },
     "code-kit": {
-      "ref": "0.152.0"
+      "ref": "b6859fb8db85b17380844c55900a226de69c3d25"
     }
   },
   "targets": [
@@ -108,6 +108,15 @@
         "validate-input",
         "frontmatter-field",
         "slash-query",
+        "canvas-check",
+        "base-check",
+        "external-refs",
+        "json-document",
+        "coded-error",
+        "json-edit",
+        "json-error-position",
+        "json-path",
+        "json-roundtrip",
         "rel-path",
         "folder-scope",
         "fold-case",

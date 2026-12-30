@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -135,6 +135,8 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "confirm.batch.ok": "Write selected",
   "confirm.batch.free": "Also written without asking: {0}",
   "confirm.asText": "Queries and commands are written as text.",
+  "confirm.newRefs": "New web addresses: {0}",
+  "confirm.truncated": "Koda could not read the whole file.",
   "confirm.effect": "From now on:",
   "confirm.move.memoryEffect": "The memory will no longer be read into the prompt.",
   "confirm.move.title": "Koda wants to move a note",
@@ -158,6 +160,7 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "confirm.delete.hint": "Goes to the trash as configured for this vault. Koda keeps a copy first: the last 20 deletions stay restorable under “Saved runs”.",
   "confirm.review.skillBroken": "Without a description in the frontmatter the skill no longer loads.",
   "review.nothingInFolder": "files that steer Koda are reviewed before writing",
+  "review.notesOnly": "change marks only work in notes",
   "review.revisePrompt": "Revise {0} based on these notes from the review in the note. Replace the whole note and write it without change marks:\n\n{1}",
   "runs.op.create": "Koda created {0}",
   "runs.op.append": "Koda appended to {0}",
@@ -579,6 +582,8 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "confirm.batch.ok": "Ausgewählte schreiben",
   "confirm.batch.free": "Außerdem ohne Rückfrage geschrieben: {0}",
   "confirm.asText": "Abfragen und Befehle werden als Text geschrieben.",
+  "confirm.newRefs": "Neue Netzadressen: {0}",
+  "confirm.truncated": "Koda konnte die Datei nicht ganz lesen.",
   "confirm.effect": "Künftig:",
   "confirm.move.memoryEffect": "Das Gedächtnis wird danach nicht mehr in den Prompt gelesen.",
   "confirm.move.title": "Koda möchte eine Notiz verschieben",
@@ -600,6 +605,7 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "confirm.delete.hint": "Landet im Papierkorb, wie für diesen Vault eingestellt. Koda sichert vorher den Stand: die letzten 20 Löschungen bleiben über „Gesicherte Läufe“ zurückholbar.",
   "confirm.review.skillBroken": "Ohne Beschreibung im Frontmatter lädt der Skill nicht mehr.",
   "review.nothingInFolder": "Dateien, die Koda steuern, werden vor dem Schreiben geprüft",
+  "review.notesOnly": "Änderungsmarken gibt es nur in Notizen",
   "review.revisePrompt": "Überarbeite {0} nach diesen Anmerkungen aus der Prüfung in der Notiz. Ersetze die ganze Notiz und schreib sie ohne Änderungsmarken:\n\n{1}",
   "runs.op.create": "Koda hat {0} angelegt",
   "runs.op.append": "Koda hat an {0} angehängt",

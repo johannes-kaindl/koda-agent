@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/chat/input-draft.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/core/chat/input-draft.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Der Text in einem Eingabefeld und, Abschnitt für Abschnitt, was davon aus einem anderen Plugin übergeben wurde („In Koda weiterreden“).
  *
  *  An der Herkunft hängt, ob das LLM Lab eine Frage aufzeichnen darf. Koda führt deshalb die Stelle mit, während jemand tippt, kürzt und umstellt: Was davon beim Senden noch dasteht, gibt der Frage seine Notizen, und nur das.

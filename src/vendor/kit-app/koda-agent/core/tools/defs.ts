@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/tools/defs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/core/tools/defs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { mountProviderTools, type MountedTools, type ProviderOffer } from "../../../../kit/tool-provider";
 
 export interface ToolDef {
@@ -123,11 +123,13 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: "write_note",
     description:
-      "Create, append to, or replace a Markdown note. Writing outside the Koda folder requires the user's approval, and so does replacing the memory note (Koda/Memory.md) - appending to it does not; a rejected write is reported back to you.",
+      "Create, append to, or replace a Markdown note. Writing outside the Koda folder requires the user's approval, and so does replacing the memory note (Koda/Memory.md) - appending to it does not; a rejected write is reported back to you. "
+      + "Also creates and replaces .base files (YAML) and .canvas files (JSON Canvas): pass the whole file, append works for .md only. Their structure is checked before writing and a broken file is not written; "
+      + "read the skill obsidian-bases or json-canvas first if you have it. Adding a web address to such a file always asks the user.",
     parameters: {
       type: "object",
       properties: {
-        path: { type: "string", description: "Vault-relative path ending in .md" },
+        path: { type: "string", description: "Vault-relative path ending in .md, .base or .canvas" },
         content: { type: "string", description: "Markdown content to write" },
         // Kein `enum` (s. edit_active_note.mode oben) — die Werte stehen in der description,
         // write() in vault-tools.ts validiert sie.
@@ -168,18 +170,18 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: "move_note",
     description:
-      "Move or rename a Markdown note. Obsidian updates the wikilinks in every note that "
+      "Move or rename a Markdown note, .base or .canvas file; the extension stays. Obsidian updates the wikilinks in every note that "
       + "links to it, so links stay intact. Moving within the Koda folder is free, except moving or "
       + "renaming the memory note (Memory.md); anything else requires the user's approval. Fails if the source is missing or the target "
       + "path is already taken — it never overwrites.",
     parameters: {
       type: "object",
       properties: {
-        source_path: { type: "string", description: "Vault-relative path of the note to move, ending in .md" },
+        source_path: { type: "string", description: "Vault-relative path of the note to move, ending in .md, .base or .canvas" },
         destination_path: {
           type: "string",
           description:
-            "Vault-relative target path ending in .md. Same folder with a different file name renames the note; "
+            "Vault-relative target path with the same extension as the source. Same folder with a different file name renames the file; "
             + "a different folder moves it. Missing folders are created.",
         },
       },
@@ -189,13 +191,13 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: "delete_note",
     description:
-      "Move a Markdown note to the trash. Always requires the user's approval, even inside "
+      "Move a Markdown note, .base or .canvas file to the trash. Always requires the user's approval, even inside "
       + "the Koda folder. The note goes to the vault's configured trash rather than being "
       + "erased, but notes linking to it will have broken links — prefer move_note into an "
       + "archive folder when the content might still be wanted.",
     parameters: {
       type: "object",
-      properties: { path: { type: "string", description: "Vault-relative path ending in .md" } },
+      properties: { path: { type: "string", description: "Vault-relative path ending in .md, .base or .canvas" } },
       required: ["path"],
     },
   },

@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/tools/move.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { resolveNotePath } from "./path-guard";
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/core/tools/move.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { resolveNotePath, READ_EXTENSIONS } from "./path-guard";
 import { writePolicy } from "./write-policy";
 import { vaultDirname } from "../../../../kit/vault-path";
 
@@ -40,12 +40,16 @@ export interface MovePlan {
 }
 
 
-/** Beide Pfade durch denselben Guard wie `read_note`/`write_note` — kein Traversal,
- *  nur `.md`, vault-relativ. Identische Pfade sind ein Fehler und keine Nulloperation:
+const extension = (path: string): string => path.slice(path.lastIndexOf(".")).toLowerCase();
+
+/** Beide Pfade durch denselben Guard wie `read_note` — kein Traversal, `.md`, `.base`
+ *  oder `.canvas`, vault-relativ, und die Endung bleibt: ein Verschieben macht aus einer
+ *  Notiz keine Canvas. Identische Pfade sind ein Fehler und keine Nulloperation:
  *  das Modell hat sich dann verrechnet, und ein stilles "ok" bestaerkt es darin. */
 export function planMove(source: string, destination: string): MovePlan {
-  const from = resolveNotePath(source);
-  const to = resolveNotePath(destination);
+  const from = resolveNotePath(source, READ_EXTENSIONS);
+  const to = resolveNotePath(destination, READ_EXTENSIONS);
   if (from === to) throw new Error(`Quelle und Ziel sind der gleiche Pfad: "${from}"`);
+  if (extension(from) !== extension(to)) throw new Error(`Die Endung darf beim Verschieben nicht wechseln: "${from}" → "${to}"`);
   return { source: from, destination: to, kind: vaultDirname(from) === vaultDirname(to) ? "rename" : "move" };
 }

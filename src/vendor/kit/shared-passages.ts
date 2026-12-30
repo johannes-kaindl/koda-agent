@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/pure/shared-passages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.1, src/pure/shared-passages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { TextRange } from "./range-after-edit";
 
 /** Which passages of a text also stand in a source, and where?

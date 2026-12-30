@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isAgentLibraryProtected } from "../../../kit/agent-library";
 import { Notice, type App } from "obsidian";
 import "../strings";
@@ -18,6 +18,7 @@ import type { ConfirmWritePort, DeleteRequest, MoveRequest, WriteFileRequest, Wr
 import { normalizeVaultDir } from "../../../kit/vault-path";
 import { markedPath } from "../../../kit/marked-path";
 import { linksFollowMoves } from "../../../kit-obsidian/link-update-setting";
+import { structuredKind } from "./structured-file";
 
 /** Wie viele Notizen hierher verlinken, als Satz. Getrennt nach Vorgang, weil die Zahl
  *  Verschiedenes bedeutet: beim Verschieben werden die Links MITGEZOGEN (eine Zusage),
@@ -210,6 +211,8 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
   let marked = false;
   const inNote: InNoteReview = async (request) => {
     if (o.inNote === undefined) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposalUnsaved };
+    // Marken sind Markdown: in JSON oder YAML machten sie die Datei kaputt.
+    if (structuredKind(request.path) !== null) return { action: "fallback", reason: t("review.notesOnly") };
     if (steersKoda(request.path, o.kodaFolder(), o.contextNotes(), o.libraryFolder?.() ?? null)) return { action: "fallback", reason: t("review.nothingInFolder") };
     if (request.scope?.kind === "file" && o.takeRevision?.(request.path) === true) {
       const revision = markRevision({ note: request.before, revised: request.after, path: request.path });

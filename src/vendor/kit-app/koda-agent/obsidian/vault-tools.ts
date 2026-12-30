@@ -1,4 +1,6 @@
-// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.1, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { parseYaml } from "obsidian";
+import { markedPath } from "../../../kit/marked-path";
 import { stringOr } from "../../../kit/read-value";
 import type { ToolOutcome, ToolRunner, TracedOutcome } from "../core/agent/types";
 import { notSavedText, worthRetry } from "./note-writes";
@@ -40,6 +42,7 @@ import { sameNoteText } from "../../../kit/note-edit";
 import { editedNoteText, foreignPiece } from "../../../kit-obsidian/foreign-note";
 import { zonedDateTime } from "../../../kit/time-text";
 import { RAHMEN_STANDARD, kappeLesen, type RahmenSchalter } from "../core/agent/rahmen";
+import { prepareStructured, structuredKind, structuredProblem, type StructuredDeps, type StructuredKind } from "./structured-file";
 import type { EditorPort, TextAround, WorkspacePort } from "../core/context/ports";
 import { renderWorkspaceReport } from "../core/context/workspace-line";
 import { DEFAULT_SETTINGS } from "../core/settings-types";
@@ -173,7 +176,22 @@ interface Prepared {
   effective: string;
   toMemory: boolean;
   asText: (text: string, note: string) => string;
+  /** Nur bei `.canvas` und `.base`. */
+  structured?: Structured;
 }
+
+interface Structured {
+  kind: StructuredKind;
+  /** Netzadressen, die der vorhandene Stand nicht hatte. */
+  newRefs: string[];
+  /** Die Datei, die ersetzt wird, ist länger, als `read_note` liefert: das Modell kennt sie nicht ganz. */
+  truncated: boolean;
+  /** Hinweise für das Ergebnis. */
+  notes: string[];
+}
+
+/** Diese Schreibvorgänge bestätigt immer der Nutzer, auch im Koda-Ordner und in freigegebenen Ordnern. */
+const alwaysAsk = (p: Prepared): boolean => p.structured !== undefined && (p.structured.newRefs.length > 0 || p.structured.truncated);
 
 /** Der Frontmatter-Block am Anfang, gekürzt; ohne Block leer. */
 function headerOf(text: string): string {
@@ -211,6 +229,8 @@ export class VaultTools implements ToolRunner {
       retrieval?: () => VaultRetrievalReadApi | null;
       /** Frisch je Aufruf gelesen, damit eine Aenderung in den Einstellungen sofort greift. */
       listMaxRows(): number;
+      /** Liest das YAML einer Base; ohne Angabe Obsidians `parseYaml`. */
+      parseYaml?: (text: string) => unknown;
       /** Das Abbruchsignal des laufenden Laufs (Stopp). Fehlt es, wartet `move_note` wie bisher, bis Obsidian fertig ist. */
       signal?: () => AbortSignal | undefined;
       /** Die Namen, die gerade angeboten werden — Quelle ist `currentToolNames()`.
@@ -610,17 +630,20 @@ export class VaultTools implements ToolRunner {
   }
 
   /** Alles vor der Freigabe: Pfad, Namensgleichheit, Bestand und der Text, der geschrieben würde. */
-  private async prepare(path: string, content: string, mode: WriteMode): Promise<Prepared | { error: string }> {
+  private async prepare(path: string, content: string, mode: WriteMode, allow?: readonly string[]): Promise<Prepared | { error: string }> {
     const decoded = decodeByteTokens(content);
     if (!decoded.ok) return { error: decoded.error };
     // Geschützte Bindestriche/Leerzeichen, die Modelle setzen, gehören nicht in die Notiz. Nur der neue Text, nie Pfade oder Suchtexte.
     content = decoded.text;
-    const asked = resolveNotePath(path);
+    const asked = resolveNotePath(path, allow);
+    const kind = structuredKind(asked);
+    // An JSON und YAML macht ein angehängter Teiltext die Datei kaputt; nur ganz und geprüft.
+    if (kind !== null && mode === "append") return { error: "append geht nur bei .md — lies die Datei und nutze replace" };
     // Nur eine neue Notiz bekommt einen neuen Namen; append/replace nennen eine vorhandene und bleiben bei ihrem Pfad.
     const norm = mode === "create" ? this.safePath(asked) : asked;
     const exists = await this.vault.exists(norm);
-    if (mode === "create" && exists) return { error: `existiert schon: "${norm}" — nutze append oder replace` };
-    if (mode === "create") {
+    if (mode === "create" && exists) return { error: `existiert schon: "${norm}" — nutze ${kind === null ? "append oder replace" : "replace"}` };
+    if (mode === "create" && kind === null) {
       // Dieselbe Namensgleichheit, an der Obsidian einen Kurzlink [[Name]] aufloest (Basisname,
       // Gross-/Kleinschreibung egal): eine zweite Notiz gleichen Namens in einem anderen Ordner
       // macht jeden Kurzlink mehrdeutig und die aeltere Fassung unsichtbar.
@@ -633,6 +656,7 @@ export class VaultTools implements ToolRunner {
     }
     if (mode !== "create" && !exists) return { error: `nicht gefunden: "${norm}" — nutze create` };
     const stood = exists ? await this.current(norm) : "";
+    if (kind !== null) return this.prepareFile(kind, { asked, norm, mode, exists }, content, stood);
     content = normalizeNewText(content, mode === "replace" ? stood : "");
 
     // Effektiver Inhalt, EINMAL berechnet: append ergaenzt ggf. einen fuehrenden
@@ -647,17 +671,46 @@ export class VaultTools implements ToolRunner {
     return { asked, norm, mode, exists, plain, effective, toMemory: this.memoryAfterReading(norm), asText };
   }
 
+  private structuredDeps(): StructuredDeps {
+    return { parseYaml: this.opts.parseYaml ?? parseYaml, exists: (path) => this.vault.exists(path) };
+  }
+
+  /** `.canvas` und `.base`: ganz, geprüft und ohne die Umschreibungen für Notizen. */
+  private async prepareFile(kind: StructuredKind, at: Pick<Prepared, "asked" | "norm" | "mode" | "exists">, content: string, stood: string): Promise<Prepared | { error: string }> {
+    const r = await prepareStructured(kind, content, stood, this.structuredDeps());
+    if (!r.ok) return { error: r.error };
+    const truncated = at.mode === "replace" && kappeLesen(stood, this.opts.rahmen ?? RAHMEN_STANDARD) !== stood;
+    return {
+      ...at, plain: r.quieted ? content : r.text, effective: r.text, toMemory: this.memoryAfterReading(at.norm), asText: (text) => text,
+      structured: { kind, newRefs: r.newRefs, notes: r.notes, truncated },
+    };
+  }
+
+  /** Was die Freigabe ausdrücklich nennt. */
+  private effectOf(p: Prepared): string {
+    const s = p.structured;
+    return [
+      ...(p.toMemory ? [t("confirm.memory.afterReading")] : []),
+      ...(s !== undefined && s.newRefs.length > 0 ? [t("confirm.newRefs", s.newRefs.map(markedPath).join(", "))] : []),
+      ...(s?.truncated === true ? [t("confirm.truncated")] : []),
+    ].join(" ");
+  }
+
   /** Muss der Nutzer diesen Schreibvorgang bestätigen? Eine Ordnerfreigabe deckt nur Anlegen und Anhängen, nie das Gedächtnis nach fremdem Lesen. */
   private needsConfirm(p: Prepared): boolean {
-    if (p.toMemory) return true;
+    if (p.toMemory || alwaysAsk(p)) return true;
     if (this.policy(p.norm, p.mode) !== "confirm") return false;
     return p.mode === "replace" || this.opts.folderGrants?.allows(p.norm) !== true;
   }
 
   private requestFor(p: Prepared, oldText: string): WriteFileRequest {
+    const effect = this.effectOf(p);
+    const kind = p.structured?.kind;
     return {
       kind: "write", path: p.norm, mode: p.mode, oldText, newText: p.effective, ...(p.mode === "replace" ? { scope: { kind: "file" as const } } : {}),
-      ...(p.toMemory ? { effect: t("confirm.memory.afterReading") } : {}), ...asTextHint(p.plain, p.effective),
+      ...(effect === "" ? {} : { effect }), ...asTextHint(p.plain, p.effective),
+      // Eine Auswahl aus der Prüfung läuft durch dieselbe Formatprüfung.
+      ...(kind === undefined ? {} : { check: (text: string) => structuredProblem(kind, text, this.structuredDeps()) }),
     };
   }
 
@@ -665,7 +718,7 @@ export class VaultTools implements ToolRunner {
     if (mode !== "create" && mode !== "append" && mode !== "replace") {
       return { ok: false, error: `mode muss create|append|replace sein, war: "${mode}"` };
     }
-    const p = await this.prepare(path, content, mode);
+    const p = await this.prepare(path, content, mode, READ_EXTENSIONS);
     if ("error" in p) return { ok: false, error: p.error };
     const { asked, norm, exists, effective, toMemory, asText } = p;
 
@@ -679,7 +732,7 @@ export class VaultTools implements ToolRunner {
     if (known !== undefined && !sameNoteText(await this.current(norm), known)) return { ok: false, error: CHANGED_SINCE_READ };
     if (this.needsConfirm(p)) {
       const oldText = exists ? await this.current(norm) : "";
-      const offer = mode !== "replace" && !toMemory && this.opts.folderGrants?.grantable(norm) === true;
+      const offer = mode !== "replace" && !toMemory && !alwaysAsk(p) && this.opts.folderGrants?.grantable(norm) === true;
       const verdict = await this.ask({ ...this.requestFor(p, oldText), ...(offer ? { offerFolder: vaultDirname(norm) } : {}) });
       if (!verdict.ok) return verdict;
       if (offer && verdict.grantFolder === true) this.opts.folderGrants?.grant(norm);
@@ -687,6 +740,10 @@ export class VaultTools implements ToolRunner {
       approved = verdict.marked ? verdict.text ?? effective : asText(verdict.text ?? effective, mode === "append" ? await this.current(norm) : oldText);
       note = verdict.note;
       feedback = verdict.feedback;
+      if (p.structured !== undefined && approved !== effective) {
+        const broken = structuredProblem(p.structured.kind, approved, this.structuredDeps());
+        if (broken !== null) return { ok: false, error: broken };
+      }
       if (mode === "replace") {
         if (!sameNoteText(await this.current(norm), oldText)) return { ok: false, error: CHANGED_MEANWHILE };
         shown = oldText;
@@ -703,7 +760,8 @@ export class VaultTools implements ToolRunner {
       const after = await this.current(norm).catch(() => null);
       if (after !== null) this.opts.seen?.set(norm, after);
     }
-    return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}${note}${await this.crewFindings(norm)}${feedback}` };
+    const hints = (p.structured?.notes ?? []).map((n) => `\n${n}`).join("");
+    return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}${note}${hints}${await this.crewFindings(norm)}${feedback}` };
   }
 
   /** Mehrere Notizen anlegen oder ergänzen: erst alle prüfen, dann EINE Freigabe für die, die eine brauchen, dann nacheinander schreiben. Ein Abbruch der Freigabe schreibt nichts. */
@@ -783,7 +841,7 @@ export class VaultTools implements ToolRunner {
   private async moveNote(source: string, destination: string): Promise<ToolOutcome> {
     // Das Ziel ist ein vom Modell erfundener Name; die Quelle ist vorhanden und bleibt. Vor `planMove`, damit auch die Gleichheit
     // von Quelle und Ziel am bereinigten Namen gemessen wird.
-    const askedDestination = resolveNotePath(destination);
+    const askedDestination = resolveNotePath(destination, READ_EXTENSIONS);
     const plan = planMove(source, this.safePath(askedDestination));
     if (!(await this.vault.exists(plan.source))) {
       return { ok: false, error: `nicht gefunden: "${plan.source}"` };
@@ -847,7 +905,7 @@ export class VaultTools implements ToolRunner {
    *  wo die Datei liegt, und sie ist die einzige, die nichts hinterlaesst, woran man sie
    *  bemerken koennte. Dieselbe Ueberlegung wie bei `write_skill` — Wirkung schlaegt Ort. */
   private async deleteNote(path: string): Promise<ToolOutcome> {
-    const norm = resolveNotePath(path);
+    const norm = resolveNotePath(path, READ_EXTENSIONS);
     if (!(await this.vault.exists(norm))) return { ok: false, error: `nicht gefunden: "${norm}"` };
 
     const verdict = await this.ask({
