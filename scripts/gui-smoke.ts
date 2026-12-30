@@ -52,7 +52,7 @@
  * Punkt; es gibt keinen Quit und keinen Neustart einer fremden Instanz.
  *
  * Bilanz in vier Zustaenden (CORE-TEST-19, `createBilanz`): gruen · rot · uebersprungen · nichts gemessen.
- * Nenner ist `PUNKTE` (161 Punkte); ein nie aufgezeichneter Punkt zaehlt als „nichts gemessen“ (Exit 1),
+ * Nenner ist `PUNKTE` (163 Punkte); ein nie aufgezeichneter Punkt zaehlt als „nichts gemessen“ (Exit 1),
  * ein Abbruch ist Exit 2. „Uebersprungen“ heisst nur „in dieser Lage nicht anwendbar“ (Punkt 1b ohne
  * vault-rag); ein Punkt, dessen Gegenstand nicht erreicht wurde (fremder Eintrag im Weg, Einstellungsfenster
  * nicht gefunden, Ausnahme im Messpfad), ist „nichts gemessen“, nie gruen.
@@ -387,6 +387,8 @@ const PUNKTE = [
   "159. write_notes: ein Dialog mit drei Häkchen, vor dem Bestätigen liegt keine Notiz, die abgewählte wird nicht geschrieben",
   "160. Ordnerfreigabe: nach „Schreiben und Ordner freigeben“ fragt create im selben Ordner nicht, in einem anderen schon; im Tab „Fähigkeiten“ widerrufen, danach fragt Koda wieder",
   "161. Der Antworttext in der Seitenleiste ist markierbar (user-select „text“)",
+  "162. Modellprofil: „Kontextfenster“ nennt Wert und Profil, mit dem Koda rechnet; ohne profileFor steht nur die feste Beschreibung",
+  "163. Die Zeile „Ins Modellprofil übernehmen“ gibt es nur mit adoptProfile und eigenem Wert; der Knopf übergibt Modell und Wert",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -6737,6 +6739,87 @@ async function main(): Promise<void> {
             delete window.__kodaW50; return true;`).catch(() => undefined);
           await tabChat().catch(() => undefined);
           await stubW50.close();
+        }
+      }
+
+      // --- 162-163. Welle 50, Modellprofile aus dem LLM Endpoint Manager: die Beschreibung von „Kontextfenster“ und die Zeile „Ins Modellprofil übernehmen“.
+      // Der geteilte Fake-Manager kennt weder profileFor noch adoptProfile; beide haengt der Punkt an die API des Fakes. ---
+      {
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const API = `app.plugins.plugins["llm-endpoint-manager"].api`;
+        const [P162, P163] = [162, 163].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const stubProfil = await startLlmStub({ models: ["qwen3.6-smoke"] });
+        type Zeilen = { fenster: string; uebernehmen: string | null };
+        /** Einstellungen oeffnen, die Unterseite „context“ lesen (auf Wunsch den Uebernehmen-Knopf druecken) und wieder schliessen. */
+        const liesEinstellungen = async (druecken = false): Promise<Zeilen | null> => {
+          await cdp.evaluate(`app.setting.open(); ${PL}.settings.settingsLayout = "pages"; app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); return true;`);
+          await new Promise((r) => setTimeout(r, 1200));
+          let seite: Cdp | null = null;
+          try {
+            seite = await attachTo("settings", port, vault);
+            if (!seite) return null;
+            await oeffneSeite(seite, "context");
+            const z = await seite.evaluate<Zeilen>(`
+              const zeilen = [...document.querySelectorAll(".setting-item")];
+              const zeile = (namen) => zeilen.find((e) => namen.includes(e.querySelector(".setting-item-name")?.textContent?.trim() ?? "") && e.getBoundingClientRect().height > 0);
+              const fenster = zeile(["Context window (tokens)", "Kontextfenster (Token)"]);
+              const ueber = zeile(["Copy into model profile", "Ins Modellprofil übernehmen"]);
+              if (${druecken}) ueber?.querySelector("button")?.click();
+              return { fenster: fenster?.querySelector(".setting-item-description")?.textContent ?? "", uebernehmen: ueber ? ueber.querySelector(".setting-item-description")?.textContent ?? "" : null };`);
+            if (druecken) await new Promise((r) => setTimeout(r, 800));
+            return z;
+          } finally {
+            seite?.close();
+            await schliesseEinstellungen(cdp).catch(() => undefined);
+          }
+        };
+        try {
+          await cdp.evaluate(`
+            const p = ${PL};
+            window.__koda162 = { endpoints: JSON.parse(JSON.stringify(p.settings.endpoints)), use: p.settings.useEndpointManager, choice: JSON.parse(JSON.stringify(p.settings.choice)), fenster: p.settings.contextWindowTokens };
+            return true;`);
+          const einbau = await installFakeManager(cdp, {
+            endpunkte: [{ id: "lm", label: "Smoke LM", url: stubProfil.url, provider: "lmstudio", models: ["qwen3.6-smoke"], defaultModel: "qwen3.6-smoke" }],
+          });
+          if (!einbau.installiert) throw new Error(`Fake-Manager nicht eingerichtet${einbau.grund ? ` (${einbau.grund})` : ""}`);
+          await cdp.evaluate(`
+            const p = ${PL}; p.settings.useEndpointManager = true; p.settings.choice = { endpointId: "lm", model: "qwen3.6-smoke" }; p.settings.contextWindowTokens = 8192;
+            await p.saveSettings(); await new Promise((r) => setTimeout(r, 1500)); return true;`);
+          try {
+            const ohne = await liesEinstellungen();
+            await cdp.evaluate(`${API}.profileFor = () => ({ id: "smoke", name: "Smoke-Profil", models: [], contextWindow: 16000 }); return true;`);
+            const mit = await liesEinstellungen();
+            const zusatz = /16000.*Smoke-Profil/;
+            const ok = !!ohne && !!mit && ohne.fenster !== "" && !/Right now|Gerade gilt/.test(ohne.fenster) && zusatz.test(mit.fenster);
+            record(P162, ok, `ohne profileFor: „${ohne?.fenster.slice(-90) ?? "—"}“ · mit: „${mit?.fenster.slice(-90) ?? "—"}“`);
+          } catch (error) { unmeasured(P162, `Abbruch: ${errorMessage(error)}`); }
+          try {
+            await cdp.evaluate(`
+              window.__koda163 = [];
+              ${API}.adoptProfile = async (model, values) => { window.__koda163.push({ model, values }); return { profile: { id: "smoke", name: "Smoke-Profil", models: [] }, filled: ["contextWindow"] }; };
+              return true;`);
+            const vorgabe = await liesEinstellungen();
+            await cdp.evaluate(`const p = ${PL}; p.settings.contextWindowTokens = 12000; await p.saveSettings(); return true;`);
+            const eigen = await liesEinstellungen(true);
+            const aufrufe = await cdp.evaluate<unknown>(`return window.__koda163;`);
+            await cdp.evaluate(`delete ${API}.adoptProfile; return true;`);
+            const alt = await liesEinstellungen();
+            const ok = !!vorgabe && !!eigen && !!alt && vorgabe.uebernehmen === null && eigen.uebernehmen !== null && alt.uebernehmen === null
+              && JSON.stringify(aufrufe) === JSON.stringify([{ model: "qwen3.6-smoke", values: { contextWindow: 12000 } }]);
+            record(P163, ok, `Vorgabe: Zeile ${vorgabe?.uebernehmen === null ? "fehlt" : "da"} · eigener Wert: ${eigen?.uebernehmen === null ? "fehlt" : "da"} · ohne adoptProfile: ${alt?.uebernehmen === null ? "fehlt" : "da"} · Aufrufe ${JSON.stringify(aufrufe)}`);
+          } catch (error) { unmeasured(P163, `Abbruch: ${errorMessage(error)}`); }
+        } catch (error) {
+          for (const n of [P162, P163]) if (!bilanz.eintraege().some((x) => x.name === n)) unmeasured(n, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await cdp.evaluate(`
+            const p = ${PL}; const v = window.__koda162;
+            if (v) {
+              p.settings.endpoints = v.endpoints; p.settings.useEndpointManager = v.use; p.settings.choice = v.choice; p.settings.contextWindowTokens = v.fenster;
+              await p.saveSettings(); delete window.__koda162; delete window.__koda163;
+            }
+            return true;`).catch(() => undefined);
+          await entferneFakeManager(cdp).catch(() => undefined);
+          await stubProfil.stop();
         }
       }
 
