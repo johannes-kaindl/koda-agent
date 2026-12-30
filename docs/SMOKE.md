@@ -800,3 +800,18 @@ Belegter Lauf 2026-12-05 (Obsidian 1.15.1, Zweitinstanz): 146 grün · 0 rot · 
 ## Belegter Lauf: 2026-12-24, Welle 50 — Rollen, gemeinsame Skills, Gesprächsverlauf auf obsidian-kit 0.167.0 (157 Punkte)
 
 155 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (254 s), Obsidian 1.16.2, Zweitinstanz Port 9921, Stand `3b47858` mit obsidian-kit 0.167.0 und code-kit 0.145.0. Übersprungen sind 1b (vault-retrieval ist im Testvault nicht installiert) und 96 (in diesem Layout nicht anwendbar), beide wie im Lauf davor. Keine neue Gegenprobe, die Punkte sind unverändert.
+
+## Belegter Lauf: 2026-12-30, Welle 50 (e1-wunsch) — Gruppen-Schalter, `write_notes`, Ordnerfreigabe, Modellprofile auf obsidian-kit 0.172.0 (163 Punkte)
+
+161 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (269 s), Obsidian 1.16.2, Zweitinstanz Port 9491, Stand `dcda897` mit obsidian-kit 0.172.0 und code-kit 0.152.0. Übersprungen sind 1b (vault-retrieval ist im Testvault nicht installiert) und 96 (in diesem Layout nicht anwendbar). Die Bilder zu 158 bis 160 sind angesehen.
+
+- **158** Tab „Fähigkeiten“: der Gruppen-Schalter „alle Werkzeuge“ stellt jedes Werkzeug aus, „Rückgängig“ stellt den vorigen Stand her.
+- **159** `write_notes`: ein Dialog mit drei Häkchen, vor dem Bestätigen liegt keine Notiz, die abgewählte wird nicht geschrieben.
+- **160** „Schreiben und Ordner freigeben“ gilt nur für diesen Ordner und lässt sich im Tab „Fähigkeiten“ widerrufen.
+- **161** Der Antworttext in der Seitenleiste ist markierbar.
+- **162** „Kontextfenster“ nennt Wert und Modellprofil, mit dem Koda rechnet.
+- **163** Die Zeile „Ins Modellprofil übernehmen“ gibt es nur mit `adoptProfile` und eigenem Wert.
+
+Gegenprobe (Stand `7bf79c4`, obsidian-kit 0.169.0, dieselben Punkte): 156 grün · 5 rot (158, 159, 160, 162, 163) · 2 übersprungen, von 163. Punkt 161 war auch dort grün und ist nur Regressionsschutz. Punkt 54 misst seit diesem Lauf, dass ein kleineres geladenes Fenster von selbst gilt (kein „Übernehmen“-Knopf mehr); die neue Fassung hat keine eigene Gegenprobe.
+
+Offen: In einem Lauf am selben Tag (Stand `80f2a20`) brach die gemeinsame Vorbereitung von 158 bis 161 einmal mit `Promise was collected` ab, die Punkte blieben ungemessen. Nicht nachgestellt: vier spätere Läufe liefen durch, drei davon mit derselben in einem Aufruf zusammengefassten Vorbereitung (vorübergehende Diagnose: alle Schritte fertig, `busy` false, keine offene Schreib-Spur). Ob Treiber, Obsidian oder Kit die Ursache war, ist damit nicht belegt. Seit `dcda897` läuft jeder Schritt in einem eigenen Aufruf und wird bei einem Abbruch benannt.
