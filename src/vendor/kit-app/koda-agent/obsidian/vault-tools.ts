@@ -41,6 +41,7 @@ import type { ProposalScope } from "../../../kit/critic-proposal";
 import { sameNoteText } from "../../../kit/note-edit";
 import { editedNoteText, foreignPiece } from "../../../kit-obsidian/foreign-note";
 import { zonedDateTime } from "../../../kit/time-text";
+import { externalRefs } from "../../../kit/external-refs";
 import { RAHMEN_STANDARD, kappeLesen, type RahmenSchalter } from "../core/agent/rahmen";
 import { prepareStructured, structuredKind, structuredProblem, type StructuredDeps, type StructuredKind } from "./structured-file";
 import type { EditorPort, TextAround, WorkspacePort } from "../core/context/ports";
@@ -184,7 +185,7 @@ interface Prepared {
   /** Nur bei `.canvas` und `.base`. */
   structured?: Structured;
   /** Nur beim Ersetzen einer Notiz, die eine Freigabe sonst ohne Fenster überschriebe: Koda kennt nicht alles, was verloren ginge. */
-  blind?: { truncated: boolean; unread: boolean };
+  blind?: { truncated: boolean; unread: boolean; newRefs: string[] };
 }
 
 interface Structured {
@@ -215,6 +216,14 @@ function headerOf(text: string): string {
   if (m === null) return "";
   return m[0].length <= HEADER_MAX ? m[0] : `${wholePrefix(m[0], HEADER_MAX)}…`;
 }
+
+export const selectionKey = (path: string, text: string): string => `${path}\u0000${text}`;
+
+/** Netzadressen, die `next` hat und `before` nicht. */
+const addedRefs = (before: string, next: string): string[] => {
+  const known = new Set(externalRefs(before, { calls: false }));
+  return externalRefs(next, { calls: false }).filter((ref) => !known.has(ref));
+};
 
 const CHANGED_SINCE_READ = "Die Notiz hat sich seit dem Lesen geändert — nichts geschrieben. Lies sie neu mit read_note und ruf erneut auf.";
 const CHANGED_MEANWHILE = "Die Notiz hat sich seit dem Vorschlag geändert — nichts geschrieben. Lies sie neu und ruf erneut auf.";
@@ -317,6 +326,8 @@ export class VaultTools implements ToolRunner {
       folderGrants?: FolderGrants;
       /** Je in diesem Gespräch gelesener Notiz der Stand beim Lesen: ein Ersetzen über einen älteren Stand hält an. */
       seen?: Map<string, string>;
+      /** Markierungen, die das Modell im Gespräch bekommen hat (`selectionKey`); nur sie ersetzt eine Freigabe ohne Fenster. */
+      shownSelections?: Set<string>;
       /** Interne Schalter des Messrahmens (`rahmen.ts`); fehlt → `RAHMEN_STANDARD`. Das Plugin setzt es nie. */
       rahmen?: Readonly<RahmenSchalter>;
     },
@@ -685,16 +696,18 @@ export class VaultTools implements ToolRunner {
     const asText = (text: string, note: string): string => (mode === "append" ? foreignPiece(norm, text, { before: note }) : editedNoteText(norm, note, text, "foreign"));
     const effective = asText(plain, stood);
 
-    const blind = mode === "replace" ? this.blindReplace(norm, stood) : undefined;
+    const blind = this.blindUnderGrant(norm, mode, stood, effective);
     return { asked, norm, mode, exists, plain, effective, toMemory: this.memoryAfterReading(norm), asText, ...(blind === undefined ? {} : { blind }) };
   }
 
-  /** Deckt eine Freigabe das Ersetzen einer Notiz, die Koda nicht (ganz) gelesen hat? Dann fragt es doch, wie bei `.base` und `.canvas`. Im Koda-Ordner bleibt es frei. */
-  private blindReplace(path: string, stood: string): Prepared["blind"] {
-    if (this.policy(path, "replace") !== "confirm" || !this.granted(path)) return undefined;
-    const unread = this.opts.seen !== undefined && !this.opts.seen.has(path);
-    const truncated = kappeLesen(stood, this.opts.rahmen ?? RAHMEN_STANDARD) !== stood;
-    return unread || truncated ? { truncated, unread } : undefined;
+  /** Was eine Freigabe an einer Notiz nicht deckt: neue Netzadressen (die Notiz lädt sie beim Öffnen) und das Ersetzen von Text, den Koda nicht (ganz) gelesen hat. Ohne Lese-Protokoll gilt nichts als gelesen. Im Koda-Ordner bleibt es frei. */
+  private blindUnderGrant(path: string, mode: WriteMode, stood: string, next: string): Prepared["blind"] {
+    if (this.policy(path, mode) !== "confirm" || !this.granted(path)) return undefined;
+    const newRefs = addedRefs(stood, next);
+    const replaces = mode === "replace";
+    const unread = replaces && this.opts.seen?.has(path) !== true;
+    const truncated = replaces && kappeLesen(stood, this.opts.rahmen ?? RAHMEN_STANDARD) !== stood;
+    return unread || truncated || newRefs.length > 0 ? { truncated, unread, newRefs } : undefined;
   }
 
   /** Darf dieser Pfad ohne Rückfrage geschrieben werden, weil der Nutzer es freigegeben hat? */
@@ -724,6 +737,7 @@ export class VaultTools implements ToolRunner {
     return [
       ...(p.toMemory ? [t("confirm.memory.afterReading")] : []),
       ...(s !== undefined && s.newRefs.length > 0 ? [t("confirm.newRefs", s.newRefs.map(markedPath).join(", "))] : []),
+      ...(p.blind !== undefined && p.blind.newRefs.length > 0 ? [t("confirm.newRefs", p.blind.newRefs.map(markedPath).join(", "))] : []),
       ...(s !== undefined && s.newImages.length > 0 ? [t("confirm.baseImages", s.newImages.map(markedPath).join(", "))] : []),
       ...(s?.steers === true ? [t("confirm.baseSteers")] : []),
       ...(s?.truncated === true || p.blind?.truncated === true ? [t("confirm.truncated")] : []),
@@ -1179,6 +1193,7 @@ export class VaultTools implements ToolRunner {
     const ws = this.opts.workspace;
     if (ws === undefined) return { ok: false, error: "Arbeitsplatz nicht verfügbar: kein Zugriff auf den Workspace." };
     const snap = ws.snapshot();
+    if (snap.active !== null && snap.active.selection !== "") this.opts.shownSelections?.add(selectionKey(snap.active.path, snap.active.selection));
     const fmMax = this.opts.contextFrontmatterChars?.() ?? DEFAULT_SETTINGS.contextFrontmatterChars;
     const outcome: TracedOutcome = {
       ok: true,
@@ -1229,7 +1244,11 @@ export class VaultTools implements ToolRunner {
     const toMemory = this.memoryAfterReading(active);
     let note = "";
     let feedback = "";
-    if (toMemory || (!this.granted(active) && this.policy(active, mode === "replace_selection" ? "replace" : "append") === "confirm")) {
+    // Eine Freigabe deckt auch hier nur, was das Modell gesehen hat (die Markierung kann seither gewechselt haben) und keine neue Netzadresse.
+    const asks = this.policy(active, replaces ? "replace" : "append") === "confirm";
+    const newRefs = asks && this.granted(active) ? addedRefs(old, text) : [];
+    const unseen = replaces && this.opts.shownSelections?.has(selectionKey(active, old)) !== true;
+    if (toMemory || (asks && (!this.granted(active) || unseen || newRefs.length > 0))) {
       const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
       const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...asTextHint(plain, text), ...(scope === null ? {} : { scope }) };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer
@@ -1241,6 +1260,7 @@ export class VaultTools implements ToolRunner {
           ? "wird an der Cursor-Position eingefügt, nicht angehängt"
           : "will be inserted at the cursor position, not appended";
       }
+      if (newRefs.length > 0) req.effect = t("confirm.newRefs", newRefs.map(markedPath).join(", "));
       if (toMemory) req.effect = t("confirm.memory.afterReading");
       const verdict = await this.ask(req);
       if (!verdict.ok) return verdict;

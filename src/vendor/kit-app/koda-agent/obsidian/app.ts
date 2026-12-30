@@ -80,7 +80,7 @@ import { ROLES_SUBFOLDER, SHARED_SKILLS_SUBFOLDER, libraryBase, mergeSkills, typ
 import { readAgentLibrary } from "../../../kit-obsidian/agent-library";
 import type { Selection } from "../core/skills/select";
 import { CONTEXT_AUTO_K_MAX, CONTEXT_AUTO_K_MIN, CONTEXT_LINK_DEPTH_MAX, CONTEXT_LINK_DEPTH_MIN, DEFAULT_SETTINGS, type KodaSettings } from "../core/settings-types";
-import { VaultTools, type ConfirmWritePort, type VaultPort } from "./vault-tools";
+import { VaultTools, type ConfirmWritePort, type VaultPort, selectionKey } from "./vault-tools";
 import { isVaultRetrievalApi, VAULT_RETRIEVAL_PLUGIN_ID } from "../../../kit/vault-retrieval-source";
 import { pluginWaits, readPluginApi } from "../../../kit-obsidian/plugin-api";
 import { readDescribeApi, readImageGenApi, readOcrApi } from "../../../kit-obsidian/capability-apis";
@@ -316,6 +316,7 @@ export class KodaApp {
 
   /** Notizen, die Koda seit dem Öffnen des Gesprächs gelesen hat, mit dem Stand beim Lesen (`VaultTools.opts.seen`, nicht gespeichert). */
   private readonly seenNotes = new Map<string, string>();
+  private readonly shownSelections = new Set<string>();
   /** Schreibfreigaben: die des Gesprächs (nicht gespeichert) und die dauerhaften aus den Einstellungen. */
   private readonly folderGrants = new FolderGrants(
     (path) => steersKoda(path, this.settings.kodaFolder, this.steeringNotes(), this.settings.libraryFolder),
@@ -2113,9 +2114,10 @@ export class KodaApp {
       today: () => zonedDate(realClock.now()),
       now: () => realClock.now(),
       confirmBatch: (items, alsoFree) => confirmBatch(this.app, items, alsoFree, this.abort?.signal),
-      folderGrants: this.folderGrants,
+      // Am Terminal gibt es kein Lese-Protokoll, dort deckt keine Freigabe.
+      ...(opts.outsideChat === true ? {} : { folderGrants: this.folderGrants }),
       // Ein Lesen am Terminal ist nicht, was das Modell im Gespräch gesehen hat.
-      ...(opts.outsideChat === true ? {} : { seen: this.seenNotes }),
+      ...(opts.outsideChat === true ? {} : { seen: this.seenNotes, shownSelections: this.shownSelections }),
       // Bewusst als Callback, nicht als Wert: zwischen Prompt-Bau und Tool-Aufruf
       // kann vault-rag deaktiviert worden sein. Der Adapter prueft dann erneut und
       // meldet Klartext, statt zu werfen.
@@ -2333,6 +2335,7 @@ export class KodaApp {
     this.reportSkippedEntries(Array.isArray(record.payload) ? record.payload.length - log.length : 0);
     this.folderGrants.clear();
     this.seenNotes.clear();
+    this.shownSelections.clear();
     this.convo.adopt({ name: entry.name, created: record.created }, log, record.payload);
     this.lastNotice = null;
     this.skillNotice = null;
@@ -2370,6 +2373,7 @@ export class KodaApp {
     this.convo.reset();
     this.folderGrants.clear();
     this.seenNotes.clear();
+    this.shownSelections.clear();
     this.chatLog = [];
     this.lastNotice = null;
     this.skillNotice = null;
@@ -2481,6 +2485,7 @@ export class KodaApp {
   async rewindChat(entry: LogEntry, view?: KodaView): Promise<string | null> {
     // Was weggeschnitten wird, hat das Modell nicht mehr: ein Ersetzen liest vorher neu.
     for (const path of this.seenNotes.keys()) this.seenNotes.set(path, "\u0000");
+    this.shownSelections.clear();
     if (this.busy || this.rewinding !== null) return null;
     this.rewinding = { slot: this.slotOf(view), arrived: [] };
     try { return await this.rewind(entry, view, this.rewinding.arrived); } finally { this.rewinding = null; }
@@ -2670,6 +2675,9 @@ export class KodaApp {
       if (this.pendingRevision === revision) this.pendingRevision = null;
       const userMsg: ChatMessage = { role: "user", content: question };
       if (ctx !== null) userMsg.context = ctx;
+      // Gekappt Gesendetes hat das Modell nicht ganz gesehen.
+      const front = readWorkspace(this.app, VIEW_TYPE_KODA).active;
+      if (front !== null && front.selection !== "" && ctx?.text.includes(front.selection) === true) this.shownSelections.add(selectionKey(front.path, front.selection));
       const handoffParts = draftParts(asked).map(({ from, to, paths }): HandoffPart => ({ from, to, paths })), handoff = markOf(handoffParts);
       if (handoff !== null) Object.assign(userMsg, { handoff, handoffParts });
       if (this.closed) return;
