@@ -16,7 +16,7 @@ summary: "Settings → Koda opens one page with a jump menu and seven areas: Age
 | Max tool calls per answer | 8 | 1–50 | How many tool calls Koda may chain for one question before it has to answer. |
 | Skills | frontmatter | off / description / full | One row per skill with three positions, stored in the skill's frontmatter (`enabled: false`, nothing, `pinned: true`). A task and the Abilities tab lie over it for one conversation, see [Work in tasks](../how-to/tasks.md). |
 | Replace loaded skill texts in the history with a note | on | | When a skill is on **full**, its text goes along once at the top of the prompt; a text fetched earlier with `load_skill` is replaced by a short note in what is sent to the model (and by a note that it is off when the skill is switched off). The chat still shows everything. Off: the fetched text goes along as before until compaction shortens it. |
-| Maximum listed notes | 150 | 20–1000 | How many notes (and folders) `list_notes` returns at most. A capped result says so in its first line. |
+| Maximum listed notes | 150 | 20–1000 | How many notes (and folders) `list_notes` returns at most. A capped result says so in its first line and names the `offset` for the next page. |
 | Largest image Koda reads (KB) | 4096 | 256–20480 | `read_image` does not hand an image to the model above this file size. With Image to Markdown active the text is read instead; otherwise the answer says the image is too large. |
 | Skill budget | 6000 characters | 1000–100000 | Upper limit for pinned skills (`pinned: true`). They always load in full; if together they exceed the budget they still load and the chat names the overshoot. Other skills are listed with their description only. |
 
@@ -33,7 +33,7 @@ See [Tune Koda for a smaller model](../how-to/model-control.md).
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| Suppress thinking | on | | Asks reasoning models not to think out loud, and hides the thinking block. The thinking dropdown in the model row switches the same setting (*Off*) and also picks the level; a level you pick is sent as `reasoning_effort` to other endpoints and as the effort to Claude. On Claude *off* sends the model's default effort, because Claude cannot switch thinking off. |
+| Suppress thinking | on | | Asks reasoning models not to think out loud, and hides the thinking block. The thinking dropdown in the model row switches the same setting (*Off*) and also picks the level; a level you pick is sent as `reasoning_effort` to other endpoints and as the effort to Claude. On Claude *off* sends the model's default effort, because Claude cannot switch thinking off. A model profile of the LLM Endpoint Manager that sets a thinking level applies to its model; a level you then pick for that model is remembered for that model only. |
 | Keep the thinking with the conversation | on | | The thinking of a reply stays as a collapsed block under the reply, saved with the conversation, with a button to copy it. It never goes to the model and is left out when you share or export. Off: the block disappears when the reply ends. |
 | Input position | Bottom | Bottom / Top | Where the chat input sits; applies the next time the sidebar is opened. |
 | Enter sends | on | | On: Enter sends, Shift+Enter makes a new line. Off: reversed. |
@@ -72,7 +72,8 @@ Long conversations are compacted before they overflow the model. Compaction chan
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| Context window (tokens) | 8192 | 2048–1000000 | The model's context window, one number for all endpoints. The endpoint check fills it in when the server reports it and the field is still on its default. If the model turns out to have a smaller window than the setting, a notice offers to adopt it. |
+| Context window (tokens) | 8192 | 2048–1000000 | The model's context window. It applies to models without a value of their own in a model profile of the [LLM Endpoint Manager](https://github.com/johannes-kaindl/llm-endpoint-manager); a profile's value wins over this field. The endpoint check fills the field in when the server reports a size and it is still on its default. Koda never calculates with more than the server has loaded: if it has loaded less, that size applies by itself, a notice says so once, and the stored value stays. When the value in use is not the one in this field, the description names it and where it comes from. |
+| Copy into model profile | | | A button that copies your own context window (if it is not the default) and a thinking level you chose into the profile of the current model in the LLM Endpoint Manager. It only fills what the profile leaves open, and the profile then applies to every plugin that uses the model. Shown only with a manager version that offers model profiles and only when there is a value of your own to copy. |
 | Compact at (% of window) | 75 | 40–95 | Koda compacts before a model call once the estimate (characters ÷ 4) exceeds this share. |
 | Keep tool results verbatim | 3 | 0–20 | How many recent tool results stay in full; older ones shrink to a one-line stub. |
 | Summarize older replies | on | | If shortening is not enough, the model summarizes older replies (an extra model call). |
@@ -115,4 +116,4 @@ The entry shows a warning (**Not set up**) while there is neither an endpoint no
 |---|---|---|
 | Text tool-call fallback | off | Accepts JSON tool calls written in plain text, for models without native tool calling. |
 
-Not in the settings tab: which sections of the Context tab are collapsed (remembered automatically), and the stored lists `toolsDisabled` / `toolDescriptions` in `data.json`, which the tool list in the settings edits.
+Not in the settings tab: which sections of the Context tab are collapsed (remembered automatically), the stored lists `toolsDisabled` / `toolDescriptions` in `data.json`, which the tool list in the settings edits, and `thinkingByModel`, the thinking level picked for a single model whose profile sets one (see **Suppress thinking**).

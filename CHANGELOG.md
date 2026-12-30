@@ -6,20 +6,46 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- New tool `write_notes` creates or appends to up to 50 notes with one approval. The list shows path and content of every note, and each one can be deselected.
+- New tool `write_notes` creates or appends to up to 50 notes with one approval. The list shows path and content of every note, and each one can be deselected. It is off while `write_note` is off.
 - The approval for a new or appended note can allow its folder for the current conversation. The tab “Abilities” lists the allowed folders and revokes them there. Subfolders, the vault root and files that steer Koda are never covered; replacing, moving and deleting still ask.
-- In the tab “Abilities” you can switch all skills, all tools, all plugins or everything at once for the current conversation, and take it back with “Undo”.
+- In the tab “Abilities” you can switch all skills, all tools, all plugins or everything at once for the current conversation, and take it back with “Undo”. Switching everything on also turns on tools that are switched off in the settings, for this conversation; writing still asks.
+- Model profiles of the LLM Endpoint Manager apply in Koda: sampling values, thinking level, context window and answer length, below your own settings. The description of “Context window” says when the value in use comes from a profile or from the server. A thinking level you pick for a model whose profile sets one is remembered for that model (new key `thinkingByModel` in `data.json`).
+- New row “Copy into model profile”: copies your own context window and chosen thinking level into the profile of the current model. It appears only with a manager version that has profiles and once there is a value of your own.
 - A long `list_notes` result names the `offset` for the next page. The command line action `list` takes `offset=`.
+- The text of an answer in the sidebar can be selected and copied.
 
 ### Changed
 
 - Replacing a note that changed since Koda read it stops and asks Koda to read it again. Until now text added in between could be lost.
+- With an endpoint chosen in the LLM Endpoint Manager, Koda never switches to another one. If it is switched off, deleted, has no key or does not answer, nothing is sent: your question goes back to the input, and the message names the endpoint and the reason. With “Automatic” and with Koda's own endpoint list, the next reachable one still takes over.
+- A model that has loaded a smaller context window than you set is used with the smaller size automatically; a notice says so once. The button “Use …” in that notice is gone, and your stored value stays.
+- Text from a model, a server or an imported file that Koda writes into a new note stays text: queries and commands in it are not run, and the approval dialog says so. At rare places an invisible character (U+2060) is added. A change between `<%` and `%>` is reviewed before writing.
+- An API key in the endpoint list belongs to the server it was entered for. If you change an entry to another server, the row says so and offers “Use it here too”. Keys that are set up already keep working.
+- If `data.json` is damaged, Koda does not start with default settings any more. A notice offers to start over (the damaged file is renamed, not deleted), and Koda starts by itself once a readable version arrives. Every save is read back, and a notice says so if it did not reach the file.
+- Messages about requests that were not sent or stopped (key over plain http, redirect, CORS, certificate, timeout, server off) are German sentences in a German interface.
 
 ### Fixed
 
+- A change to a note counts as written only when it is saved. If saving fails, for example on a full disk, Koda says that the text is in the open note but not saved.
+- Writing into a note you are working in loses nothing: unsaved typing, a Canvas card or page preview, a second pane or window, the table cell you type in, numbered lines and the cursor in a property are respected. A note that is not saved as UTF-8 is not changed.
+- If you switch to another pane while Koda waits for your confirmation, it inserts at the cursor only in the right note.
+- Your question appears in the conversation and is saved before Koda looks for an endpoint. A question that could not be sent is still in the input after a restart (kept in `sessions/draft.json` in the plugin folder until it is sent), with its pinned notes. “Edit” brings back the notes and bases of exactly that question, and keeps what you type meanwhile.
+- Past chats: before Koda reports a chat as saved it checks the file, a full archive no longer removes the chat you open, a chat you deleted is not written again, and “Edit” with a full disk loses no answers.
+- Text handed over from another plugin: the line with model and endpoint stays until you send it, and a question carries only the notes of the texts it still contains.
+- *Allow unencrypted on the home network* now also applies to questions and summaries, not only to the connection test.
+- The context mode “Vault” stays when Vault Retrieval is still waiting for its settings at start.
 - A note cut in the middle of an emoji no longer makes the request fail with HTTP 400.
 - Tools without required fields, such as the date and time, also run when the model server sends no arguments at all.
 - A note with many links puts at most five linked notes with their text into the working context and names how many others there are.
+- When the saved endpoint is gone, the model row says so instead of showing its internal ID.
+- Deciding single changes in a note: what your text and the accepted text form together stays text, and the colours of insertions and deletions have more contrast.
+
+### Security
+
+- LLM Lab no longer records text from an excluded folder in three more cases (a role or skill that is no longer selected, a renamed role or moved memory note, a base added as a table).
+- Error messages no longer repeat a server address with its user name or password, and a request with a key accepts `http` and `https` addresses only.
+- More kinds of credentials are replaced before a message is sent. HTML and styles in an answer are only rendered when they are sure to load nothing from outside.
+- The question before Koda creates or changes a TaskNotes task shows the values in quotes and makes invisible characters and doubled spaces in a path visible.
 
 ## [0.49.1] — 2026-12-25
 

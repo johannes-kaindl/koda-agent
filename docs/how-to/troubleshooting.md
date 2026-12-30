@@ -67,27 +67,17 @@ When **Settings → Koda → Connection** opens, every endpoint row is checked: 
 
 **Fix:** Open **Settings → Koda → Connection** and hover over the cross next to each endpoint row; it says why that row does not answer.
 
-### "The LLM Endpoint Manager has no usable endpoint. Add or switch on an endpoint in the manager's settings."
+### "The LLM Endpoint Manager has no usable endpoint: none answers, or none is switched on. Check that a server is running, or add or switch on an endpoint in the manager's settings."
 
-**Cause:** **Take endpoints from the LLM Endpoint Manager** is on, and the manager has no switched-on endpoint that can chat.
+**Cause:** **Take endpoints from the LLM Endpoint Manager** is on, **Endpoint** is on **Automatic**, and the manager has no endpoint that can chat and answers.
 
-**Fix:** Open the manager's settings (**Open manager settings** in Koda's settings), add or switch on an endpoint, or switch the setting off to use Koda's own list again.
+**Fix:** Start your server, or open the manager's settings (**Open manager settings** in Koda's settings) and add or switch on an endpoint, or switch the setting off to use Koda's own list again.
 
-### "The endpoint chosen in Koda's settings no longer exists in the LLM Endpoint Manager. Pick another one."
+### "Not sent. Your question is still in the input. …" about the endpoint you chose
 
-**Cause:** The endpoint you picked was removed or renamed in the manager.
+**Cause:** You picked one endpoint of the manager, and it cannot be used: the message names which one and why (it no longer exists, is switched off, has no API key, or the manager itself is off or does not answer). Koda never switches to another endpoint by itself. If the endpoint is there but does not answer ("The endpoint you chose, “…”, did not answer. It can't be reached; its server may be switched off."), Koda has tried it once more.
 
-**Fix:** Pick another one under **Endpoint** in Koda's settings, or choose **Automatic**.
-
-### "The endpoint chosen in Koda's settings is switched off in the LLM Endpoint Manager. Switch it on there."
-
-**Fix:** Switch the endpoint on in the manager's settings.
-
-### "The chosen endpoint has no API key in the LLM Endpoint Manager. Add it in the manager's settings."
-
-**Cause:** The key lives in the manager's key store, not in Koda. A Claude endpoint without a key cannot answer.
-
-**Fix:** Enter the key in the manager's settings.
+**Fix:** Do what the message says: switch the endpoint or its server on, add the key in the manager's settings (a Claude endpoint without a key cannot answer), or pick another endpoint in the model row above the input or under **Endpoint** in Koda's settings, where **Automatic** lets the next reachable one take over. While the manager is off, the settings offer **Remove choice**.
 
 ### "The LLM Endpoint Manager did not answer. Check that the plugin is switched on."
 
@@ -117,11 +107,11 @@ When **Settings → Koda → Connection** opens, every endpoint row is checked: 
 
 **Fix:** Set **Context window (tokens)** to what the model actually has loaded (in LM Studio, the context length you loaded it with). The endpoint check fills this in when the server reports it and the field is still on its default. Or start a **New chat**.
 
-### "The model "…" has a context window of … tokens, but Koda is set to …. Koda may send more than the model can take."
+### "The model "…" has loaded a context window of … tokens. Koda uses that instead of …."
 
-**Cause:** The model name (a suffix like `-ctx128k`) or the endpoint says the model's context window is smaller than **Context window** in the settings. Koda sizes its compaction by the setting, so it would send more than the model accepts. The notice shows once per model and session.
+**Cause:** The server has loaded the model with less than **Context window (tokens)** or the value of its model profile (the model name, such as a `-ctx128k` suffix, or the endpoint says so). Koda then sizes compaction by the smaller value, so it does not send more than the model accepts. Stored values do not change. The notice shows once per model and session.
 
-**Fix:** Select **Use …** in the notice to adopt the model's value, or set **Context window** yourself. Koda never changes the setting on its own.
+**Fix:** Nothing, if the size is what you meant. To use more, load the model with a larger context on the server.
 
 ### "Response cut off at the token limit — the text above may be incomplete."
 
