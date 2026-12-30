@@ -1325,9 +1325,13 @@ async function main(): Promise<void> {
     // Der Quicktask sagt: „man klickt leicht aus Versehen auf Neues Gespraech und verliert
     // alles ohne Rueckkehrmoeglichkeit". Geprueft wird deshalb der Abbruch-Weg — dass die
     // Bestaetigung erscheint UND dass ein Nein den Verlauf stehen laesst.
+    // Rueckfrage gibt es nur ohne vergangene Chats (ab Werk an: dann legt Neu ab und fragt nicht,
+    // Punkt 110). Der Punkt schaltet sie deshalb selbst aus und stellt den Wert danach zurueck.
     const discard = await cdp.evaluate<{ modal: boolean; kept: number; before: number; titel: string; fremd: number }>(`
       const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
       const v = p.views()[0];
+      const keep = p.settings.chatKeep;
+      p.settings.chatKeep = 0;
       p.chatLog.push({ role: "user", content: "SMOKE-BEHALTEN" });
       v.renderLog();
       const before = p.chatLog.length;
@@ -1350,6 +1354,7 @@ async function main(): Promise<void> {
       const kept = p.chatLog.length;
       p.chatLog.pop();
       v.renderLog();
+      p.settings.chatKeep = keep;
       return { modal: found, kept, before, titel, fremd };
     `);
     record(
