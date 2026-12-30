@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/KodaChatClient.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Kodas Chat-Aufruf: duenne Schicht ueber dem Kit-Client (`createChatClient`, obsidian-kit 0.43.0).
    Was hier bleibt, ist genau das, was nur Koda weiss: die festen `params` (Sampling-Werte gehoeren
    ins Plugin, nicht in den Kit-Client), der Denk-Schalter, die deutschen Fehlertexte und die
@@ -7,7 +7,7 @@
    Vorlage dieser Extraktion (Welle 11: rueckgetauscht).
    Kein Obsidian-Import: der Transport wird injiziert (`chat-transport` liefert XHR). */
 import { createChatClient, JIT_FIRST_CHUNK_TIMEOUT_MS, type ChatResult, type ChatWireMessage, type SseTransport } from "../../../kit-obsidian/chat-client";
-import { resolveRequestParams, type FamilyId, type ThinkingLevel, type BackendId } from "../../../kit/sampling-profiles";
+import { resolveRequestParams, type FamilyId, type ModelProfile, type ThinkingLevel, type BackendId } from "../../../kit/sampling-profiles";
 import { isAlwaysOnThinker, suppressParams } from "../../../kit/reasoning";
 import type { EndpointTransport } from "../../../kit/endpoint-source";
 import type { SseUsage } from "../../../kit/sse";
@@ -30,12 +30,16 @@ export interface ChatConfig {
   suppressThinking: boolean;
   /** Die gewaehlte Denkstufe (`low` bis `max`) bei angeschaltetem Denken; fehlt sie oder ist sie `null`, gilt der Modellstandard (HTTP sendet nichts, Claude `medium`). */
   thinkingLevel?: ThinkingLevel | null;
+  /** Das Profil des Modells beim LLM Endpoint Manager: seine Werte gehen Kodas festen Werten und den Vorgaben der Familie vor. */
+  profile?: ModelProfile;
   /** Verbindungsart des aufgelösten Endpunkts; fehlt sie, gilt HTTP (lokale Zeile). */
   transport?: EndpointTransport;
   /** Familie des Modells (Manager-Tabelle oder Namensrater). Sie entscheidet über die Anfrage-Parameter (`paramsFor`) und darüber, ob ein Modell immer denkt. */
   family?: FamilyId | null;
   /** Backend des Endpunkts (Manager, sonst `unknown`); nur mit bekannter Familie gelesen. */
   backend?: BackendId;
+  /** Die Freigabe dieses Endpunkts, den Schlüssel auch über `http` an ein anderes Gerät zu senden. Ohne sie lehnt der Kit-Client die Anfrage ab, bevor sie hinausgeht. */
+  allowInsecureHttp?: boolean;
   /** Bittet den Server um die Token-Zahlen (`usage` im Ergebnis). Das Plugin setzt es nie; der Messrahmen zählt damit. */
   includeUsage?: boolean;
   /** Die letzte Antwort brach am Token-Limit ab: dieser Aufruf bekommt das doppelte Budget, sofern der Server es annimmt ({@link canGrowBudget}). */
@@ -134,7 +138,7 @@ function httpBudget(cfg: ChatConfig): number {
 function paramsFor(cfg: ChatConfig, suppress: boolean): Record<string, unknown> {
   const chosen = cfg.thinkingLevel ?? null;
   if (cfg.transport === "anthropic") {
-    return resolveRequestParams({ family: cfg.family ?? null, mode: "agent", backend: "anthropic", thinking: suppress ? "off" : (chosen ?? "medium"), model: cfg.model }).params;
+    return resolveRequestParams({ family: cfg.family ?? null, mode: "agent", backend: "anthropic", thinking: suppress ? "off" : (chosen ?? "medium"), model: cfg.model, ...(cfg.profile ? { profile: cfg.profile } : {}) }).params;
   }
   if (cfg.family) return familyParams(cfg, cfg.family, chosen);
   return {
@@ -146,7 +150,18 @@ function paramsFor(cfg: ChatConfig, suppress: boolean): Record<string, unknown> 
     max_tokens: httpBudget(cfg),
     ...suppressParams(suppress),
     ...httpEffort(cfg.model, suppress, chosen),
+    ...profileParams(cfg, suppress, chosen),
   };
+}
+
+/** Ohne bekannte Familie: nur die Felder, die wirklich aus dem Profil kommen. */
+function profileParams(cfg: ChatConfig, suppress: boolean, chosen: ThinkingLevel | null): Record<string, unknown> {
+  if (!cfg.profile) return {};
+  const r = resolveRequestParams({ family: null, mode: "agent", backend: cfg.backend ?? "unknown", model: cfg.model, profile: cfg.profile, thinking: suppress ? "off" : (chosen ?? "medium") });
+  const params = Object.fromEntries(r.explain.filter((e) => e.origin === "profile" && e.field in r.params).map((e) => [e.field, r.params[e.field]]));
+  // Ohne Familie gibt es keine Denkreserve: beim Denken bleibt es mindestens beim Budget, das auch ohne Profil ginge.
+  if (!suppress && typeof params.max_tokens === "number" && params.max_tokens < httpBudget(cfg)) delete params.max_tokens;
+  return params;
 }
 
 /** Die Parameter, die {@link KodaChatClient.complete} für diese Einstellungen an den Endpunkt schickt — auch für die Aufzeichnung im Lab. */
@@ -159,7 +174,7 @@ export function sentParams(cfg: ChatConfig): Record<string, unknown> {
 function familyParams(cfg: ChatConfig, family: FamilyId, chosen: ThinkingLevel | null): Record<string, unknown> {
   const { params } = resolveRequestParams({
     family, mode: "agent", backend: cfg.backend ?? "unknown", model: cfg.model, maxTokens: httpBudget(cfg),
-    thinking: cfg.suppressThinking ? "off" : (chosen ?? "medium"),
+    thinking: cfg.suppressThinking ? "off" : (chosen ?? "medium"), ...(cfg.profile ? { profile: cfg.profile } : {}),
   });
   if (!cfg.suppressThinking && (chosen === null || chosen === "off")) delete params.reasoning_effort;
   return cautious(params, cfg, family);
@@ -173,7 +188,9 @@ function cautious(params: Record<string, unknown>, cfg: ChatConfig, family: Fami
   if (backend !== "openwebui" && params.reasoning_effort === "minimal") params.reasoning_effort = "low";
   if (backend === "lmstudio" || backend === "openwebui") return params;
   if (params.reasoning_effort === "xhigh" || params.reasoning_effort === "max") params.reasoning_effort = "high";
-  params.max_tokens = HTTP_MAX_TOKENS;
+  const own = cfg.profile?.maxTokens;
+  // Hier gibt es keine Denkreserve der Familie: beim Denken nie unter das, was auch ohne Profil ginge.
+  params.max_tokens = own === undefined ? HTTP_MAX_TOKENS : cfg.suppressThinking ? own : Math.max(own, HTTP_MAX_TOKENS);
   if (cfg.suppressThinking && family !== "gpt-oss") {
     const { chat_template_kwargs, reasoning_budget } = suppressParams(true);
     Object.assign(params, { chat_template_kwargs, reasoning_budget });
@@ -244,7 +261,7 @@ export class KodaChatClient {
     }
     const chat = transport === "anthropic" && this.chatAnthropic !== null ? this.chatAnthropic : this.chat;
     const result = await chat.complete({
-      endpoint: { url: cfg.endpoint, ...(cfg.apiKey === "" ? {} : { apiKey: cfg.apiKey }) },
+      endpoint: { url: cfg.endpoint, ...(cfg.apiKey === "" ? {} : { apiKey: cfg.apiKey }), ...(cfg.allowInsecureHttp === true ? { allowInsecureHttp: true } : {}) },
       model: cfg.model,
       messages: toWireMessages(messages, imageUrls) as ChatWireMessage[],
       params: sentParams(cfg),

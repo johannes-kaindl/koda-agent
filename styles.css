@@ -1,4 +1,4 @@
-/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.169.0, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.172.0, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 .setting-item .dropdown.is-measuring {
   left: -10000px;
   top: 0;
@@ -67,6 +67,8 @@
 /* Rollt der Wirt selbst, ist der Body KEIN eigener Scroll-Container — sonst entstuende
    ein zweiter Rollbereich im ersten. Wird per Wurzelklasse geschaltet, nicht vom Consumer. */
 .okit-stream--host-scroll .okit-stream-body { flex: 0 0 auto; min-height: auto; overflow-y: visible; }
+/* Obsidian stellt in Seitenleisten das Markieren ab; Antwort und Denktext lassen sich sonst nicht kopieren. */
+.okit-stream-body, .okit-stream-reasoning > pre { user-select: text; }
 .okit-stream-block > :first-child { margin-top: 0; }
 .okit-stream-block > :last-child { margin-bottom: 0; }
 /* Abstand zwischen zwei Absatzblöcken (Aufgabe aus kuro-gamification, Welle 26: ohne ihn klebten die Absätze einer Antwort aneinander, weil jedem Block der erste und letzte Rand genommen wird). */
@@ -173,6 +175,11 @@
 .koda-effect { background: var(--background-modifier-hover); border-left: 3px solid var(--interactive-accent); border-radius: var(--radius-s); padding: var(--size-4-2); margin-bottom: var(--size-4-2); }
 .koda-preview { max-height: 40vh; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); padding: var(--size-4-2); margin-bottom: var(--size-4-2); }
 .koda-preview pre { white-space: pre-wrap; margin: 0; }
+.koda-batch-item + .koda-batch-item { border-top: 1px solid var(--background-modifier-border); margin-top: var(--size-4-2); padding-top: var(--size-4-2); }
+.koda-batch-head { display: flex; align-items: flex-start; gap: var(--size-4-2); overflow-wrap: anywhere; }
+.koda-batch-item details pre { margin-top: var(--size-4-1); }
+.is-mobile .koda-batch-head, .is-mobile .koda-batch-item summary { min-height: calc(var(--size-4-10) + var(--size-4-1)); align-items: center; }
+.koda-ab-grant .koda-ab-name { overflow-wrap: anywhere; }
 
 /* Freigabe-Modal fuer move_note/delete_note. Kein Diff und keine Textvorschau — beim
    Verschieben aendert sich der Inhalt nicht, sondern der Ort. Die Pfade stehen deshalb
@@ -505,6 +512,7 @@ button.okit-hub-more.is-hidden { display: none; }
 .koda-ab-hint-icon { display: flex; }
 .koda-ab-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-2-2); padding: var(--size-2-1) 0; font-size: var(--font-ui-small); }
 .koda-ab-row.is-failed { color: var(--text-faint); }
+.koda-ab-row.koda-ab-all { color: var(--text-muted); border-bottom: 1px solid var(--background-modifier-border); }
 .koda-ab-dot { width: 1em; flex: none; text-align: center; color: var(--interactive-accent); }
 .koda-ab-name { flex: 1 1 8em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .koda-ab-size { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
@@ -1163,7 +1171,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 
 .okit-vlist-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--size-4-1);
   width: 100%;
   text-align: left;
@@ -1191,6 +1199,8 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
   color: var(--text-faint);
   flex-shrink: 0;
 }
+
+/* align-items: center, weil Obsidian Knöpfen eine feste Höhe gibt (--input-height, am Handy höher): mit baseline klebte der Text am oberen Rand. */
 
 /* Schmale Seitenleiste (Befund Diachronic, 2026-10-22): die Meta-Spalte war starr und verdrängte das Label. Jetzt ist die Meta auf 45 %
    der Zeile gedeckelt und wird mit einer Ellipse gekürzt (der volle Text steht im title); das Label darf unter seinen Inhalt schrumpfen
@@ -1278,12 +1288,26 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-critic-fold:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .okit-critic-fold:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 
+/* Kontrast 4,5 zu 1: dieselben Mischungen gegen den Text wie REDLINE_CSS, dort gemessen und begründet; tests/redline-kontrast.test.ts hält beide gleich. Diese vier Zeilen stehen vor den Autorenplätzen: gleiche Spezifität, dahinter überschrieben sie im Dunklen die Plätze 1 bis 4. Roh lagen Löschung hell bei 2,95 und Einfügung dunkel bei 4,24 (Obsidian 1.16.2, Leseansicht). */
+.theme-light .okit-critic-del { color: color-mix(in srgb, var(--color-orange) 60%, var(--text-normal)); }
+.theme-light .okit-critic-ins { color: color-mix(in srgb, var(--color-blue) 60%, var(--text-normal)); }
+.theme-dark .okit-critic-del { color: color-mix(in srgb, var(--color-orange) 80%, var(--text-normal)); }
+.theme-dark .okit-critic-ins { color: color-mix(in srgb, var(--color-blue) 75%, var(--text-normal)); }
+
 .okit-critic-ins[data-author="0"], .okit-critic-del[data-author="0"] { color: var(--color-blue); }
 .okit-critic-ins[data-author="1"], .okit-critic-del[data-author="1"] { color: var(--color-orange); }
 .okit-critic-ins[data-author="2"], .okit-critic-del[data-author="2"] { color: var(--color-purple); }
 .okit-critic-ins[data-author="3"], .okit-critic-del[data-author="3"] { color: var(--color-cyan); }
 .okit-critic-ins[data-author="4"], .okit-critic-del[data-author="4"] { color: var(--color-yellow); }
 .okit-critic-ins[data-author="5"], .okit-critic-del[data-author="5"] { color: var(--color-pink); }
+.theme-light .okit-critic-del[data-author="0"], .theme-light .okit-critic-ins[data-author="0"] { color: color-mix(in srgb, var(--color-blue) 60%, var(--text-normal)); }
+.theme-light .okit-critic-del[data-author="1"], .theme-light .okit-critic-ins[data-author="1"] { color: color-mix(in srgb, var(--color-orange) 60%, var(--text-normal)); }
+.theme-light .okit-critic-del[data-author="2"], .theme-light .okit-critic-ins[data-author="2"] { color: color-mix(in srgb, var(--color-purple) 60%, var(--text-normal)); }
+.theme-light .okit-critic-del[data-author="3"], .theme-light .okit-critic-ins[data-author="3"] { color: color-mix(in srgb, var(--color-cyan) 45%, var(--text-normal)); }
+.theme-light .okit-critic-del[data-author="4"], .theme-light .okit-critic-ins[data-author="4"] { color: color-mix(in srgb, var(--color-yellow) 40%, var(--text-normal)); }
+.theme-light .okit-critic-del[data-author="5"], .theme-light .okit-critic-ins[data-author="5"] { color: color-mix(in srgb, var(--color-pink) 50%, var(--text-normal)); }
+.theme-dark .okit-critic-del[data-author="0"], .theme-dark .okit-critic-ins[data-author="0"] { color: color-mix(in srgb, var(--color-blue) 75%, var(--text-normal)); }
+.theme-dark .okit-critic-del[data-author="5"], .theme-dark .okit-critic-ins[data-author="5"] { color: color-mix(in srgb, var(--color-pink) 90%, var(--text-normal)); }
 /* Eingabe oben (Einstellung „Eingabe-Position“): die Linie darunter zieht schon die Statuszeile, eine eigene ergäbe sie doppelt. */
 .koda-input-bar.koda-input-top { border-top: 0; }
 /* Kit: SETTINGS_OVERVIEW_CSS (settings-overview.ts) — wortgleich, nicht von Hand ändern. */
@@ -1310,7 +1334,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-chat { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: var(--size-4-2); }
 .okit-chat-header:empty { display: none; }
 .okit-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--size-4-3); }
-.okit-chat-round { display: flex; flex-direction: column; gap: var(--size-4-2); }
+.okit-chat-round { display: flex; flex-direction: column; gap: var(--size-4-2); user-select: text; }
 .okit-chat-turn { display: flex; flex-direction: column; gap: var(--size-4-2); min-width: 0; }
 .okit-chat-turn.is-user {
   flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--size-4-2);
@@ -1353,6 +1377,8 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 }
 .okit-chat-status:empty, .okit-chat-timer:empty { display: none; }
 .okit-chat-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--size-4-2); padding: var(--size-4-4); }
+.okit-chat-empty.is-note { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: var(--size-4-2) var(--size-4-3); border: var(--border-width) solid var(--background-modifier-border); border-radius: var(--radius-m); }
+.okit-chat-empty.is-note .okit-chat-empty-text { flex: 1 1 12em; min-width: 0; }
 .okit-chat-empty-title { font-weight: var(--font-semibold); }
 .okit-chat-empty-text { margin: 0; color: var(--text-muted); }
 .okit-chat-hint { font-size: var(--font-ui-small); }

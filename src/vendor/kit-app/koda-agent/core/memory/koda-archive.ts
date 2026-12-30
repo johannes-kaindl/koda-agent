@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/memory/koda-archive.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/memory/koda-archive.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Verlauf vergangener Gespräche (Kit `chat-archive`, Payload `koda-log/1`): hier nur, was Kodas Log betrifft und ohne Obsidian-Import zu prüfen ist.
 // Der Kit-Speicher schreibt eine `.json` je Gespräch in einen Vault-Ordner; `current.jsonl` bleibt die Absturzsicherung des laufenden Gesprächs (`SessionStore`).
 // Eine Wahrheit je Gespräch: `ConvoArchive` merkt sich, welche Datei zu ihm gehört, damit das Ende einer Runde und dann Neu keine zweite Datei anlegen. Nach einem Neustart findet es sie
@@ -66,7 +66,7 @@ export interface ArchiveSave {
 }
 
 /** Eine Datei der Ablage, wie sie jetzt dasteht. `untouched`: Zeichen für Zeichen so, wie der Speicher sie schrieb. */
-export interface ArchivedFile { title: string; created: string; payload: JsonValue; untouched: boolean }
+export interface ArchivedFile { title: string; created: string; model: string | null; thinking: ThinkingLevel | null; payload: JsonValue; untouched: boolean }
 
 /** Was `ConvoArchive` vom Speicher braucht (`ChatArchive` des Kits, `load` mit der Auskunft über Änderungen von Hand). */
 export interface ArchivePort {
@@ -80,9 +80,16 @@ export interface ArchivePort {
 export interface ConvoRef { name: string; created: string }
 
 /** Der Stand eines Gesprächs gegenüber seiner Datei. Ein Neu oder Öffnen legt ein neues Objekt an; Schreibvorgänge, die noch laufen, tragen ihr altes weiter und können das neue nie berühren.
- *  `saved`: was Koda selbst zuletzt in die Datei schrieb. `resumed`: ein Gespräch aus `current.jsonl`, dessen Datei noch zu suchen ist. */
-interface Convo { ref: ConvoRef | null; savedLen: number | null; saved: string | null; resumed: boolean }
-const fresh = (): Convo => ({ ref: null, savedLen: null, saved: null, resumed: false });
+ *  `held`: Dieser Stand des Gesprächs steht in der Datei, solange dort dieser Inhalt steht (beide als JSON; verschieden, wenn die Datei beim Öffnen unlesbare Einträge hatte).
+ *  `ours`: Koda hat diesen Inhalt selbst geschrieben. `search`: Zu diesem Stand kann es schon eine Datei geben, die noch zu suchen ist.
+ *  `removed`: Diesen Stand (als JSON) hat die Person aus der Ablage gelöscht. */
+interface Convo { ref: ConvoRef | null; held: { log: string; file: string } | null; ours: boolean; search: boolean; removed: string | null }
+const fresh = (): Convo => ({ ref: null, held: null, ours: false, search: false, removed: null });
+
+/** Was eine Datei für einen Stand bedeutet. `holds`: er steht schon ganz in ihr; `extends`: er darf sie überschreiben, dabei geht nichts verloren; `other`: ein anderer Stand, sie bleibt liegen. */
+type Fit = "holds" | "extends" | "other";
+/** Wohin ein Stand gehört. `same`: Die Datei enthält genau ihn, unverändert. */
+interface ArchiveSpot { ref: ConvoRef; fit: Exclude<Fit, "other">; same: boolean; file: ArchivedFile }
 
 /** Steht alles aus `part` am Anfang von `whole`? Dann geht beim Überschreiben nichts verloren. */
 function isStartOf(part: JsonValue, whole: JsonValue): part is JsonValue[] {
@@ -98,74 +105,103 @@ export class ConvoArchive {
 
   constructor(private readonly port: ArchivePort, private readonly now: () => Date = () => new Date()) {}
 
-  /** Gibt es etwas Neues für die Datei? Nur mit mindestens einer Frage und nur, wenn sich der Stand seit dem letzten Speichern geändert hat. */
-  needsSave(log: readonly LogEntry[]): boolean {
-    return askedQuestion(log) && this.cur.savedLen !== log.length;
-  }
-
-  /** Legt das Gespräch ab (oder schreibt es in seine Datei zurück). `true`, wenn die Datei den Stand hat (auch wenn nichts zu schreiben war); `false` bei Verlauf aus, Fehler oder Wurf. Wirft nie.
+  /** Legt das Gespräch ab (oder schreibt es in seine Datei zurück). `true` heißt: Der Stand steht in einer Datei, nachgesehen und nicht erinnert (ein anderes Gerät oder die Aufbewahrung kann sie
+   *  entfernt haben), oder es gibt noch keine Frage. `false` bei Verlauf aus, Fehler oder Wurf. Wirft nie. `renew`: Die Datei zählt danach als eben benutzt, damit die Aufbewahrung sie nicht als Nächstes nimmt.
    *  Alle Schreibvorgänge laufen hintereinander: das Ende einer Runde und dann Neu überholen sich nicht und legen nie zwei Dateien für ein Gespräch an. */
-  persist(log: readonly LogEntry[], meta: { model: string | null; thinking: ThinkingLevel | null }): Promise<boolean> {
+  persist(log: readonly LogEntry[], meta: { model: string | null; thinking: ThinkingLevel | null }, renew = false): Promise<boolean> {
     const snapshot = toPayload(log);
-    const len = log.length;
     const title = archiveTitle(log);
     const hasQuestion = askedQuestion(log);
     const c = this.cur;
     const job = this.chain.then(async (): Promise<boolean> => {
-      if (!this.port.enabled()) return false;
-      if (!hasQuestion || c.savedLen === len) return true;
-      const file = await this.fileFor(c, snapshot, title);
-      if (file?.len === len) {   // nach einem Neustart: die Datei hat den Stand schon
-        c.ref = file.ref; c.savedLen = len; c.saved = JSON.stringify(snapshot);
-        return true;
+      if (!hasQuestion) return true;
+      const text = JSON.stringify(snapshot);
+      // Gerade ausgeschaltet (der Dialog war noch offen): Geschrieben wird nichts mehr, in seiner Datei kann der Stand trotzdem stehen.
+      if (!this.port.enabled()) return (await this.fileFor(c, snapshot, text, title))?.fit === "holds";
+      if (!renew && c.removed === text) return true;   // gelöscht heißt gelöscht, bis das Gespräch weitergeht
+      const at = await this.fileFor(c, snapshot, text, title);
+      if (at?.fit === "holds") {
+        // Dieselbe Datei wie der Stand (nach einem Neustart gefunden): Ab jetzt gehört sie zu diesem Gespräch. Eine längere, weitergeführte nicht.
+        if (at.same && c.ref === null) { c.ref = at.ref; c.held = { log: text, file: text }; c.ours = true; }
+        if (!renew || !at.same) return true;
       }
-      const created = file?.ref.created ?? c.ref?.created ?? this.now().toISOString();
+      const created = at?.ref.created ?? c.ref?.created ?? this.now().toISOString();
+      c.search = true;   // Meldet der Speicher einen Fehler, kann die Datei trotzdem stehen: Das nächste Ablegen sucht sie.
       const saved = await this.port.save({
-        ...(file === null ? {} : { name: file.ref.name }),
-        title, created, model: meta.model, thinking: meta.thinking, payloadType: KODA_LOG_PAYLOAD, payload: snapshot,
+        ...(at === null ? {} : { name: at.ref.name }),
+        // Steht der Stand schon in der Datei, wird sie nur aufgefrischt: Titel, Modell und Denkstufe gehören zu ihr, nicht zu dem, was gerade eingestellt ist.
+        ...(at?.fit === "holds" ? { title: at.file.title, model: at.file.model, thinking: at.file.thinking } : { title, model: meta.model, thinking: meta.thinking }),
+        created, payloadType: KODA_LOG_PAYLOAD, payload: snapshot,
       });
-      if (saved === null) return false;
+      // Scheitert das Schreiben, kann es die Datei zerstört haben (Platte voll): Ob der Stand noch irgendwo steht, sagt nur ein neuer Blick.
+      if (saved === null) return (await this.fileFor(c, snapshot, text, title))?.fit === "holds";
       c.ref = { name: saved.name, created };
-      c.savedLen = len;
-      c.saved = JSON.stringify(snapshot);
+      c.held = { log: text, file: text };
+      c.ours = true;
       return true;
     }).catch((e: unknown): boolean => { console.warn("Koda: Verlauf konnte nicht abgelegt werden", e); return false; });
     this.chain = job;
     return job;
   }
 
-  /** Die Datei, in die dieser Stand darf; `null`: eine neue. Überschrieben wird nur, was der neue Stand ganz enthält oder was Koda selbst zuletzt schrieb. Hat jemand die Datei von Hand geändert
-   *  oder ein anderes Gerät das Gespräch dort weitergeführt, bleibt sie liegen. Liegt sie nicht mehr an ihrem Platz, wird sie gesucht (umbenannt), wie nach einem Neustart. */
-  private async fileFor(c: Convo, snapshot: JsonValue, title: string): Promise<{ ref: ConvoRef; len: number | null } | null> {
+  /** Überschrieben wird nur, was der neue Stand ganz enthält oder was Koda selbst zuletzt schrieb. Hat jemand die Datei von Hand geändert oder ein anderes Gerät das Gespräch dort weitergeführt, bleibt sie liegen. */
+  private fit(file: ArchivedFile, snapshot: JsonValue, title: string): Fit {
+    if (isStartOf(snapshot, file.payload)) return "holds";
+    return file.untouched && hasOwnTitle(file, title) && isStartOf(file.payload, snapshot) ? "extends" : "other";
+  }
+
+  /** Die Datei dieses Stands; `null`: Er braucht eine neue. Liegt die Datei des Gesprächs nicht mehr an ihrem Platz, wird sie gesucht (umbenannt), wie nach einem Neustart. */
+  private async fileFor(c: Convo, snapshot: JsonValue, text: string, title: string): Promise<ArchiveSpot | null> {
     if (c.ref !== null) {
       const file = await this.port.load(c.ref.name);
       if (file !== null) {
-        const ours = file.untouched && hasOwnTitle(file, title) && (JSON.stringify(file.payload) === c.saved || isStartOf(file.payload, snapshot));
-        return ours ? { ref: c.ref, len: null } : null;
+        const now = JSON.stringify(file.payload);
+        const same = file.untouched && now === text;
+        if (c.held?.file === now && c.held.log === text) return { ref: c.ref, fit: "holds", same, file };
+        const fit = c.ours && c.held?.file === now && file.untouched && hasOwnTitle(file, title) ? "extends" : this.fit(file, snapshot, title);
+        return fit === "other" ? null : { ref: c.ref, fit, same, file };
       }
-    } else if (!c.resumed) return null;
-    return this.find(snapshot, title);
+    } else if (!c.search) return null;
+    return this.find(snapshot, text, title);
   }
 
-  /** Unter den Dateien mit dem Titel des Gesprächs die mit dem längsten Stand, der ganz an seinem Anfang steht. Gesucht statt neben `current.jsonl` vermerkt: So findet auch ein Gespräch seine Datei,
-   *  das eine frühere Fassung begonnen hat, und ein Vermerk kann nicht auf die Datei eines anderen Gesprächs zeigen. */
-  private async find(snapshot: JsonValue, title: string): Promise<{ ref: ConvoRef; len: number } | null> {
-    let best: { ref: ConvoRef; len: number } | null = null;
+  /** Unter den Dateien mit dem Titel des Gesprächs eine, in der der Stand schon steht, sonst die mit dem längsten Stand, der ganz an seinem Anfang steht. Gesucht statt neben `current.jsonl` vermerkt:
+   *  So findet auch ein Gespräch seine Datei, das eine frühere Fassung begonnen hat, und ein Vermerk kann nicht auf die Datei eines anderen Gesprächs zeigen. */
+  private async find(snapshot: JsonValue, text: string, title: string): Promise<ArchiveSpot | null> {
+    const look = async (name: string): Promise<(ArchiveSpot & { len: number }) | null> => {
+      const file = await this.port.load(name);
+      const fit = file === null ? "other" : this.fit(file, snapshot, title);
+      if (file === null || fit === "other") return null;
+      return { ref: { name, created: file.created }, fit, same: file.untouched && JSON.stringify(file.payload) === text, file, len: Array.isArray(file.payload) ? file.payload.length : 0 };
+    };
+    let best: (ArchiveSpot & { len: number }) | null = null;
     for (const e of (await this.port.list()).entries) {
       if (e.payloadType !== KODA_LOG_PAYLOAD || !hasOwnTitle(e, title)) continue;
-      const file = await this.port.load(e.name);
-      if (file === null || !file.untouched || !isStartOf(file.payload, snapshot)) continue;
-      if (best === null || file.payload.length > best.len) best = { ref: { name: e.name, created: file.created }, len: file.payload.length };
+      const at = await look(e.name);
+      if (at?.fit === "holds") return at;
+      if (at !== null && (best === null || at.len > best.len)) best = at;
     }
-    return best;
+    // Seit dem Lesen kamen alle übrigen Dateien an die Reihe, und ein Abgleich kann diese inzwischen ersetzt haben: vor dem Schreiben noch einmal hinsehen.
+    return best === null ? null : look(best.ref.name);
   }
+
+  /** Die Person hat eine Datei gelöscht. War es die mit dem Stand dieses Gesprächs, bleibt er gelöscht. Eine längere, in der er nur den Anfang bildet, war ein anderer Chat. */
+  removed(name: string, payload: JsonValue, log: readonly LogEntry[]): void {
+    const text = JSON.stringify(toPayload(log));
+    if (JSON.stringify(payload) === text || (this.cur.ref?.name === name && this.cur.held?.log === text)) this.cur.removed = text;
+  }
+
+  /** Hat die Person genau diesen Stand gelöscht? Dann liegt er nirgends, und niemand soll es behaupten. */
+  isRemoved(log: readonly LogEntry[]): boolean { return this.cur.removed !== null && this.cur.removed === JSON.stringify(toPayload(log)); }
 
   /** Ein neues, leeres Gespräch. */
   reset(): void { this.cur = fresh(); }
 
-  /** Das Gespräch aus `current.jsonl` geht weiter: Beim nächsten Ablegen sucht es seine Datei. */
-  resume(): void { this.cur = { ...fresh(), resumed: true }; }
+  /** Zu diesem Stand kann es schon eine Datei geben (das Gespräch aus `current.jsonl` nach einem Neustart, ein gekürztes nach „Bearbeiten“): Das nächste Ablegen sucht sie. */
+  resume(): void { this.cur = { ...fresh(), search: true }; }
 
-  /** Ein geöffneter alter Chat: weitere Runden gehen in seine Datei zurück. */
-  adopt(ref: ConvoRef, log: readonly LogEntry[]): void { this.cur = { ...fresh(), ref: { ...ref }, savedLen: log.length }; }
+  /** Ein geöffneter alter Chat: weitere Runden gehen in seine Datei zurück. `payload` ist ihr Inhalt; `log` kann kürzer sein (unlesbare Einträge). */
+  adopt(ref: ConvoRef, log: readonly LogEntry[], payload: JsonValue): void {
+    this.cur = { ...fresh(), ref: { ...ref }, held: { log: JSON.stringify(toPayload(log)), file: JSON.stringify(payload) } };
+  }
 }

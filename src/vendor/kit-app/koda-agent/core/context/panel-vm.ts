@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was der Kontext-Tab zeigt — als reine Funktion des Zustands (UI-STANDARD §4).
  * Der Renderer im Panel baut daraus DOM und trifft keine eigene Entscheidung.
  *
@@ -8,7 +8,7 @@
 import { CHARS_PER_TOKEN } from "../../../../kit/model-context";
 import { baseName } from "../../../../kit/rel-path";
 import type { ContentPort, LinkPort, WorkspaceSnapshot } from "./ports";
-import type { Candidate } from "./select";
+import { isLinkedSource, type Candidate } from "./select";
 import type { ContextMode, ContextSource } from "./types";
 import { applySelection, itemKey, type SelectionKey } from "./selection";
 import { dedupeTabs, renderWorkspaceContext } from "./workspace-line";
@@ -92,6 +92,7 @@ const T = {
     emptyManual: "Nichts von Hand hinzugefügt.",
     level: (n: number) => `Ebene ${n}`,
     manualOff: "wirkt in den Modi Notiz, Alle Tabs und Vault",
+    moreLinked: (n: number) => (n === 1 ? "1 weitere verlinkte Notiz nicht im Kontext" : `${n} weitere verlinkte Notizen nicht im Kontext`),
     unreadable: "nicht lesbar",
     bases: "Bases",
     fromBase: "aus Base",
@@ -117,6 +118,7 @@ const T = {
     emptyManual: "Nothing added by hand.",
     level: (n: number) => `level ${n}`,
     manualOff: "takes effect in the Note, All tabs and Vault modes",
+    moreLinked: (n: number) => (n === 1 ? "1 more linked note not in the context" : `${n} more linked notes not in the context`),
     unreadable: "not readable",
     bases: "Bases",
     fromBase: "from a base",
@@ -198,8 +200,11 @@ function sourceSection(
   // eine Aufteilung der ANZEIGE nach Quelle, und genau dafuer sind Abschnitte da. Die
   // Kandidatenliste, die in `buildFullContext` geht, bleibt unangetastet; es aendert sich
   // nur, in welchem Abschnitt ein Chip erscheint.
-  const chips: PanelChip[] = kandidaten
-    .filter((c) => !manual.has(c.path))
+  const eigene = kandidaten.filter((c) => !manual.has(c.path));
+  // Verlinkte Notizen über der Grenze stehen nicht im Block und bekommen keinen Chip; abgewählte bleiben, sonst gäbe es keinen Weg zurück.
+  const gezeigt = eigene.filter((c) => !isLinkedSource(c.source) || off.has(itemKey(c.source, c.path)) || groessen.has(`${c.source}:${c.path}`));
+  const weitere = eigene.length - gezeigt.length;
+  const chips: PanelChip[] = gezeigt
     .map((c) => {
       const chipOff = off.has(itemKey(c.source, c.path));
       const groesse = groessen.get(`${c.source}:${c.path}`);
@@ -219,7 +224,8 @@ function sourceSection(
   const id = mode;
   const title = mode === "note" ? t.note : mode === "tabs" ? t.tabs : t.vault;
   const empty = mode === "note" ? t.emptyNote : mode === "tabs" ? t.emptyTabs : "";
-  return { id, title, chips, empty: chips.length === 0 ? empty : "", note };
+  const hinweise = [note, weitere > 0 ? t.moreLinked(weitere) : ""].filter((x) => x !== "");
+  return { id, title, chips, empty: chips.length === 0 && weitere === 0 ? empty : "", note: hinweise.join(" · ") };
 }
 
 function manualSection(

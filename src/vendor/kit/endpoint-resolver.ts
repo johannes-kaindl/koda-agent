@@ -1,10 +1,10 @@
-// vendored from obsidian-kit@0.169.0, src/pure/endpoint-resolver.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/pure/endpoint-resolver.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Ein gemerkter Endpunkt-Auflöser samt genau einem Neuversuch, für Plugins mit eigenem Chat-Client (z. B. mit Werkzeugrunden). Wer den Kit-Chat-Client benutzt,
  *  nimmt `createLlmConnection`; die merkt sich nur die lokale Liste, nie die Antwort des Managers. Dieser Auflöser merkt sich jeden Treffer bis `invalidate()`.
  *
  *  Herkunft (Welle 48, E8): koda-agent `core/llm/failover.ts`. Ein lokaler Server wandert mit dem Netz; vor jeder Frage die ganze Liste anzupingen ließe jede Frage
  *  diesen Preis zahlen, also einmal je Sitzung und erneut erst, wenn eine Anfrage scheitert. Zwei Abweichungen vom Original, beide Fehlerbehebungen: `invalidate()`
- *  verwirft auch einen noch laufenden Durchlauf (sein Ergebnis galt für die alte Liste und wurde sonst doch gemerkt), und ein Wurf in `onResolved` lässt die Auflösung
+ *  verwirft auch einen noch laufenden Durchlauf (sein Ergebnis galt für die alte Liste; wer auf ihn wartet, bekommt das des neuen), und ein Wurf in `onResolved` lässt die Auflösung
  *  nicht scheitern. */
 import type { EndpointSourceResult, SourceReason } from "./endpoint-source";
 
@@ -21,11 +21,11 @@ export interface EndpointResolverOptions {
 export interface EndpointResolver {
   /** Der gemerkte oder neu aufgelöste Endpunkt, `null` ohne Endpunkt (ein Fehlschlag wird nicht gemerkt). Gleichzeitige Aufrufe teilen sich den Durchlauf. */
   resolve(): Promise<ResolvedEndpointSource | null>;
-  /** Verwirft den Treffer und einen laufenden Durchlauf; der nächste `resolve()` beginnt neu. */
+  /** Verwirft den Treffer und einen laufenden Durchlauf; der nächste `resolve()` beginnt neu. Wer schon auf den verworfenen Durchlauf wartet, bekommt den Endpunkt, der danach gilt. */
   invalidate(): void;
   /** Der gemerkte Treffer, synchron (`null`: noch nicht aufgelöst oder verworfen). */
   peek(): ResolvedEndpointSource | null;
-  /** Warum der letzte Durchlauf keinen Endpunkt fand (nur der Manager nennt einen Grund); `null` sonst. */
+  /** Warum der letzte Durchlauf keinen Endpunkt fand: der Grund des Managers, bei der lokalen Liste nur `insecure-key`; `null` sonst. */
   failure(): SourceReason | null;
 }
 
@@ -34,25 +34,28 @@ export function createEndpointResolver(o: EndpointResolverOptions): EndpointReso
   let pending: Promise<ResolvedEndpointSource | null> | null = null;
   let reason: SourceReason | null = null;
 
+  const resolve = (): Promise<ResolvedEndpointSource | null> => {
+    if (cached !== null) return Promise.resolve(cached);
+    if (pending !== null) return pending;
+    const p: Promise<ResolvedEndpointSource | null> = o.resolve().then((r) => {
+      if (pending !== p) return resolve();   // inzwischen verworfen: Der alte Endpunkt gilt für niemanden mehr, auch nicht für den, der auf ihn gewartet hat
+      const hit = r.config === null ? null : (r as ResolvedEndpointSource);
+      pending = null;
+      cached = hit;
+      reason = r.config !== null ? null : r.reason ?? (r.kind === "manager" ? "no-endpoint" : null);
+      try { o.onResolved?.(r); } catch { /* ein Fehler im Rückruf darf die Auflösung nicht scheitern lassen */ }
+      return hit;
+    }, (e: unknown) => {
+      if (pending !== p) return resolve();
+      pending = null;
+      throw e;
+    });
+    pending = p;
+    return p;
+  };
+
   return {
-    resolve() {
-      if (cached !== null) return Promise.resolve(cached);
-      if (pending !== null) return pending;
-      const p: Promise<ResolvedEndpointSource | null> = o.resolve().then((r) => {
-        const hit = r.config === null ? null : (r as ResolvedEndpointSource);
-        if (pending !== p) return hit;
-        pending = null;
-        cached = hit;
-        reason = r.config === null && r.kind === "manager" ? (r.reason ?? "no-endpoint") : null;
-        try { o.onResolved?.(r); } catch { /* ein Fehler im Rückruf darf die Auflösung nicht scheitern lassen */ }
-        return hit;
-      }, (e: unknown) => {
-        if (pending === p) pending = null;
-        throw e;
-      });
-      pending = p;
-      return p;
-    },
+    resolve,
     invalidate() { cached = null; pending = null; },
     peek: () => cached,
     failure: () => reason,

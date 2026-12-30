@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/select.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/select.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Wie viel von jedem Kandidaten in den Block darf. Pure.
  *
  * Verfahren: Wasserfuellung. Wer unter seine Scheibe passt, bekommt seinen vollen Text,
@@ -10,6 +10,7 @@
  * das Budget, sobald die Eintraege ungleich gross sind. Eine 200-Zeichen-Notiz neben einer
  * 50-KB-Notiz bekaeme dieselbe Scheibe — die Haelfte des Budgets bliebe liegen, waehrend
  * die grosse Notiz gekuerzt wird. „Anteilig" bleibt es trotzdem, nur ohne den Verschnitt. */
+import { wholePrefix } from "../../../../kit/text-clip";
 import type { ContextSource } from "./types";
 
 export interface Candidate {
@@ -17,6 +18,14 @@ export interface Candidate {
   path: string;
   /** Link-Ebene (1 = direkter Nachbar), nur bei link/backlink. */
   depth?: number;
+}
+
+/** So viele verlinkte Notizen (Links und Backlinks zusammen) gehen höchstens in den Block. Ohne Grenze teilt eine Notiz mit
+ *  Hunderten Verweisen das Budget so klein, dass jede mit 0 Zeichen erscheint; die nächsten Ebenen und Pfade stehen hinten. */
+export const MAX_LINKED_NOTES = 5;
+
+export function isLinkedSource(source: ContextSource): boolean {
+  return source === "link" || source === "backlink";
 }
 
 export type LoadedCandidate = Candidate & { content: string };
@@ -61,7 +70,7 @@ export function allocateBudget(entries: readonly LoadedCandidate[], budget: numb
     const out: AllocatedEntry = {
       source: e.source,
       path: e.path,
-      shown: cut ? e.content.slice(0, erlaubt) : e.content,
+      shown: cut ? wholePrefix(e.content, erlaubt) : e.content,
       fullChars: e.content.length,
       cut,
     };

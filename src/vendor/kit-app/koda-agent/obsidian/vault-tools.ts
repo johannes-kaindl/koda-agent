@@ -1,12 +1,14 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { stringOr } from "../../../kit/read-value";
 import type { ToolOutcome, ToolRunner, TracedOutcome } from "../core/agent/types";
-import { NothingWritten } from "./runs";
+import { notSavedText, worthRetry } from "./note-writes";
 import { clamp } from "../../../kit/num";
 import { HOST_TOOL_NAMES } from "../core/tools/defs";
 import { noteForModel } from "../core/context/note-for-model";
 import { callProviderTool, outcomeFromProvider, type ProviderConfirmPreview, type ToolProviderApi } from "../../../kit/tool-provider";
 import { resolveFolderPath, resolveNotePath, READ_EXTENSIONS } from "../core/tools/path-guard";
+import type { FolderGrants } from "../core/tools/folder-grant";
+import { wholePrefix } from "../../../kit/text-clip";
 import { MEMORY_FILE, writePolicy, type WriteDecision, type WriteMode } from "../core/tools/write-policy";
 import { SHARED_SKILLS_SUBFOLDER, libraryBase, libraryEntryName } from "../../../kit/agent-library";
 import { movePolicy, planMove } from "../core/tools/move";
@@ -35,9 +37,10 @@ import { normalizeModelChars } from "../../../kit/llm-answer";
 import { splitSelectionAffix } from "../../../kit/editor-span";
 import type { ProposalScope } from "../../../kit/critic-proposal";
 import { sameNoteText } from "../../../kit/note-edit";
+import { editedNoteText, foreignPiece } from "../../../kit-obsidian/foreign-note";
 import { zonedDateTime } from "../../../kit/time-text";
 import { RAHMEN_STANDARD, kappeLesen, type RahmenSchalter } from "../core/agent/rahmen";
-import type { EditorPort, WorkspacePort } from "../core/context/ports";
+import type { EditorPort, TextAround, WorkspacePort } from "../core/context/ports";
 import { renderWorkspaceReport } from "../core/context/workspace-line";
 import { DEFAULT_SETTINGS } from "../core/settings-types";
 import { textResult, visionResult, type ImageMode } from "../core/tools/images";
@@ -48,7 +51,7 @@ import { imageGenErrorText } from "../../../kit/provider-error-texts";
 import type { CrewFileReport } from "../../../kit-obsidian/crew-file-check";
 import { errorMessage } from "../../../kit/error-message";
 import { raceAbort } from "../../../kit/race-abort";
-import { joinVaultPath } from "../../../kit/vault-path";
+import { joinVaultPath, vaultDirname } from "../../../kit/vault-path";
 
 /** Wie ein Überschreiben geschrieben hat, wenn davon abhängt, was danach in der Datei steht: über den offenen Quell-Editor (LF ohne BOM), über den Vault in den Zeilenenden der Datei,
  *  oder gar nicht (`none`: die Datei trug den Text schon). Ohne Angabe steht dort der übergebene Text. */
@@ -68,7 +71,7 @@ export interface VaultPort {
   readCurrent?(path: string): Promise<string>;
   exists(path: string): Promise<boolean>;
   create(path: string, content: string): Promise<void>;
-  append(path: string, content: string): Promise<void>;
+  append(path: string, content: string): Promise<OverwriteRoute | void>;
   /** `expected`: geschrieben wird nur, wenn die Notiz im Zug des Schreibens noch diesen Text trägt (ohne BOM, `\r\n` als `\n`), sonst Wurf. */
   overwrite(path: string, content: string, expected?: string): Promise<OverwriteRoute | void>;
   /** Frontmatter aus Obsidians metadataCache — `null`, wenn die Notiz keins hat oder
@@ -108,11 +111,18 @@ export interface WriteFileRequest {
   /** Klartext, was sich kuenftig aendert — nur bei Skills gesetzt. Additiv: das Modal
    *  zeigt ihn ZUSAETZLICH zur vollstaendigen Vorschau, nie an ihrer Stelle. */
   effect?: string;
+  /** Was mit `newText` schon geschehen ist, in einem Satz: Abfragen und Befehle darin sind Text. Fehlt, wenn nichts davon darin stand. */
+  hint?: string;
   /** Nur beim Ersetzen: was `oldText` ist (die ganze Datei oder eine Markierung), für die Prüfung in der Notiz. */
   scope?: ProposalScope;
   /** Darf ein Ergebnis der Prüfung geschrieben werden? Eine Meldung hält den Prüfdialog offen (Skills: die Beschreibung bleibt). */
   check?: (text: string) => string | null;
+  /** Nur Anlegen und Anhängen: der Ordner, den der Nutzer mit dem Schreiben für dieses Gespräch freigeben kann. */
+  offerFolder?: string;
 }
+
+/** EINE Freigabe für mehrere neue Notizen und Anhänge: die Stellen der gewählten Einträge, `null` = abgelehnt. */
+export type ConfirmBatchPort = (items: WriteFileRequest[], alsoFree: string[]) => Promise<number[] | null>;
 
 export interface MoveRequest {
   kind: "move";
@@ -137,17 +147,42 @@ export interface DeleteRequest {
 }
 
 /** Urteil der Schreibfreigabe: `true`/`false` für ganz oder gar nicht; nach einer Prüfung je Änderung das Ergebnis (`text`, geschrieben wird genau er), dazu eine Meldung und die Rückmeldung
- *  des Nutzers zum Abgelehnten. `revise`: nichts schreiben, die Rückmeldung steuert die nächste Runde. */
+ *  des Nutzers zum Abgelehnten. `revise`: nichts schreiben, die Rückmeldung steuert die nächste Runde. `marked`: `text` ist die Notiz mit offenen Änderungsmarken, sie wird genau so geschrieben. */
 export type WriteVerdict =
   | boolean
-  | { ok: true; text?: string; message?: string; feedback?: string }
+  | { ok: true; text?: string; marked?: boolean; message?: string; feedback?: string; grantFolder?: boolean }
   | { ok: false; revise?: boolean; feedback?: string };
 
 export type ConfirmWritePort = (req: WriteRequest) => Promise<WriteVerdict>;
 
 /** `feedback` steht immer am Ende einer Meldung: Was dahinter käme, läse das Modell als Worte des Nutzers. */
-type Asked = { ok: true; text: string | undefined; note: string; feedback: string } | { ok: false; error: string };
+type Asked = { ok: true; text: string | undefined; marked: boolean; note: string; feedback: string; grantFolder?: boolean } | { ok: false; error: string };
 
+/** So viele Notizen nimmt ein Aufruf von `write_notes`. */
+const BATCH_MAX = 50;
+/** So viel Kopf je Notiz steht im Ergebnis. */
+const HEADER_MAX = 400;
+
+/** Ein geprüfter, noch nicht geschriebener Schreibvorgang. `effective` ist, was Vorschau und Schreiben verwenden. */
+interface Prepared {
+  asked: string;
+  norm: string;
+  mode: WriteMode;
+  exists: boolean;
+  plain: string;
+  effective: string;
+  toMemory: boolean;
+  asText: (text: string, note: string) => string;
+}
+
+/** Der Frontmatter-Block am Anfang, gekürzt; ohne Block leer. */
+function headerOf(text: string): string {
+  const m = /^---\r?\n[\s\S]*?\r?\n---/.exec(text.replace(/^\uFEFF/, ""));
+  if (m === null) return "";
+  return m[0].length <= HEADER_MAX ? m[0] : `${wholePrefix(m[0], HEADER_MAX)}…`;
+}
+
+const CHANGED_SINCE_READ = "Die Notiz hat sich seit dem Lesen geändert — nichts geschrieben. Lies sie neu mit read_note und ruf erneut auf.";
 const CHANGED_MEANWHILE = "Die Notiz hat sich seit dem Vorschlag geändert — nichts geschrieben. Lies sie neu und ruf erneut auf.";
 
 const SEARCH_CAP = 10;
@@ -240,6 +275,12 @@ export class VaultTools implements ToolRunner {
       libraryFolder?: () => string;
       /** Prüft eine gerade geschriebene Notiz als Crew-Datei (Kit `checkWrittenCrewFile`); `null` = keine Crew-Datei oder niemand kann prüfen. Fehlt der Port, wird nicht geprüft. */
       crewFile?: (path: string, content: string) => Promise<CrewFileReport | null>;
+      /** Freigabe-Liste von `write_notes`; fehlt sie, wird nichts geschrieben, was eine Bestätigung braucht. */
+      confirmBatch?: ConfirmBatchPort;
+      /** Ordner, die der Nutzer in diesem Gespräch zum Anlegen und Anhängen freigegeben hat; fehlt → jede Notiz wird einzeln bestätigt. */
+      folderGrants?: FolderGrants;
+      /** Je in diesem Gespräch gelesener Notiz der Stand beim Lesen: ein Ersetzen über einen älteren Stand hält an. */
+      seen?: Map<string, string>;
       /** Interne Schalter des Messrahmens (`rahmen.ts`); fehlt → `RAHMEN_STANDARD`. Das Plugin setzt es nie. */
       rahmen?: Readonly<RahmenSchalter>;
     },
@@ -336,6 +377,7 @@ export class VaultTools implements ToolRunner {
         case "search_notes": return await this.search(str(a.query), num(a.max_results, SEARCH_CAP));
         case "read_note": return await this.read(str(a.path));
         case "write_note": return await this.write(str(a.path), str(a.content), str(a.mode));
+        case "write_notes": return await this.writeNotes(a.notes);
         case "move_note": return await this.moveNote(str(a.source_path), str(a.destination_path));
         case "delete_note": return await this.deleteNote(str(a.path));
         case "write_skill":
@@ -352,7 +394,7 @@ export class VaultTools implements ToolRunner {
           // SYNCHRON innerhalb der async-Methode, was ohne await eine abgelehnte Promise
           // ausserhalb dieses try/catch ergibt (Traversal wuerde nicht als Fehler-Result
           // gemeldet, sondern als unbehandelte Ablehnung durchschlagen).
-          return await this.listNotes(str(a.folder), bool(a.recursive), strArray(a.fields), depthOf(a.depth), a.where);
+          return await this.listNotes(str(a.folder), bool(a.recursive), strArray(a.fields), depthOf(a.depth), a.where, offsetOf(a.offset));
         case "get_workspace": {
           // Eigene Spanne statt num(): num() kappt bei 25 (fuer max_results gedacht) und
           // behandelt 0 als "fehlt" — around_cursor: 0 ("nur die Cursor-Zeile") ist aber ein
@@ -484,7 +526,10 @@ export class VaultTools implements ToolRunner {
    *  rufen `resolveNotePath` weiter ohne zweiten Parameter — der Default ist `.md`. */
   private async read(path: string): Promise<ToolOutcome> {
     const norm = resolveNotePath(path, READ_EXTENSIONS);
-    const text = await this.vault.read(norm).catch(() => null);
+    // Gemerkt wird genau der Text, den das Modell bekommt, samt Ungespeichertem aus dem Editor. Ist die Notiz gerade beschäftigt, gilt der Plattenstand und nichts wird gemerkt.
+    const live = this.opts.seen === undefined ? null : await this.current(norm).catch(() => null);
+    const text = live ?? await this.vault.read(norm).catch(() => null);
+    if (live !== null) this.opts.seen?.set(norm, live);
     return text === null ? { ok: false, error: `Notiz nicht gefunden: "${path}"` } : { ok: true, content: kappeLesen(noteForModel(norm, text), this.opts.rahmen ?? RAHMEN_STANDARD) };
   }
 
@@ -524,11 +569,11 @@ export class VaultTools implements ToolRunner {
   /** Fragt die Freigabe ein und übersetzt das Urteil: die Meldung an das Modell trägt die Rückmeldung des Nutzers, damit sie die nächste Runde steuert. */
   private async ask(req: WriteRequest): Promise<Asked> {
     const verdict = await this.confirm(req);
-    if (verdict === true) return { ok: true, text: undefined, note: "", feedback: "" };
+    if (verdict === true) return { ok: true, text: undefined, marked: false, note: "", feedback: "" };
     if (verdict === false) return { ok: false, error: "vom Nutzer abgelehnt" };
     const feedback = verdict.feedback === undefined || verdict.feedback === "" ? "" : `\n\nRückmeldung des Nutzers:\n${verdict.feedback}`;
     if (!verdict.ok) return { ok: false, error: `${verdict.revise === true ? "vom Nutzer zur Überarbeitung zurückgegeben — nichts geschrieben" : "vom Nutzer abgelehnt"}${feedback}` };
-    return { ok: true, text: verdict.text, note: verdict.message === undefined ? "" : ` — ${verdict.message}`, feedback };
+    return { ok: true, text: verdict.text, marked: verdict.marked === true, note: verdict.message === undefined ? "" : ` — ${verdict.message}`, feedback, grantFolder: verdict.grantFolder === true };
   }
 
   /** Zusatz zum Ergebnis eines gelungenen Schreibens: was vault-crews an einer Crew-Datei auszusetzen hat, mit Vorlage. Geprüft wird der Stand, der jetzt in der Notiz steht, nicht der Text des
@@ -556,19 +601,25 @@ export class VaultTools implements ToolRunner {
     return this.vault.readCurrent === undefined ? this.vault.read(path) : this.vault.readCurrent(path);
   }
 
-  private async write(path: string, content: string, mode: string): Promise<ToolOutcome> {
-    if (mode !== "create" && mode !== "append" && mode !== "replace") {
-      return { ok: false, error: `mode muss create|append|replace sein, war: "${mode}"` };
-    }
+  /** Steht die Notiz noch so da, wie sie zuletzt gelesen wurde? Ohne gemerkten Stand: nein. */
+  private async stillSeen(path: string): Promise<boolean> {
+    const known = this.opts.seen?.get(path);
+    if (known === undefined) return false;
+    const now = await this.current(path).catch(() => null);
+    return now !== null && sameNoteText(now, known);
+  }
+
+  /** Alles vor der Freigabe: Pfad, Namensgleichheit, Bestand und der Text, der geschrieben würde. */
+  private async prepare(path: string, content: string, mode: WriteMode): Promise<Prepared | { error: string }> {
     const decoded = decodeByteTokens(content);
-    if (!decoded.ok) return { ok: false, error: decoded.error };
+    if (!decoded.ok) return { error: decoded.error };
     // Geschützte Bindestriche/Leerzeichen, die Modelle setzen, gehören nicht in die Notiz. Nur der neue Text, nie Pfade oder Suchtexte.
     content = decoded.text;
     const asked = resolveNotePath(path);
     // Nur eine neue Notiz bekommt einen neuen Namen; append/replace nennen eine vorhandene und bleiben bei ihrem Pfad.
     const norm = mode === "create" ? this.safePath(asked) : asked;
     const exists = await this.vault.exists(norm);
-    if (mode === "create" && exists) return { ok: false, error: `existiert schon: "${norm}" — nutze append oder replace` };
+    if (mode === "create" && exists) return { error: `existiert schon: "${norm}" — nutze append oder replace` };
     if (mode === "create") {
       // Dieselbe Namensgleichheit, an der Obsidian einen Kurzlink [[Name]] aufloest (Basisname,
       // Gross-/Kleinschreibung egal): eine zweite Notiz gleichen Namens in einem anderen Ordner
@@ -577,32 +628,63 @@ export class VaultTools implements ToolRunner {
       const wanted = base(norm);
       const twin = this.vault.listMarkdownPaths().find((p) => p !== norm && base(p) === wanted);
       if (twin !== undefined) {
-        return { ok: false, error: `gleichnamige Notiz existiert schon: "${twin}" — ergaenze sie mit append/replace oder waehle einen anderen Titel` };
+        return { error: `gleichnamige Notiz existiert schon: "${twin}" — ergaenze sie mit append/replace oder waehle einen anderen Titel` };
       }
     }
-    if (mode !== "create" && !exists) return { ok: false, error: `nicht gefunden: "${norm}" — nutze create` };
-    content = normalizeNewText(content, mode === "replace" ? await this.current(norm) : "");
+    if (mode !== "create" && !exists) return { error: `nicht gefunden: "${norm}" — nutze create` };
+    const stood = exists ? await this.current(norm) : "";
+    content = normalizeNewText(content, mode === "replace" ? stood : "");
 
     // Effektiver Inhalt, EINMAL berechnet: append ergaenzt ggf. einen fuehrenden
     // Zeilenumbruch. Vorschau (ConfirmWritePort.newText) und der tatsaechliche
     // Schreib-Call unten verwenden exakt denselben Wert — sonst zeigt das Modal
     // etwas anderes an, als am Ende landet (Spec-Invariante: approved == written).
-    const effective = mode === "append" && !content.startsWith("\n") ? `\n${content}` : content;
+    const plain = mode === "append" && !content.startsWith("\n") ? `\n${content}` : content;
+    // Text aus dem Modell bleibt in der Notiz Text; was dort schon stand, bleibt, wie es ist.
+    const asText = (text: string, note: string): string => (mode === "append" ? foreignPiece(norm, text, { before: note }) : editedNoteText(norm, note, text, "foreign"));
+    const effective = asText(plain, stood);
 
-    const toMemory = this.memoryAfterReading(norm);
+    return { asked, norm, mode, exists, plain, effective, toMemory: this.memoryAfterReading(norm), asText };
+  }
+
+  /** Muss der Nutzer diesen Schreibvorgang bestätigen? Eine Ordnerfreigabe deckt nur Anlegen und Anhängen, nie das Gedächtnis nach fremdem Lesen. */
+  private needsConfirm(p: Prepared): boolean {
+    if (p.toMemory) return true;
+    if (this.policy(p.norm, p.mode) !== "confirm") return false;
+    return p.mode === "replace" || this.opts.folderGrants?.allows(p.norm) !== true;
+  }
+
+  private requestFor(p: Prepared, oldText: string): WriteFileRequest {
+    return {
+      kind: "write", path: p.norm, mode: p.mode, oldText, newText: p.effective, ...(p.mode === "replace" ? { scope: { kind: "file" as const } } : {}),
+      ...(p.toMemory ? { effect: t("confirm.memory.afterReading") } : {}), ...asTextHint(p.plain, p.effective),
+    };
+  }
+
+  private async write(path: string, content: string, mode: string): Promise<ToolOutcome> {
+    if (mode !== "create" && mode !== "append" && mode !== "replace") {
+      return { ok: false, error: `mode muss create|append|replace sein, war: "${mode}"` };
+    }
+    const p = await this.prepare(path, content, mode);
+    if ("error" in p) return { ok: false, error: p.error };
+    const { asked, norm, exists, effective, toMemory, asText } = p;
+
     let approved = effective;
     let note = "";
     let feedback = "";
     // Der Stand, den die Prüfung gezeigt hat: ein Ersetzen schreibt nur über genau ihn (zwischen Zeigen und Schreiben liegt Nutzerzeit).
     let shown: string | undefined;
-    if (toMemory || this.policy(norm, mode) === "confirm") {
+    // Seit dem Lesen Angehängtes (etwa in eine Sammelnotiz) stünde nicht im neuen Text und ginge verloren.
+    const known = mode === "replace" && exists ? this.opts.seen?.get(norm) : undefined;
+    if (known !== undefined && !sameNoteText(await this.current(norm), known)) return { ok: false, error: CHANGED_SINCE_READ };
+    if (this.needsConfirm(p)) {
       const oldText = exists ? await this.current(norm) : "";
-      const verdict = await this.ask({
-        kind: "write", path: norm, mode, oldText, newText: effective, ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
-        ...(toMemory ? { effect: t("confirm.memory.afterReading") } : {}),
-      });
+      const offer = mode !== "replace" && !toMemory && this.opts.folderGrants?.grantable(norm) === true;
+      const verdict = await this.ask({ ...this.requestFor(p, oldText), ...(offer ? { offerFolder: vaultDirname(norm) } : {}) });
       if (!verdict.ok) return verdict;
-      approved = verdict.text ?? effective;
+      if (offer && verdict.grantFolder === true) this.opts.folderGrants?.grant(norm);
+      // Eine Auswahl aus der Prüfung ist ein anderer Text als der gezeigte, und angehängt wird an den Stand von jetzt.
+      approved = verdict.marked ? verdict.text ?? effective : asText(verdict.text ?? effective, mode === "append" ? await this.current(norm) : oldText);
       note = verdict.note;
       feedback = verdict.feedback;
       if (mode === "replace") {
@@ -611,10 +693,85 @@ export class VaultTools implements ToolRunner {
       }
     }
 
+    // Ein Anhängen führt den gemerkten Stand nur nach, wenn davor nichts Fremdes dazugekommen war, sonst sähe das nächste Ersetzen es als gelesen an.
+    const unchangedBefore = mode !== "append" || (known === undefined && await this.stillSeen(norm));
     if (mode === "create") await this.vault.create(norm, approved);
     else if (mode === "append") await this.vault.append(norm, approved);
-    else await this.vault.overwrite(norm, approved, shown);
+    else await this.vault.overwrite(norm, approved, shown ?? known);
+    // Geschrieben ist geschrieben: ein Fehler beim Nachlesen darf keinen zweiten Versuch auslösen.
+    if (unchangedBefore && (mode === "create" || this.opts.seen?.has(norm) === true)) {
+      const after = await this.current(norm).catch(() => null);
+      if (after !== null) this.opts.seen?.set(norm, after);
+    }
     return { ok: true, content: `geschrieben: ${norm} (${mode})${VaultTools.renamedNote(asked, norm)}${note}${await this.crewFindings(norm)}${feedback}` };
+  }
+
+  /** Mehrere Notizen anlegen oder ergänzen: erst alle prüfen, dann EINE Freigabe für die, die eine brauchen, dann nacheinander schreiben. Ein Abbruch der Freigabe schreibt nichts. */
+  private async writeNotes(raw: unknown): Promise<ToolOutcome> {
+    if (!Array.isArray(raw) || raw.length === 0) return { ok: false, error: "notes fehlt: eine Liste aus {path, content, mode}" };
+    if (raw.length > BATCH_MAX) return { ok: false, error: `höchstens ${BATCH_MAX} Notizen je Aufruf, es waren ${raw.length} — teile die Liste` };
+    const ready: Prepared[] = [];
+    const refused: string[] = [];
+    const paths = new Set<string>();
+    const names = new Set<string>();
+    for (const item of raw) {
+      const o = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+      const label = str(o.path) === "" ? "(ohne Pfad)" : str(o.path);
+      const mode = str(o.mode);
+      if (mode !== "create" && mode !== "append") {
+        refused.push(`✗ ${label}: mode muss create|append sein, war: "${mode}" — ersetzen geht einzeln mit write_note`);
+        continue;
+      }
+      let p: Prepared | { error: string };
+      try {
+        p = await this.prepare(str(o.path), str(o.content), mode);
+      } catch (e) {
+        p = { error: errorMessage(e) };
+      }
+      if ("error" in p) { refused.push(`✗ ${label}: ${p.error}`); continue; }
+      const key = p.norm.normalize("NFC").toLowerCase();
+      const name = baseName(p.norm).normalize("NFC").toLowerCase();
+      if (paths.has(key) || (p.mode === "create" && names.has(name))) { refused.push(`✗ ${label}: dieselbe oder eine gleichnamige Notiz steht schon in diesem Aufruf`); continue; }
+      paths.add(key);
+      if (p.mode === "create") names.add(name);
+      ready.push(p);
+    }
+    if (ready.length === 0) return { ok: false, error: `nichts geschrieben:\n${refused.join("\n")}` };
+
+    const asking = ready.filter((p) => this.needsConfirm(p));
+    let chosen = ready;
+    if (asking.length > 0) {
+      if (this.opts.confirmBatch === undefined) return { ok: false, error: "diese Notizen brauchen die Bestätigung des Nutzers, und die ist hier nicht möglich" };
+      const items: WriteFileRequest[] = [];
+      for (const p of asking) items.push(this.requestFor(p, p.exists ? await this.current(p.norm) : ""));
+      const answer = await this.opts.confirmBatch(items, ready.filter((p) => !asking.includes(p)).map((p) => p.norm));
+      if (answer === null || answer.length === 0) return { ok: false, error: "vom Nutzer abgelehnt — nichts geschrieben" };
+      const selected = new Set(answer);
+      const dropped = new Set(asking.filter((_, i) => !selected.has(i)));
+      for (const p of dropped) refused.push(`✗ ${p.norm}: vom Nutzer abgewählt`);
+      chosen = ready.filter((p) => !dropped.has(p));
+    }
+
+    const done: string[] = [];
+    for (const p of chosen) {
+      if (this.opts.signal?.()?.aborted === true) { refused.push(`✗ ${p.norm}: abgebrochen, nicht geschrieben`); continue; }
+      try {
+        // Zwischen Prüfen und Schreiben liegt Nutzerzeit.
+        if ((await this.vault.exists(p.norm)) !== p.exists) { refused.push(`✗ ${p.norm}: hat sich seit dem Vorschlag geändert, nicht geschrieben`); continue; }
+        if (p.mode === "create") await this.vault.create(p.norm, p.effective);
+        else await this.vault.append(p.norm, p.asText(p.plain, await this.current(p.norm)));
+      } catch (e) {
+        refused.push(`✗ ${p.norm}: ${errorMessage(e)}`);
+        continue;
+      }
+      // Ab hier ist geschrieben: ein Fehler beim Zurücklesen ändert daran nichts.
+      const header = headerOf(await this.current(p.norm).catch(() => ""));
+      // Der Kopf einer ergänzten Notiz ist fremder Inhalt wie bei `read_note`.
+      if (header !== "" && p.mode === "append") this.foreignRead = true;
+      done.push(`✓ ${p.norm} (${p.mode})${VaultTools.renamedNote(p.asked, p.norm)}${await this.crewFindings(p.norm)}${header === "" ? "" : `\n${header}`}`);
+    }
+    const report = [`geschrieben: ${done.length} von ${raw.length}`, ...done, ...refused].join("\n");
+    return done.length === 0 ? { ok: false, error: report } : { ok: true, content: report };
   }
 
   /** Verschieben und Umbenennen — fuer Obsidian dieselbe Operation, fuer den Nutzer nicht.
@@ -676,6 +833,9 @@ export class VaultTools implements ToolRunner {
         return { ok: false, error: `abgebrochen: ${plan.source} → ${plan.destination} — die Datei ist verschoben, Obsidian hat die Verweise noch nicht nachgezogen (Dialog „Update links“ offen)` };
       }
     } else await moving;
+    const read = this.opts.seen?.get(plan.source);
+    this.opts.seen?.delete(plan.source);
+    if (read !== undefined) this.opts.seen?.set(plan.destination, read);
     const verb = plan.kind === "rename" ? "umbenannt" : "verschoben";
     return { ok: true, content: `${verb}: ${plan.source} → ${plan.destination}${VaultTools.renamedNote(askedDestination, plan.destination)}` };
   }
@@ -734,7 +894,8 @@ export class VaultTools implements ToolRunner {
     const old = exists ? parseSkill(clean, oldRaw) : null;
     const pinned = old !== null && old.ok && old.skill.pinned;
     const fm: Record<string, string> = pinned ? { description: desc, enabled: "true", pinned: "true" } : { description: desc, enabled: "true" };
-    const content = `${serializeFrontmatter(fm, pinned ? ["description", "enabled", "pinned"] : ["description", "enabled"])}\n${body.trim()}\n`;
+    const plain = `${serializeFrontmatter(fm, pinned ? ["description", "enabled", "pinned"] : ["description", "enabled"])}\n${body.trim()}\n`;
+    const content = editedNoteText(path, oldRaw, plain, "foreign");
 
     // Die Policy wird gefragt, obwohl die Antwort hier feststeht: die Grenze gehoert
     // an EINE Stelle, und diese Zeile bricht auffaellig, wenn sie dort je wegfaellt.
@@ -745,12 +906,12 @@ export class VaultTools implements ToolRunner {
     if (this.policy(path) === "confirm") {
       const oldText = exists ? await this.current(path) : "";
       const verdict = await this.ask({
-        kind: "write", path, mode, oldText, newText: content, effect: desc, ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
+        kind: "write", path, mode, oldText, newText: content, effect: desc, ...asTextHint(plain, content), ...(mode === "replace" ? { scope: { kind: "file" as const } } : {}),
         // Wer in der Prüfung die Beschreibung abwählt, bekäme einen Skill, der nicht mehr lädt.
         check: (text) => (parseSkill(clean, text).ok ? null : t("confirm.review.skillBroken")),
       });
       if (!verdict.ok) return verdict;
-      approved = verdict.text ?? content;
+      approved = verdict.marked ? verdict.text ?? content : editedNoteText(path, oldText, verdict.text ?? content, "foreign");
       note = verdict.note;
       feedback = verdict.feedback;
       if (mode === "replace") {
@@ -830,15 +991,15 @@ export class VaultTools implements ToolRunner {
     // Ein bloßes trim() liesse Folgezeilen als nicht-Bullet-Text im Memory-File
     // landen. Daher innere Zeilenumbrueche (+ das sie umgebende Whitespace) auf
     // ein Leerzeichen kollabieren.
-    const clean = oneLine(text);
     const path = joinVaultPath(this.opts.kodaFolder(), MEMORY_FILE);
+    const plain = oneLine(text), clean = foreignPiece(path, plain);
     const read = async (): Promise<string> => ((await this.vault.exists(path)) ? this.current(path) : "");
     // Ein leerer Koda-Ordner enthaelt nichts: dann ist `Memory.md` an der Wurzel eine Datei des Nutzers und wird wie jede andere nur mit Rueckfrage ergaenzt.
     if (this.foreignRead || this.policy(path) === "confirm") {
       const old = await read();
       const next = appendMemoryLine(old, clean, this.opts.today(), t("memory.header"));
       const added = next.startsWith(old) ? next.slice(old.length) : next;
-      const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, ...(this.foreignRead ? { effect: t("confirm.memory.afterReading") } : {}) });
+      const verdict = await this.ask({ kind: "write", path, mode: "append", oldText: old, newText: added, ...(this.foreignRead ? { effect: t("confirm.memory.afterReading") } : {}), ...asTextHint(plain, clean) });
       if (!verdict.ok) return verdict;
     }
     // Nach der Rueckfrage neu gelesen: angehaengt wird an den Stand von jetzt. Geschrieben wird nur ueber genau diesen Stand; aendert er sich dazwischen, neu lesen.
@@ -852,7 +1013,7 @@ export class VaultTools implements ToolRunner {
         else await this.vault.create(path, next);
         break;
       } catch (error) {
-        if (!(error instanceof NothingWritten) || attempt >= 3) throw error;
+        if (!worthRetry(error) || attempt >= 3) throw error;
       }
     }
     return { ok: true, content: `gemerkt: ${clean}` };
@@ -860,7 +1021,7 @@ export class VaultTools implements ToolRunner {
 
   /** Ordnerinhalt in EINEM Aufruf. Die Kappung liegt vor dem Frontmatter-Holen: gezaehlt
    *  wird ueber die Pfadliste (billig), geholt nur fuer die Zeilen, die auch erscheinen. */
-  private async listNotes(folder: string, recursive: boolean, fields: string[], depth: number, whereRaw?: unknown): Promise<ToolOutcome> {
+  private async listNotes(folder: string, recursive: boolean, fields: string[], depth: number, whereRaw?: unknown, offset = 0): Promise<ToolOutcome> {
     const norm = resolveFolderPath(folder);
     const where = parseWhere(whereRaw);
     if (!where.ok) return { ok: false, error: where.error };
@@ -877,7 +1038,7 @@ export class VaultTools implements ToolRunner {
     const filtered = where.clauses.length > 0;
     const paths = filtered ? inFolder.filter((p) => matchesWhere(this.vault.frontmatterOf(p), where.clauses)) : inFolder;
     const max = Math.max(1, this.opts.listMaxRows());
-    const shown = paths.slice(0, max);
+    const shown = paths.slice(offset, offset + max);
     const rows = shown.map((p) => ({ path: p, fields: pickFields(this.vault.frontmatterOf(p), fields) }));
     const otherAll = this.vault.listOtherReadablePaths?.() ?? [];
     // Unterordner-Zählung, Baum und Weitere Dateien kennen den Filter nicht: mit Filter weggelassen,
@@ -889,7 +1050,7 @@ export class VaultTools implements ToolRunner {
     const tree = depth >= 2 && !filtered ? renderTreeBlock(collectFolderTree(all, folders, norm, depth, max), depth) : undefined;
     const outcome: TracedOutcome = {
       ok: true,
-      content: formatListResult({ folder: norm, recursive, total: paths.length, rows, subfolders, subfolderMax: max, tree, others, filter: filtered ? describeWhere(where.clauses) : undefined }),
+      content: formatListResult({ folder: norm, recursive, total: paths.length, offset, rows, subfolders, subfolderMax: max, tree, others, filter: filtered ? describeWhere(where.clauses) : undefined }),
       paths: [...shown, ...others],
     };
     return outcome;
@@ -940,12 +1101,18 @@ export class VaultTools implements ToolRunner {
     text = normalizeNewText(text, old);
     const rand = splitSelectionAffix(old);
     if (rand.lead !== "" || rand.trail !== "") text = rand.lead + splitSelectionAffix(text).core + rand.trail;
+    // Text aus dem Modell bleibt in der Notiz Text; was in der Markierung schon stand, bleibt. Der Rand zählt mit und wird beim Schreiben noch einmal gelesen.
+    const replaces = mode === "replace_selection";
+    const asText = (piece: string, around: TextAround | undefined): string => foreignPiece(active, piece, { ...around, ...(replaces ? { keep: old } : {}) });
+    const plain = text;
+    text = asText(plain, ed.around?.(replaces ? "selection" : "cursor"));
+    let marked = false;
     const toMemory = this.memoryAfterReading(active);
     let note = "";
     let feedback = "";
     if (toMemory || this.policy(active, mode === "replace_selection" ? "replace" : "append") === "confirm") {
       const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
-      const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...(scope === null ? {} : { scope }) };
+      const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...asTextHint(plain, text), ...(scope === null ? {} : { scope }) };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer
       // append-artiges Verhalten), aber das Modal zeigte dafuer "append" an — irrefuehrend fuer
       // eine Einfuegung an der Cursor-Position. Die effect-Zeile steht ZUSAETZLICH ueber der
@@ -959,6 +1126,7 @@ export class VaultTools implements ToolRunner {
       const verdict = await this.ask(req);
       if (!verdict.ok) return verdict;
       text = verdict.text ?? text;
+      marked = verdict.marked;
       note = verdict.note;
       feedback = verdict.feedback;
     }
@@ -971,18 +1139,24 @@ export class VaultTools implements ToolRunner {
     } catch (error) {
       return refused(`Der Stand vor dem Schreiben konnte nicht gesichert werden — nichts geschrieben: ${errorMessage(error)}`);
     }
-    // Was Koda in den Editor geschrieben hat: `null` solange nichts, sonst der Editorstand direkt nach dem Schreiben (ohne `noteText` unbekannt, dann zählt die Platte).
+    // Was Koda in den Editor geschrieben hat: `null` solange nichts, sonst der Editorstand direkt nach dem Schreiben (`undefined`: unbekannt, dann zählt die Platte).
     let written: string | null | undefined = null;
     try {
-      const settled = (await ed.settled?.(active)) ?? true;
-      const activeNow = ed.path();
-      if (activeNow !== active) return refused(`Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${active} — nichts geschrieben.`);
-      if (!settled) return refused(`${active} wird gerade gewechselt oder geladen — nichts geschrieben. Erneut aufrufen.`);
-      if (ed.reading?.() === true) return refused(inReading);
-      if (mode === "replace_selection" && ed.selection() !== old) return refused("Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen.");
-      if (mode === "replace_selection") ed.replaceSelection(text);
-      else ed.insertAtCursor(text);
-      written = ed.noteText?.();
+      // Was daneben steht, kann sich seit der Rückfrage geändert haben: Der Text wird im Zug des Schreibens noch einmal daran gemessen, außer der Nutzer hat ihn selbst bearbeitet.
+      const approved = text;
+      const r = await ed.write(active, mode === "replace_selection" ? { mode, old } : { mode }, (around) => (text = marked ? approved : asText(approved, around)));
+      if (r.kind === "moved") {
+        const activeNow = ed.path();
+        if (activeNow !== active) return refused(`Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${active} — nichts geschrieben.`);
+        return refused(ed.reading?.() === true ? inReading : `${active} wird gerade gewechselt oder geladen — nichts geschrieben. Erneut aufrufen.`);
+      }
+      if (r.kind === "selection") return refused("Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen.");
+      if (r.kind === "failed") {
+        if (r.wrote) written = undefined;
+        return refused(r.why);
+      }
+      written = r.after;
+      if (r.kind === "unsaved") return { ok: false, error: notSavedText(active) };
       return { ok: true, path: active, feedback, content: mode === "replace_selection" ? `Markierung ersetzt (${old.length} → ${text.length} Zeichen) in ${active}${note}` : `${text.length} Zeichen am Cursor eingefügt in ${active}${note}` };
     } finally {
       await secured?.done(written);
@@ -991,6 +1165,9 @@ export class VaultTools implements ToolRunner {
 }
 
 const str = (v: unknown): string => stringOr(v, "");
+
+/** Der Satz für die Rückfrage, wenn im Text etwas zu Text geworden ist. */
+const asTextHint = (plain: string, written: string): { hint?: string } => (plain === written ? {} : { hint: t("confirm.asText") });
 
 /** Eine Zeile aus Modelltext: jeder Leerraum-Lauf mit Zeilenumbruch wird ein Leerzeichen. Frühere Fassung (Regex aus Leerraum, Zeilenumbruch, Leerraum) war auf einem langen Lauf
  *  ohne Zeilenumbruch quadratisch (Fuzz in `tests/linear-fuzz.test.ts`, dort an `formatFieldValue` gemessen, dieselbe Form). */
@@ -1009,6 +1186,9 @@ function bool(v: unknown): boolean {
   if (typeof v === "number") return v === 1;
   return false;
 }
+
+/** Versatz von `list_notes`: ganze Zahl ab 0, alles andere gilt als 0. */
+const offsetOf = (v: unknown): number => Math.max(0, Math.floor(Number(v)) || 0);
 
 /** `depth` tolerant wie `bool`: Modelle schicken Zahlen auch als String. Fehlend, kaputt
  *  oder kleiner 1 heisst 1 — das bisherige Verhalten, nie ein Fehler. Keine Obergrenze: die

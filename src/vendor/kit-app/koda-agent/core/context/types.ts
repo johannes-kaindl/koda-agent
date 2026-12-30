@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Arbeitskontext — was der Nutzer gerade vor sich hat, als Anhang an einer Nutzer-Nachricht.
  * Spec: Vault-Cockpit `_SDD/2026-09-02-koda-arbeitskontext-design.md` (E2). Pure. */
 
@@ -27,6 +27,8 @@ export interface ContextItem {
   depth?: number;
   /** Bases: Base-Pfad + Ansicht, aus der die Zeile stammt (Etappe 3). */
   via?: string;
+  /** Bases als Tabelle: die Notizen der gezeigten Zeilen. Ihre Werte stehen im Block, also zählen sie für jede Prüfung nach Ordnern, nicht nur die Base-Datei. */
+  rows?: string[];
 }
 
 export interface ContextAttachment {

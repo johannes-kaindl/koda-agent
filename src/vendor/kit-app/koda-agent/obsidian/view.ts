@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { watchTyping } from "../../../kit-obsidian/chat-window";
 import { t, getLang } from "../../../kit/i18n";
@@ -29,6 +29,7 @@ import { matchByQuery } from "../../../kit/slash-query";
 import { ContextPanel } from "./context-panel";
 import { AbilitiesPanel } from "./abilities-panel";
 import { promptText } from "../../../kit-obsidian/prompt-text";
+import { runReported } from "../../../kit-obsidian/run-reported";
 import { formatBytes } from "../../../kit/format-bytes";
 import { arbeitNameValid } from "./arbeiten";
 import type { KodaApp } from "./app";
@@ -120,7 +121,7 @@ export class KodaView extends ItemView {
       mode: () => this.plugin.contextMode,
       setMode: (m) => { this.plugin.setContextMode(m); },
       setAutoK: (n) => { this.plugin.setContextAutoK(n); },
-      vaultAvailable: () => this.plugin.vaultAvailable(),
+      vaultAvailable: () => !this.plugin.needsVaultRag("vault"),
       viewModel: () => this.plugin.contextViewModel(),
       history: () => this.plugin.historyTurns(),
       conversation: () => this.plugin.chatLog,
@@ -145,11 +146,14 @@ export class KodaView extends ItemView {
       viewModel: () => this.plugin.abilitiesViewModel(),
       chooseArbeit: (n) => { this.plugin.chooseArbeit(n); },
       chooseRole: (n) => { this.plugin.setRole(n); },
-      save: () => void this.plugin.saveArbeit(),
+      save: () => { runReported(() => this.plugin.saveArbeit()); },
       saveAs: () => { this.askArbeitName(); },
       resetOverlay: () => { this.plugin.resetOverlay(); },
       setSkillMode: (n, m) => void this.plugin.setSkillMode(n, m),
       setToolOn: (n, on) => { this.plugin.setToolOn(n, on); },
+      setAll: (group, value) => void this.plugin.setAll(group, value),
+      undoAll: () => { this.plugin.undoAll(); },
+      revokeFolder: (folder) => { this.plugin.revokeFolder(folder); },
       setProviderOn: (id, on) => { this.plugin.setProviderOn(id, on); },
       sectionStorage: () => this.plugin.sectionStorage(),
     });
@@ -206,7 +210,7 @@ export class KodaView extends ItemView {
   setTab(id: KodaTab): void { this.hub?.setTab(id); }
 
   syncContextMode(): void {
-    if (this.modeEl !== null) fillModeSelect(this.modeEl, this.lang(), this.plugin.vaultAvailable(), this.plugin.contextMode);
+    if (this.modeEl !== null) fillModeSelect(this.modeEl, this.lang(), !this.plugin.needsVaultRag("vault"), this.plugin.contextMode);
     this.ctxPanel?.render();
   }
 
@@ -223,6 +227,7 @@ export class KodaView extends ItemView {
   appendInput(text: string): void {
     this.setTab("chat");
     this.inputEl.value = this.inputEl.value.trim() === "" ? text : `${this.inputEl.value}\n\n${text}`;
+    this.queryDebounce.schedule();
     this.inputEl.focus();
   }
   /** Zeichnet den Tab „Fähigkeiten“ und die Statuszeile neu (dort steht der Name der gewählten Arbeit). */
@@ -322,7 +327,10 @@ export class KodaView extends ItemView {
     // Der Entwurf speist die Vault-Vorschau im Kontext-Tab — entprellt, damit nicht jeder
     // Tastendruck eine Embedding-Anfrage ausloest. Der Generationszaehler im Panel verwirft
     // eine verspaetete Antwort, falls die Anfragen sich ueberholen.
-    this.inputEl.addEventListener("input", () => { this.queryDebounce.schedule(); });
+    this.inputEl.addEventListener("input", () => {
+      this.queryDebounce.schedule();
+      if (this.inputEl.value.trim() === "") this.plugin.forgetDraft();
+    });
     // Knopfreihe, direkte Kinder des Composers (wie im Kit: kein Wrapper, den die Anordnung mit `display: contents` aufloesen muesste):
     // links Neu (Symbol, gesperrt bei leerem Gespraech und im Lauf) und Verlauf (nur bei eingeschaltetem Verlauf), dann das Modus-Dropdown, rechts Senden, im Lauf stattdessen Stopp.
     const start = composer.createDiv({ cls: "koda-buttons-start" });
@@ -493,9 +501,13 @@ export class KodaView extends ItemView {
     const losesAnswers = rewound.dropped > 0;
     const replacesDraft = draft !== "" && draft !== rewound.text.trim();
     if ((losesAnswers || replacesDraft) && !(await this.confirmEdit({ losesAnswers, replacesDraft }))) return;
+    const before = this.inputEl.value;
     const text = await this.plugin.rewindChat(entry);
     if (text === null) return;
-    this.inputEl.value = text;
+    // Was während des Schreibens dazugetippt wurde, bleibt hinter der zurückgeholten Frage stehen.
+    const now = this.inputEl.value;
+    const added = now === before ? "" : (now.startsWith(before) ? now.slice(before.length) : now).trim();
+    this.inputEl.value = added === "" ? text : `${text}\n\n${added}`;
     this.queryDebounce.schedule();
     this.inputEl.focus();
   }
@@ -564,6 +576,18 @@ export class KodaView extends ItemView {
   compactionMark(rec: CompactionRecord): void {
     this.endStream();
     this.renderCompaction(this.logEl, rec);
+    this.logEl.scrollTo({ top: this.logEl.scrollHeight });
+  }
+
+  /** Die Meldungszeilen unter dem Verlauf: die letzte Meldung und darunter, näher an der Eingabe, die Zeile eines übergebenen Texts, der dort wartet. */
+  private noticeEls: HTMLElement[] = [];
+
+  /** Zeichnet nur die Meldungszeilen neu. Im Lauf bleiben Antwort und Werkzeugzeilen stehen, die erst am Ende im Verlauf sind; `renderLog` nähme sie weg. */
+  renderNotice(): void {
+    for (const el of this.noticeEls) el.remove();
+    const n = this.plugin.lastNotice, handoff = this.plugin.handoffLine;
+    this.noticeEls = [...(n === null ? [] : [n]), ...(handoff === null ? [] : [{ kind: "neutral", text: handoff }])]
+      .map((line) => this.logEl.createDiv({ cls: line.kind === "error" ? "koda-msg koda-error" : "koda-msg koda-notice", text: line.text }));
     this.logEl.scrollTo({ top: this.logEl.scrollHeight });
   }
 
@@ -650,11 +674,7 @@ export class KodaView extends ItemView {
         d.createEl("pre", { text: m.content });
       }
     }
-    if (this.plugin.lastNotice !== null) {
-      const cls = this.plugin.lastNotice.kind === "error" ? "koda-msg koda-error" : "koda-msg koda-notice";
-      this.logEl.createDiv({ cls, text: this.plugin.lastNotice.text });
-    }
-    this.logEl.scrollTo({ top: this.logEl.scrollHeight });
+    this.renderNotice();
     // Markdown-Rendering ist asynchron: erst danach steht die endgueltige Hoehe fest.
     void Promise.all(pending).then(() => this.logEl.scrollTo({ top: this.logEl.scrollHeight }));
   }

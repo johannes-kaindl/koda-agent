@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/confirm-write.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isAgentLibraryProtected } from "../../../kit/agent-library";
 import { Notice, type App } from "obsidian";
 import "../strings";
@@ -12,9 +12,11 @@ import { ARBEITEN_SUBFOLDER } from "../core/abilities/types";
 import { MEMORY_FILE, SKILLS_SUBFOLDER } from "../core/tools/write-policy";
 import { diffLines } from "../../../kit/diff";
 import { renderRedline, type RedlineSegment } from "../../../kit-obsidian/redline";
+import { changesInsideTag } from "../../../kit/quiet-decision";
 import { t } from "../../../kit/i18n";
 import type { ConfirmWritePort, DeleteRequest, MoveRequest, WriteFileRequest, WriteRequest, WriteVerdict } from "./vault-tools";
 import { normalizeVaultDir } from "../../../kit/vault-path";
+import { markedPath } from "../../../kit/marked-path";
 import { linksFollowMoves } from "../../../kit-obsidian/link-update-setting";
 
 /** Wie viele Notizen hierher verlinken, als Satz. Getrennt nach Vorgang, weil die Zahl
@@ -45,17 +47,52 @@ function pathPair(parent: HTMLElement, from: string, to: string): void {
  *  create/append zeigen den neuen Text, replace den Zeilen-Diff, move/delete die
  *  betroffenen Pfade und die Reichweite ueber die Backlinks.
  *  Esc/Wegklicken = Ablehnung (loest genau einmal auf). */
-export async function confirmWrite(app: App, req: WriteRequest, signal?: AbortSignal): Promise<boolean> {
+export async function confirmWrite(app: App, req: WriteRequest, signal?: AbortSignal): Promise<WriteVerdict> {
   const view = req.kind === "write" ? writeView(req) : req.kind === "move" ? moveView(app, req) : deleteView(req);
+  const folder = req.kind === "write" ? req.offerFolder : undefined;
   const answer = await askChoice(app, {
     title: view.title,
     render: view.render,
     cancelLabel: t("confirm.cancel"),
-    options: [{ value: "ok", label: view.ok, ...(view.destructive ? { destructive: true } : { cta: true }) }],
+    options: [
+      { value: "ok", label: view.ok, ...(view.destructive ? { destructive: true } : { cta: true }) },
+      ...(folder === undefined ? [] : [{ value: "folder", label: t("confirm.write.folder") }]),
+    ],
     // „Stopp“ während der Dialog offen steht: ablehnen und schließen, sonst schriebe ein späteres „Schreiben“ für einen beendeten Lauf.
     ...(signal === undefined ? {} : { signal }),
   });
-  return answer === "ok";
+  return answer === "folder" ? { ok: true, grantFolder: true } : answer === "ok";
+}
+
+/** EINE Freigabe für mehrere neue Notizen und Anhänge: je Eintrag ein Häkchen (vorbelegt), Pfad und Inhalt aufklappbar. Ergebnis: die Stellen der gewählten Einträge, `null` = abgelehnt. */
+export async function confirmBatch(app: App, items: readonly WriteFileRequest[], alsoFree: readonly string[] = [], signal?: AbortSignal): Promise<number[] | null> {
+  const chosen = new Set(items.map((_, i) => i));
+  const answer = await askChoice(app, {
+    title: t("confirm.batch.title", String(items.length)),
+    render: (contentEl) => {
+      // Was in diesem Aufruf ohne Rückfrage geschrieben wird (Koda-Ordner, freigegebene Ordner), steht sichtbar dabei.
+      if (alsoFree.length > 0) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.batch.free", alsoFree.map(markedPath).join(", ")) });
+      const list = contentEl.createDiv({ cls: "koda-preview" });
+      items.forEach((item, i) => {
+        const row = list.createDiv({ cls: "koda-batch-item" });
+        const head = row.createEl("label", { cls: "koda-batch-head" });
+        const box = head.createEl("input", { attr: { type: "checkbox" } });
+        box.checked = true;
+        box.addEventListener("change", () => { if (box.checked) chosen.add(i); else chosen.delete(i); });
+        head.createSpan({ cls: "koda-move-path", text: t("confirm.batch.item", item.mode, markedPath(item.path)) });
+        effectLine(row, item.effect);
+        if (item.hint !== undefined) row.createDiv({ cls: "koda-move-note", text: item.hint });
+        const details = row.createEl("details");
+        details.createEl("summary", { text: t("confirm.batch.content") });
+        details.createEl("pre", { text: item.newText });
+      });
+    },
+    cancelLabel: t("confirm.cancel"),
+    options: [{ value: "ok", label: t("confirm.batch.ok"), cta: true }],
+    ...(signal === undefined ? {} : { signal }),
+  });
+  // Nach „Stopp“ gibt auch ein gerade noch geklicktes „Schreiben“ nichts frei.
+  return answer === "ok" && signal?.aborted !== true ? [...chosen].sort((a, b) => a - b) : null;
 }
 
 interface ConfirmView { title: string; ok: string; destructive: boolean; render: (contentEl: HTMLElement) => void }
@@ -70,13 +107,15 @@ function effectLine(parent: HTMLElement, effect: string | undefined): void {
 
 function writeView(r: WriteFileRequest): ConfirmView {
   return {
-    title: t("confirm.title", r.mode, r.path),
+    title: t("confirm.title", r.mode, markedPath(r.path)),
     ok: t("confirm.write"),
     // replace ist destruktiv (ueberschreibt bestehenden Inhalt), create/append sind additiv.
     destructive: r.mode === "replace",
     render: (contentEl) => {
       // Invariante "Vorschau == geschriebener Inhalt".
       effectLine(contentEl, r.effect);
+      if (r.hint !== undefined) contentEl.createDiv({ cls: "koda-move-note", text: r.hint });
+      if (r.offerFolder !== undefined) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.write.folderHint", markedPath(r.offerFolder)) });
       const box = contentEl.createDiv({ cls: "koda-preview" });
       if (r.mode === "replace") {
         // Die Zeilen des Diffs als Segmente (Kit `renderRedline`, vorher eigene Farbflaechen): Loeschung durchgestrichen, Einfuegung
@@ -155,7 +194,7 @@ export interface WriteConfirmOptions {
   /** Das Abbruch-Signal des laufenden Laufs: nach „Stopp“ gibt keine Freigabe mehr frei, auch nicht aus einem noch offenen Dialog. */
   signal?: () => AbortSignal | undefined;
   /** Ersetzt den Ganz-oder-gar-nicht-Dialog (Tests). */
-  dialog?: (req: WriteRequest) => Promise<boolean>;
+  dialog?: (req: WriteRequest) => Promise<WriteVerdict>;
 }
 
 const MARKED = "als Änderungsmarken in die Notiz geschrieben, noch nicht angenommen: der Nutzer entscheidet jede Änderung dort";
@@ -167,13 +206,15 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
   const plain = o.dialog ?? ((req: WriteRequest) => confirmWrite(app, req, o.signal?.()));
   // Die Folge-Zeile der laufenden Anfrage steht über den Karten; Anfragen laufen nacheinander (ein Werkzeug zur Zeit).
   let effect: string | undefined;
+  let hint: string | undefined;
   let marked = false;
   const inNote: InNoteReview = async (request) => {
     if (o.inNote === undefined) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposalUnsaved };
     if (steersKoda(request.path, o.kodaFolder(), o.contextNotes(), o.libraryFolder?.() ?? null)) return { action: "fallback", reason: t("review.nothingInFolder") };
     if (request.scope?.kind === "file" && o.takeRevision?.(request.path) === true) {
       const revision = markRevision({ note: request.before, revised: request.after, path: request.path });
-      if (!revision.ok) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposal[revision.reason] };
+      const refused = revision.ok ? (changesInsideTag(revision.text) ? "active-content" : null) : revision.reason;
+      if (!revision.ok || refused !== null) return { action: "fallback", reason: resolveCriticReviewStrings({ lang: o.lang() }).proposal[refused ?? "active-content"] };
       marked = true;
       return { action: "apply", text: revision.text, feedback: [] };
     }
@@ -186,7 +227,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
     mode: () => o.mode(),
     inNote,
     open: (opts) => {
-      const notice = [effect === undefined || effect === "" ? undefined : `${t("confirm.effect")} ${effect}`, opts.notice].filter((x) => x !== undefined).join(" · ");
+      const notice = [effect === undefined || effect === "" ? undefined : `${t("confirm.effect")} ${effect}`, hint, opts.notice].filter((x) => x !== undefined).join(" · ");
       return open({ ...opts, strings: { lang: o.lang() }, ...(notice === "" ? {} : { notice }) });
     },
   });
@@ -194,6 +235,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
     // Nur Zeilenenden oder BOM verschieden: die Prüfung hätte nichts zu zeigen und gäbe ohne Rückfrage frei.
     if (req.kind !== "write" || req.mode !== "replace" || compareTexts(req.oldText, req.newText).sections.length === 0) return plain(req);
     effect = req.effect;
+    hint = req.hint;
     marked = false;
     const verdict = await hook({
       before: req.oldText, after: req.newText, path: req.path, label: req.path, savesBefore: true,
@@ -205,7 +247,7 @@ export function createWriteConfirm(app: App, o: WriteConfirmOptions): ConfirmWri
     if (verdict.action !== "apply") return { ok: false, ...(verdict.action === "revise" ? { revise: true } : {}), feedback };
     if (marked) {
       new Notice(resolveCriticReviewStrings({ lang: o.lang() }).writtenAsMarks(req.path));
-      return { ok: true, text: verdict.text, message: MARKED, feedback };
+      return { ok: true, text: verdict.text, marked: true, message: MARKED, feedback };
     }
     return { ok: true, text: verdict.text, ...(verdict.text === req.newText ? {} : { message: PARTIAL }), feedback };
   };

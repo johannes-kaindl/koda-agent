@@ -1,11 +1,13 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/abilities-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/abilities-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { AbilitiesVM } from "../core/abilities/panel-vm";
-import type { SkillMode } from "../core/abilities/types";
+import { SKILL_MODES, type OnOff, type SkillMode } from "../core/abilities/types";
+import type { BulkGroup } from "../core/abilities/resolve";
+import { buildSegmentedControl } from "../../../kit-obsidian/segmented-control";
 import type { HubPanel } from "../../../kit-obsidian/hub";
 import { collapsibleSection, type CollapsibleStorage } from "../../../kit-obsidian/collapsible";
 import { t } from "../../../kit/i18n";
-import { buildSkillSegment } from "./skill-segment";
+import { buildSkillSegment, skillModeLabel } from "./skill-segment";
 
 /** Schmaler Host-Vertrag (UI-STANDARD §4): das Panel kennt weder Plugin noch Ports. */
 export interface AbilitiesPanelHost {
@@ -18,6 +20,10 @@ export interface AbilitiesPanelHost {
   setSkillMode(name: string, mode: SkillMode): void;
   setToolOn(name: string, on: boolean): void;
   setProviderOn(id: string, on: boolean): void;
+  /** Alle Einträge einer Gruppe auf denselben Wert. */
+  setAll(group: BulkGroup, value: SkillMode | OnOff): void;
+  undoAll(): void;
+  revokeFolder(folder: string): void;
   sectionStorage(): CollapsibleStorage;
 }
 
@@ -110,9 +116,42 @@ export class AbilitiesPanel implements HubPanel<"abilities"> {
       roleSelect.addEventListener("change", () => { this.host.chooseRole(roleSelect.value === "" ? null : roleSelect.value); });
     }
 
+    // — Freigegebene Ordner: sichtbar, solange es welche gibt —
+    if (vm.grantedFolders.length > 0) {
+      body.createDiv({ cls: "koda-ab-hint", text: t("abilities.granted.title") });
+      for (const folder of vm.grantedFolders) {
+        const row = body.createDiv({ cls: "koda-ab-row koda-ab-grant" });
+        row.createSpan({ cls: "koda-ab-name", text: folder });
+        row.createEl("button", { cls: "koda-ab-revoke", text: t("abilities.granted.revoke"), attr: { "aria-label": t("abilities.granted.revokeAria", folder) } })
+          .addEventListener("click", () => { this.host.revokeFolder(folder); });
+      }
+    }
+
+    // — Alles auf einmal, mit Rückweg —
+    this.bulkOnOff(body, "alles", t("abilities.all.everything"), vm.all.alles);
+    if (vm.canUndo) {
+      const line = body.createDiv({ cls: "koda-ab-changes" });
+      line.createEl("button", { cls: "koda-ab-reset", text: t("abilities.all.undo") }).addEventListener("click", () => { this.host.undoAll(); });
+    }
+
     // — Skills —
     const skills = collapsibleSection(body, { title: t("abilities.section.skills"), defaultCollapsed: false, key: "ab-skills", storage: this.host.sectionStorage() });
     if (vm.skills.length === 0 && vm.failed.length === 0) skills.createDiv({ cls: "koda-empty", text: t("abilities.empty.skills") });
+    if (vm.skills.length > 0) {
+      const row = skills.createDiv({ cls: "koda-ab-row koda-ab-all" });
+      row.createSpan({ cls: "koda-ab-name", text: t("abilities.all.skills") });
+      buildSegmentedControl<SkillMode | "gemischt">(row, {
+        options: SKILL_MODES.map((mode) => ({ value: mode, label: skillModeLabel(mode) })),
+        value: vm.all.skills ?? "gemischt",
+        ariaLabel: t("abilities.all.aria", t("abilities.all.skills")),
+        onChange: (m) => { if (m !== "gemischt") this.host.setAll("skills", m); },
+        cls: "koda-seg",
+      });
+      // Die nötige Größe steht da, bevor „ganz“ für alle gewählt wird.
+      if (vm.allSkillChars > vm.budgetChars) {
+        skills.createDiv({ cls: "koda-ab-hint", text: t("abilities.all.full", formatK(vm.allSkillChars), formatK(vm.budgetChars)) });
+      }
+    }
     for (const s of vm.skills) {
       const row = skills.createDiv({ cls: "koda-ab-row" });
       this.dot(row, s.fromOverlay);
@@ -127,16 +166,20 @@ export class AbilitiesPanel implements HubPanel<"abilities"> {
 
     // — Werkzeuge · Koda —
     const tools = collapsibleSection(body, { title: t("abilities.section.tools"), defaultCollapsed: false, key: "ab-tools", storage: this.host.sectionStorage() });
+    if (vm.tools.length > 0) this.bulkOnOff(tools, "tools", t("abilities.all.tools"), vm.all.tools);
     for (const tool of vm.tools) {
       const row = tools.createDiv({ cls: "koda-ab-row" });
       this.dot(row, tool.fromOverlay);
       row.createSpan({ cls: "koda-ab-name", text: tool.name });
-      this.toggle(row, tool.name, tool.on, (on) => { this.host.setToolOn(tool.name, on); });
+      // Aus, weil write_note aus ist: ein Schalter wirkte hier nicht, also steht der Grund da.
+      if (tool.locked === true) row.createSpan({ cls: "koda-ab-hint", text: t("settings.tools.needsWriteNote") });
+      else this.toggle(row, tool.name, tool.on, (on) => { this.host.setToolOn(tool.name, on); });
     }
 
     // — Werkzeuge · Plugins —
     const providers = collapsibleSection(body, { title: t("abilities.section.providers"), defaultCollapsed: false, key: "ab-providers", storage: this.host.sectionStorage() });
     if (vm.providers.length === 0) providers.createDiv({ cls: "koda-empty", text: t("abilities.empty.providers") });
+    if (vm.providers.length > 0) this.bulkOnOff(providers, "providers", t("abilities.all.providers"), vm.all.providers);
     for (const p of vm.providers) {
       const row = providers.createDiv({ cls: "koda-ab-row" });
       this.dot(row, p.fromOverlay);
@@ -148,6 +191,19 @@ export class AbilitiesPanel implements HubPanel<"abilities"> {
     body.createDiv({
       cls: `koda-ab-footer${vm.pinnedChars > vm.budgetChars ? " is-warning" : ""}`,
       text: t("abilities.footer", formatK(vm.pinnedChars), formatK(vm.budgetChars)),
+    });
+  }
+
+  /** Zeile „alle“: aus · an; gemischt ist keine Stellung markiert. */
+  private bulkOnOff(parent: HTMLElement, group: BulkGroup, label: string, on: boolean | null): void {
+    const row = parent.createDiv({ cls: "koda-ab-row koda-ab-all" });
+    row.createSpan({ cls: "koda-ab-name", text: label });
+    buildSegmentedControl<OnOff | "gemischt">(row, {
+      options: [{ value: "aus", label: t("abilities.toggle.off") }, { value: "an", label: t("abilities.toggle.on") }],
+      value: on === null ? "gemischt" : on ? "an" : "aus",
+      ariaLabel: t("abilities.all.aria", label),
+      onChange: (v) => { if (v !== "gemischt") this.host.setAll(group, v); },
+      cls: "koda-seg",
     });
   }
 

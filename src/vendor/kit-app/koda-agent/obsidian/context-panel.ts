@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { ContextMode, ContextSource } from "../core/context/types";
 import type { PanelViewModel } from "../core/context/panel-vm";
@@ -22,7 +22,7 @@ export interface TurnChange {
 export interface ContextPanelHost {
   mode(): ContextMode;
   setMode(m: ContextMode): void;
-  /** Ist vault-rag da? Bestimmt, ob der Modus Vault im Dropdown waehlbar ist. */
+  /** Ist vault-rag da, oder wartet es nur auf seine Einstellungen? Bestimmt, ob der Modus Vault im Dropdown waehlbar ist. */
   vaultAvailable(): boolean;
   viewModel(): Promise<PanelViewModel>;
   toggle(source: ContextSource, path: string): void;

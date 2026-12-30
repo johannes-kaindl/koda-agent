@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -16,6 +16,7 @@
 // Merksatz fuer den naechsten Sonderweg: eine Ausnahme verfaellt nicht mit ihrem Grund.
 // Wer eine deklariert, nennt die Bedingung, unter der sie endet (UI-STANDARD §1a).
 
+import { adoptProfileSettingName, applyAdoptProfileSetting, canAdoptProfile, type AdoptProfileOptions } from "../../../kit-obsidian/adopt-profile";
 import {
   Notice,
   PluginSettingTab,
@@ -90,6 +91,12 @@ import { resolveLlmConnectionStrings } from "../../../kit-obsidian/llm-connectio
 
 /** Sprache der Kit-Texte: die des Plugins (folgt Obsidian). */
 const lang = (): "de" | "en" => (getLang() === "de" ? "de" : "en");
+
+/** Hinweis unter einer Endpunkt-Zeile, deren Schlüssel nicht mitgeht (für einen anderen Server eingegeben, auf diesem Gerät nicht da): Wortlaut des Kits. */
+function keyNoteTexts(): Pick<EndpointListStrings, "secretHeld" | "secretHeldDesc" | "secretAllowHere" | "secretMissing" | "secretMissingDesc"> {
+  const { secretHeld, secretHeldDesc, secretAllowHere, secretMissing, secretMissingDesc } = resolveLlmConnectionStrings({ lang: lang() }).endpointList;
+  return { secretHeld, secretHeldDesc, secretAllowHere, secretMissing, secretMissingDesc };
+}
 
 /** „Keine“ plus die Rollen; eine eingestellte, gerade fehlende bleibt wählbar, statt still zu verschwinden. */
 function roleOptions(names: readonly string[], current: string): Record<string, string> {
@@ -310,8 +317,13 @@ export class KodaSettingsTab extends PluginSettingTab {
         items: [
           {
             name: t("settings.contextWindow"),
-            desc: t("settings.contextWindow.desc"),
+            desc: this.contextWindowDesc(),
             control: { type: "number", key: "contextWindowTokens" },
+          },
+          {
+            name: adoptProfileSettingName(getLang()),
+            visible: () => canAdoptProfile(this.adoptOptions()),
+            render: (setting: Setting) => { applyAdoptProfileSetting(setting, this.adoptOptions()); },
           },
           {
             name: t("settings.compactAt"),
@@ -475,16 +487,18 @@ export class KodaSettingsTab extends PluginSettingTab {
 
   /** Endpunkte: ist der LLM Endpoint Manager installiert, steht davor der Schalter „vom Manager nehmen“ (Opt-in,
    *  Default aus); an → der Manager-Abschnitt des Kits (Endpunkt, Modell, Import), sonst die lokale Liste. Ohne
-   *  Manager sieht der Nutzer genau das, was er vor dem Schalter sah. */
+   *  Manager sieht der Nutzer genau das, was er vor dem Schalter sah, dazu mit einer Wahl am Manager den Hinweis des Kits:
+   *  Sie sperrt die Liste, bis er sie verwirft oder den Manager einschaltet. */
   private renderEndpointSource(setting: Setting): void {
     const host = settingBodyHost(setting);
-    if (findEndpointManager(this.app) === null) { this.renderEndpointList(host); return; }
-    new Setting(host)
-      .setName(t("settings.source.useManager"))
-      .setDesc(t("settings.source.useManager.desc"))
-      .addToggle((tg) => tg.setValue(this.koda.settings.useEndpointManager).onChange((v) => {
-        void this.setControlValue("useEndpointManager", v).then(() => { this.refreshUi(); });
-      }));
+    if (findEndpointManager(this.app) !== null) {
+      new Setting(host)
+        .setName(t("settings.source.useManager"))
+        .setDesc(t("settings.source.useManager.desc"))
+        .addToggle((tg) => tg.setValue(this.koda.settings.useEndpointManager).onChange((v) => {
+          void this.setControlValue("useEndpointManager", v).then(() => { this.refreshUi(); });
+        }));
+    }
     if (!this.koda.settings.useEndpointManager) { this.renderEndpointList(host); return; }
     buildEndpointSourceSection({
       app: this.app,
@@ -492,6 +506,7 @@ export class KodaSettingsTab extends PluginSettingTab {
       capability: "chat",
       transports: ["http", "anthropic"],
       caller: "koda-agent",
+      strictChoice: true,
       choice: () => this.koda.settings.choice,
       setChoice: async (c) => {
         this.koda.settings = validateKodaSettings({ ...this.koda.settings, choice: c });
@@ -507,7 +522,9 @@ export class KodaSettingsTab extends PluginSettingTab {
 
   private sourceStrings(): EndpointSourceSectionStrings {
     const e = this.endpointStrings();
+    const { choiceGone, choiceNoManager, discardChoice } = resolveLlmConnectionStrings({ lang: getLang() }).endpointSource;
     return {
+      choiceGone, choiceNoManager, discardChoice,
       managed: t("settings.source.managed"),
       managedDesc: t("settings.source.managedDesc"),
       openManager: t("settings.source.openManager"),
@@ -569,6 +586,27 @@ export class KodaSettingsTab extends PluginSettingTab {
       app: this.app,
       pluginId: this.koda.manifest.id,
     });
+  }
+
+  /** Die feste Beschreibung, dazu woher das Fenster des aktuellen Modells gerade kommt, wenn nicht aus diesem Feld. */
+  private contextWindowDesc(): string {
+    const base = t("settings.contextWindow.desc");
+    const now = this.koda.contextWindow();
+    if (now.from === "setting") return base;
+    const tokens = String(now.tokens);
+    return `${base} ${now.from === "profile" ? t("settings.contextWindow.fromProfile", tokens, this.koda.modelProfile()?.name ?? "") : t("settings.contextWindow.fromServer", tokens)}`;
+  }
+
+  /** „Ins Modellprofil übernehmen“: ein selbst gesetztes Kontextfenster und eine eingeschaltete, gewählte Denkstufe. */
+  private adoptOptions(): AdoptProfileOptions {
+    return {
+      app: this.app, lang: getLang(), models: () => (this.koda.sentModel() === "" ? [] : this.koda.profileModelNames()),
+      values: () => {
+        const s = this.koda.settings;
+        // Nur eine gewählte Stufe: „Denken aus“ ist Kodas Vorgabe und würde über das Profil jedem anderen Plugin das Denken dieses Modells abschalten.
+        return { ...(s.contextWindowTokens === DEFAULT_SETTINGS.contextWindowTokens ? {} : { contextWindow: s.contextWindowTokens }), ...(!s.suppressThinking && s.thinkingLevel !== null ? { thinking: s.thinkingLevel } : {}) };
+      },
+    };
   }
 
   /** Client GENAU dieser Zeile. `probe()` traegt zusaetzlich Kodas Kontextfenster-Uebernahme:
@@ -655,6 +693,7 @@ export class KodaSettingsTab extends PluginSettingTab {
       secretChange: t("settings.endpoints.secretChange"),
       secretClear: t("settings.endpoints.secretClear"),
       secretUnavailable: t("settings.endpoints.secretUnavailable"),
+      ...keyNoteTexts(),
     };
   }
 

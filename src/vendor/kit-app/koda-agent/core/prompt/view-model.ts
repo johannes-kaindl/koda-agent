@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/prompt/view-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/prompt/view-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { DEFAULT_RULES, checkRules, effectiveRules, type RuleWarning } from "./rules";
 import { activeReadingTools, availableReadingTools } from "./effective";
 import { toolDefs } from "../tools/defs";
@@ -47,7 +47,7 @@ export interface ToolRowModel {
   enabled: boolean;
   unavailable: boolean;
   /** Was fehlt, wenn `unavailable`: benennt den Hinweis neben dem Namen. */
-  needs: "image-read" | "image-gen" | "plugin-missing" | null;
+  needs: "image-read" | "image-gen" | "plugin-missing" | "write-note" | null;
 }
 
 export function toolRows(
@@ -64,12 +64,13 @@ export function toolRows(
     const needs: ToolRowModel["needs"] =
       d.name === "read_image" && !images.read ? "image-read"
         : d.name === "generate_image" && !images.generate ? "image-gen"
-          : null;
+          : d.name === "write_notes" && aus.has("write_note") ? "write-note"
+            : null;
     return {
       name: d.name,
       placeholder: d.description,
       own: s.toolDescriptions[d.name] ?? "",
-      enabled: !aus.has(d.name),
+      enabled: !aus.has(d.name) && needs !== "write-note",
       unavailable: needs !== null,
       needs,
     };

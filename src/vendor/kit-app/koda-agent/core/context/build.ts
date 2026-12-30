@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die einzige Stelle, an der ein Volltext-Block entsteht. Pure — alles Aeussere kommt
  * ueber Ports herein.
  *
@@ -8,8 +8,8 @@
 import type { ContentPort, LinkPort, WorkspaceSnapshot } from "./ports";
 import type { ContextAttachment } from "./types";
 import { collectCandidates } from "./candidates";
-import { allocateBudget, type LoadedCandidate } from "./select";
-import { renderFullContext, headerLine, cutMessage, type RenderExtras } from "./render";
+import { allocateBudget, isLinkedSource, MAX_LINKED_NOTES, type LoadedCandidate } from "./select";
+import { renderFullContext, headerLine, cutMessage, moreLinkedMessage, type RenderExtras } from "./render";
 import { basePaths, renderTables, type BaseSnapshot } from "./bases";
 import { itemKey, type SelectionKey } from "./selection";
 import { NO_HITS, semanticNotice, type SemanticHits } from "./semantic";
@@ -65,15 +65,31 @@ export async function buildFullContext(opts: BuildOptions): Promise<ContextAttac
   const notice = opts.mode === "vault" && hits.kind === "failed" ? semanticNotice(hits.reason, opts.lang) : undefined;
 
   const geladen: LoadedCandidate[] = [];
+  let verlinkt = 0;
+  let weitere = 0;
   for (const c of kandidaten) {
+    const linked = isLinkedSource(c.source);
+    if (linked && verlinkt >= MAX_LINKED_NOTES) { weitere++; continue; }
     const text = await opts.content.read(c.path);
     if (text === null) continue;
+    if (linked) {
+      // Eine leere Notiz belegt keinen der Plätze: sie hätte nichts zu zeigen.
+      if (text.trim() === "") { weitere++; continue; }
+      verlinkt++;
+    }
     geladen.push({ ...c, content: text });
   }
 
-  const overhead = geladen.reduce((sum, c) => sum + overheadFor(c, opts.lang), 0) + (notice?.length ?? 0) + 1;
+  // Die Restzeile zählt mit; ihre größtmögliche Länge ist die mit allen Kandidaten.
+  const restPlatz = weitere > 0 || verlinkt > 0 ? moreLinkedMessage(kandidaten.length, opts.lang).length + 2 : 0;
+  const overhead = geladen.reduce((sum, c) => sum + overheadFor(c, opts.lang), 0) + (notice?.length ?? 0) + 1 + restPlatz;
   const inhaltsBudget = Math.max(0, opts.budget - overhead - tabellen.used);
   const extras: RenderExtras = { extraBlocks: tabellen.blocks, extraItems: tabellen.items };
   if (notice !== undefined) extras.notice = notice;
-  return renderFullContext(allocateBudget(geladen, inhaltsBudget), opts.mode, opts.lang, extras);
+  // Reicht das Budget nicht einmal für ein Zeichen, zählt die verlinkte Notiz zum Rest statt als leere Zeile zu erscheinen.
+  const zugeteilt = allocateBudget(geladen, inhaltsBudget);
+  const sichtbar = zugeteilt.filter((e) => !(isLinkedSource(e.source) && e.shown === ""));
+  weitere += zugeteilt.length - sichtbar.length;
+  if (weitere > 0) extras.moreLinked = weitere;
+  return renderFullContext(sichtbar, opts.mode, opts.lang, extras);
 }

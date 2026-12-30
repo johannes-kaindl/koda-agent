@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/obsidian/agent-library.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/obsidian/agent-library.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Liest Rollen und Skills der gemeinsamen Sammlung aus dem Vault (`pure/agent-library` trägt Ordner, Format und Schutz). */
 import type { App, TFile } from "obsidian";
 import {
@@ -33,9 +33,11 @@ export async function readAgentLibrary(app: App, folder: string, options: { tran
       if (raw === null) continue;
       const r = parseRole(role, raw);
       if (r.ok) {
-        out.roles.push(r.role);
+        // Derselbe Name zweimal (Ordner nur in Groß/klein verschieden): Es gilt die erste eingeschaltete Datei, sonst die erste.
         const key = r.role.name.toLowerCase();
-        if (!out.rolePaths.has(key)) out.rolePaths.set(key, file.path);
+        const enabledBefore = out.roles.some((o) => o.enabled && o.name.toLowerCase() === key);
+        if (!out.rolePaths.has(key) || (r.role.enabled && !enabledBefore)) out.rolePaths.set(key, file.path);
+        out.roles.push(r.role);
       }
       else out.failed.push({ kind: "role", name: r.name, reason: r.reason });
       continue;

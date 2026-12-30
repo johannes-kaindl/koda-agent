@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/tools/list.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // list.ts — deterministisches Ordner-Listing. Rein: kein obsidian-Import (check:pure).
 //
 // Warum es dieses Werkzeug gibt: gemessen am 2026-08-13 liess Koda die teuren
@@ -118,6 +118,8 @@ function notesWord(n: number): string {
  *  stehen nicht mitgelistete Unterordner schon in der Kopfzeile. */
 export function formatListResult(args: {
   folder: string; recursive: boolean; total: number; rows: NoteRow[];
+  /** So viele Treffer liegen vor der ersten gezeigten Zeile (nächste Seite einer gekappten Liste). */
+  offset?: number;
   subfolders?: Subfolder[]; subfolderMax?: number;
   /** Ordnerbaum (`depth` >= 2): ersetzt die Unterordner-Zeile bzw. „Ordner ohne Notiz". */
   tree?: TreeBlock;
@@ -126,14 +128,15 @@ export function formatListResult(args: {
   /** Lesbare Fassung des `where`-Filters. Gesetzt heißt: `total` zählt die gefilterte Menge. */
   filter?: string;
 }): string {
-  const { folder, recursive, total, rows, subfolders = [], subfolderMax = Infinity, tree, others = [], filter } = args;
+  const { folder, recursive, total, rows, subfolders = [], subfolderMax = Infinity, tree, others = [], filter, offset = 0 } = args;
   const where = folder === "" ? "in der Vault-Wurzel" : `in "${folder}"`;
   const folderNotes = rows.filter((r) => isFolderNote(r.path)).length;
   // Die Zahl steht im Kopf UND die Zeile traegt die Markierung. Das ist bewusst doppelt:
   // dasselbe Prinzip wie die Kappungswarnung — wer zaehlt, soll nicht erst am Ende merken,
   // dass eine Zeile keine Inhaltsnotiz war.
   const note = folderNotes === 0 ? "" : ` (davon ${folderNotes} Ordnernotiz${folderNotes === 1 ? "" : "en"})`;
-  let head = `${rows.length} von ${total} Notizen ${where}${recursive ? " (rekursiv)" : ""}${note}`;
+  const from = offset > 0 ? `, ab Nr. ${offset + 1}` : "";
+  let head = `${rows.length} von ${total} Notizen ${where}${recursive ? " (rekursiv)" : ""}${note}${from}`;
   let folderLine = "";
   if (subfolders.length > 0) {
     const { shown, rest: more } = summarizeList(subfolders, Math.max(1, subfolderMax)); // mindestens einer
@@ -171,12 +174,14 @@ export function formatListResult(args: {
   // ist, sonst stuende dessen Warnung mitten im Ergebnis, nach einer vollstaendig aussehenden
   // Kopfzeile.
   const warnings: string[] = [];
-  if (rows.length < total) {
+  const shownTo = offset + rows.length;
+  if (shownTo < total) {
     const hint = recursive
-      ? "Grenze den Ordner ein oder setze recursive:false"
-      : "Grenze den Ordner ein";
-    warnings.push(`⚠ UNVOLLSTÄNDIG: ${total} Notizen gefunden, ${rows.length} gezeigt. ${hint}, bevor du über Vollständigkeit sprichst.`);
+      ? "Grenze sonst den Ordner ein oder setze recursive:false"
+      : "Grenze sonst den Ordner ein";
+    warnings.push(`⚠ UNVOLLSTÄNDIG: ${total} Notizen gefunden, ${rows.length} gezeigt. Die nächsten mit offset:${shownTo}. ${hint}; vorher nicht über Vollständigkeit sprechen.`);
   }
+  if (offset > 0 && offset >= total) warnings.push(`⚠ offset ${offset} liegt hinter dem Ende: ${total} Notizen gefunden. Kleiner ansetzen.`);
   if (tree?.warning) warnings.push(tree.warning);
   return warnings.length === 0 ? body : `${warnings.join("\n")}\n\n${body}`;
 }

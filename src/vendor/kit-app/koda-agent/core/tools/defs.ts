@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/tools/defs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/tools/defs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { mountProviderTools, type MountedTools, type ProviderOffer } from "../../../../kit/tool-provider";
 
 export interface ToolDef {
@@ -39,6 +39,7 @@ export const TOOL_DEFS: ToolDef[] = [
       properties: {
         folder: { type: "string", description: "Vault-relative folder, e.g. Projekt/_Tasks. Empty string means the vault root." },
         recursive: { type: "boolean", description: "Include subfolders. Default false." },
+        offset: { type: "integer", description: "Skip this many matching notes. A capped result names the value for the next page." },
         depth: {
           type: "integer",
           description: "Show the folder tree this many levels deep (folders only, each with its note count, empty folders included). Default 1 = only the direct subfolders. Try 2 or 3 first; a capped tree says so in the first line.",
@@ -140,6 +141,31 @@ export const TOOL_DEFS: ToolDef[] = [
     },
   },
   {
+    name: "write_notes",
+    description:
+      "Create or append to several Markdown notes in one call, with ONE approval for all of them. Use this instead of repeated write_note calls. The user sees one list and can deselect single notes. "
+      + "Only create and append; replace a note with write_note. The result reports every note with its path and frontmatter, or why it was not written.",
+    parameters: {
+      type: "object",
+      properties: {
+        notes: {
+          type: "array",
+          description: "Up to 50 notes",
+          items: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Vault-relative path ending in .md" },
+              content: { type: "string", description: "Markdown content to write" },
+              mode: { type: "string", description: "One of create, append" },
+            },
+            required: ["path", "content", "mode"],
+          },
+        },
+      },
+      required: ["notes"],
+    },
+  },
+  {
     name: "move_note",
     description:
       "Move or rename a Markdown note. Obsidian updates the wikilinks in every note that "
@@ -209,6 +235,12 @@ export const TOOL_DEFS: ToolDef[] = [
 ];
 
 /** Werkzeuge, die nichts ändern: nach ihnen darf ein Modellaufruf noch wiederholt werden (code-kit `AgentRecovery.isReadOnly`). Alles andere, auch jedes fremde Anbieter-Werkzeug, zählt als Schreiben. */
+/** true: das angebotene Werkzeug dieses Namens verlangt kein Argument (manche Server schicken dann gar keinen Argument-Text). */
+export function takesNoArguments(defs: readonly ToolDef[], name: string): boolean {
+  const required = defs.find((d) => d.name === name)?.parameters.required;
+  return defs.some((d) => d.name === name) && (!Array.isArray(required) || required.length === 0);
+}
+
 export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set(["search_notes", "read_note", "list_notes", "get_workspace", "get_datetime", "load_skill", "read_image"]);
 
 export function toWireTools(defs: ToolDef[]): unknown[] {

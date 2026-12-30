@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/agent/loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { type ChatMessage, type LogEntry, type ToolOutcome, type ToolRunner } from "./types";
 import type { LlmResult } from "../../obsidian/KodaChatClient";
 import type { ToolResultRule } from "./compaction/project";
@@ -57,6 +57,8 @@ export interface AgentDeps {
   /** true: JSON-Tool-Objekte im Antworttext werden als Tool-Call behandelt
    *  (Vorgabe aus, Messung in koda-agent `docs/internal/measurements.md`). */
   textFallback: boolean;
+  /** true: das Werkzeug hat kein Pflichtfeld, ein leerer Argument-Text läuft mit `{}` (code-kit `agent-loop`). */
+  emptyArgumentsOk?: (name: string) => boolean;
   /** Fehlt: keine Verdichtung (Bestandsverhalten, alte Tests). */
   compaction?: CompactionDeps;
   /** Rueckfall fuer Bilder: liest ein Bild per Texterkennung. Fehlt er (kein OCR-Anbieter),
@@ -90,6 +92,7 @@ export async function runAgent(
     tools: deps.tools,
     maxRounds: deps.maxRounds,
     textFallback: deps.textFallback,
+    ...(deps.emptyArgumentsOk !== undefined ? { emptyArgumentsOk: deps.emptyArgumentsOk } : {}),
     texts: KODA_AGENT_TEXTS,
     compactionTexts: kodaCompactionTexts(c?.lang),
     ...(deps.roundLimitText !== undefined ? { roundLimitText: deps.roundLimitText } : {}),

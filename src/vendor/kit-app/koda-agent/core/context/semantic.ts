@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/semantic.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/semantic.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Semantische Kandidaten aus vault-rag — Treffer zur Frage (Modus Vault) und Nachbarn der
  * aktiven Notiz (Modus Notiz). Pure: die API kommt als Port herein (`readPluginApi` mit `isVaultRetrievalApi` im
  * Adapter liefert sie oder null).
@@ -16,7 +16,7 @@ import type { ContextMode } from "./types";
 // uebernommen aus vault-rag/src/context_panel.ts:10 (MIN_QUERY), 2026-09-18
 export const MIN_QUERY_CHARS = 3;
 
-export type SemanticFailure = "absent" | "no-index" | "offline" | "paused" | "not-indexed" | "error";
+export type SemanticFailure = "absent" | "waiting" | "no-index" | "offline" | "paused" | "not-indexed" | "error";
 export type SemanticHits =
   | { kind: "none" }
   | { kind: "ok"; paths: string[] }
@@ -29,6 +29,8 @@ export interface SemanticRequest {
   query: string;
   activePath: string | null;
   k: number;
+  /** Das Plugin ist eingeschaltet, kann aber seine Einstellungen nicht lesen (`pluginWaits`): Eine fehlende API heißt dann nicht „fehlt oder ist deaktiviert“. */
+  waits?: boolean;
 }
 
 export async function fetchSemanticHits(api: VaultRetrievalReadApi | null, req: SemanticRequest): Promise<SemanticHits> {
@@ -37,7 +39,7 @@ export async function fetchSemanticHits(api: VaultRetrievalReadApi | null, req: 
   if (req.mode === "vault") {
     const q = req.query.trim();
     if (q.length < MIN_QUERY_CHARS) return NO_HITS;
-    if (api === null) return { kind: "failed", reason: "absent" };
+    if (api === null) return { kind: "failed", reason: req.waits === true ? "waiting" : "absent" };
     try {
       const res = await api.search(q, { k: req.k });
       return res.ok ? { kind: "ok", paths: res.hits.map((h) => h.path) } : { kind: "failed", reason: res.reason };
@@ -64,6 +66,7 @@ const NOTICE = {
   de: {
     head: "Vault-Suche nicht verfügbar",
     absent: "das Plugin vault-rag fehlt oder ist deaktiviert",
+    waiting: "vault-rag ist eingeschaltet, seine Einstellungsdatei ist aber nicht lesbar",
     "no-index": "vault-rag hat keinen Index geladen",
     offline: "der Embedding-Endpunkt von vault-rag ist nicht erreichbar",
     paused: "vault-rag hat die semantische Suche pausiert",
@@ -73,6 +76,7 @@ const NOTICE = {
   en: {
     head: "Vault search unavailable",
     absent: "the vault-rag plugin is missing or disabled",
+    waiting: "vault-rag is turned on, but its settings file cannot be read",
     "no-index": "vault-rag has no index loaded",
     offline: "vault-rag's embedding endpoint is not reachable",
     paused: "vault-rag has paused semantic search",

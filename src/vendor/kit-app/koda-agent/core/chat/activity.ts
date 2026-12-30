@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/chat/activity.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was Koda gerade tut — als Zustand, nicht als Ja/Nein.
  *
  * Anlass (Quicktask Johannes): „Wenn Koda aktiv ist, ohne etwas zu schreiben, dann weiss man
@@ -88,8 +88,22 @@ function argFor(fields: Record<string, string>, name: string, rawArgs: string): 
   }
 }
 
+/** Die Pfade eines `write_notes`-Aufrufs; unlesbar oder leer → `null`. */
+function notePaths(rawArgs: string): string[] | null {
+  try {
+    const notes = (JSON.parse(rawArgs) as { notes?: unknown } | null)?.notes;
+    if (!Array.isArray(notes)) return null;
+    const paths = notes.map((n: unknown) => (typeof n === "object" && n !== null ? (n as { path?: unknown }).path : null)).filter((p): p is string => typeof p === "string" && p !== "");
+    return paths.length === 0 ? null : paths;
+  } catch {
+    return null;
+  }
+}
+
 function toolActivity(name: string, rawArgs: string): Activity {
   if (name === "save_memory") return { busy: true, labelKey: "activity.tool.save_memory", labelArg: "" };
+  const many = name === "write_notes" ? notePaths(rawArgs) : null;
+  if (many !== null) return { busy: true, labelKey: "activity.tool.write_notes", labelArg: String(many.length) };
   const arg = argFor(ARG_FIELD, name, rawArgs);
   if (arg === null || !KNOWN_TOOLS.has(name)) {
     return { busy: true, labelKey: "activity.tool.generic", labelArg: shorten(name) };
@@ -100,7 +114,8 @@ function toolActivity(name: string, rawArgs: string): Activity {
 /** Die Zeile eines Werkzeugschritts im Verlauf: Ausgang, Werkzeug, Ziel aus dem Aufruf. Das Ergebnis selbst steht bewusst nicht darin:
  *  es ist der Text fürs Modell und immer deutsch (`core/agent/texts.ts`), in englischer Oberfläche stand sonst ein deutscher Satz im Chat. Aufgeklappt bleibt es unverändert lesbar. */
 export function toolStepLine(name: string, rawArgs: string, result: string): string {
-  const target = argFor(STEP_FIELD, name, rawArgs);
+  const many = name === "write_notes" ? notePaths(rawArgs) : null;
+  const target = many !== null ? shorten(many.join(", ")) : argFor(STEP_FIELD, name, rawArgs);
   return `${result.startsWith("ERROR: ") ? "✗" : "✓"} ${name}${target === null ? "" : `: ${target}`}`;
 }
 

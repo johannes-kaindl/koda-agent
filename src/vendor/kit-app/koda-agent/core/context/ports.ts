@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Vertraege zwischen Kern und Obsidian-Adapter (Spec E3). Pure: nur Typen. */
 
 export interface ActiveNote {
@@ -24,22 +24,39 @@ export interface WorkspacePort {
   linesAround(radius: number): { from: number; lines: string[] } | null;
 }
 
+/** Was in der Notiz vor und hinter einer Stelle steht (`\n`). */
+export interface TextAround { before: string; after: string }
+
+/** `old`: die Markierung, die ersetzt werden soll; steht dort inzwischen etwas anderes, wird nichts geschrieben. */
+export type EditorWriteMode = { mode: "insert_at_cursor" } | { mode: "replace_selection"; old: string };
+
+/** `after`: der Text der ganzen Notiz direkt nach dem Schreiben. */
+export type EditorWrite =
+  | { kind: "written"; after: string }
+  /** Steht im Editor, aber nicht auf der Platte. */
+  | { kind: "unsaved"; after: string }
+  /** Nichts geschrieben: In dem Bereich, in dem der Nutzer arbeitet, steht diese Notiz nicht (mehr) zum Bearbeiten. */
+  | { kind: "moved" }
+  /** Nichts geschrieben: Markiert ist inzwischen etwas anderes. */
+  | { kind: "selection" }
+  /** `wrote`: Im Editor hat sich etwas geändert, aber nicht wie geplant. */
+  | { kind: "failed"; why: string; wrote: boolean };
+
 /** Der Editor, in dem der Nutzer arbeitet — fuer `edit_active_note`. Jede Methode liest
  *  FRISCH: zwischen Aufruf und Bestaetigung kann der Nutzer die Notiz gewechselt haben. */
 export interface EditorPort {
   path(): string | null;
   selection(): string;
-  replaceSelection(text: string): void;
-  insertAtCursor(text: string): void;
+  /** Schreibt in genau die Ansicht, in der `path` gerade offen ist, und sichert sie. Wartet vorher, bis dort nichts mehr geladen oder gesichert wird: Während Obsidian eine andere Notiz öffnet, nennt
+   *  `path()` noch die alte, und was dann in den Editor geht, ist weg oder steht im Text der falschen Notiz. Eingefügt wird an der Schreibmarke, bei einer Markierung an ihrem Ende.
+   *  `textAt` nennt den Text im selben Zug, mit dem, was dann daneben steht, und darf mehrmals laufen; geschrieben wird, was der letzte Aufruf ergab. */
+  write(path: string, how: EditorWriteMode, textAt: (around: TextAround) => string): Promise<EditorWrite>;
   /** Sichert die Notiz vor einem Schreiben in den Editor; `done` danach mit dem Stand direkt nach dem Schreiben (`null`: nichts geschrieben; ohne Angabe zählt die Platte). Wirft, wenn nicht gesichert werden kann. */
   secure?(path: string): Promise<{ done(written?: string | null): Promise<void> }>;
-  /** Wartet, bis in der Ansicht nichts mehr geladen oder gesichert wird, und sagt, ob dort `path` fertig steht. Danach OHNE weiteres `await` prüfen und schreiben: Während Obsidian eine andere Notiz öffnet,
-   *  nennt `path()` noch die alte, und was dann in den Editor geht, ist weg oder steht im Text der falschen Notiz. */
-  settled?(path: string): Promise<boolean>;
   /** Zeigt die Ansicht die Leseansicht? Ihr Editor ist verborgen; was hineingeschrieben wird, verschwindet ohne Fehler. */
   reading?(): boolean;
-  /** Der Text der ganzen Notiz im Editor, frisch. */
-  noteText?(): string;
+  /** Was vor und hinter der Markierung steht, bei `cursor` vor und hinter der Schreibmarke. */
+  around?(at: "selection" | "cursor"): TextAround;
   /** Die Markierung als Stelle in der Notiz (Editorform, `\n`), für die Prüfung in der Notiz; `null` ohne Markierung. */
   noteScope?(): { kind: "selection"; note: string; from: number; to: number } | null;
 }

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.145.0, src/ts/pure/agent-compaction.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.152.0, src/ts/pure/agent-compaction.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Two-stage compaction of an agent history (`agent-messages`). Origin: `core/agent/compaction/*` of the koda-agent app
  *  (Welle 48, stage 5, E24).
  *
@@ -21,6 +21,7 @@ import { isCompactionRecord, toAgentWireMessages, type AgentContext, type AgentL
 import { fnv1a32Hex } from "./fnv1a";
 import { formatBytes } from "./format-bytes";
 import { estimateTokens } from "./model-context";
+import { nonEmptyUntrimmed, tryParseJson } from "./read-value";
 
 /** Below this length a stub saves nothing; error results (`ERROR: …`) stay. */
 export const STUB_MIN_CHARS = 160;
@@ -162,16 +163,12 @@ interface Slot<C extends AgentContext> {
 }
 
 function coreArgument(args: string, keys: readonly string[]): string | null {
-  try {
-    const parsed: unknown = JSON.parse(args);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const rec = parsed as Record<string, unknown>;
-    for (const key of keys) {
-      const v = rec[key];
-      if (typeof v === "string" && v !== "") return v;
-    }
-  } catch {
-    // no JSON: stub without argument
+  const parsed = tryParseJson(args); // no JSON: stub without argument
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const rec = parsed as Record<string, unknown>;
+  for (const key of keys) {
+    const v = nonEmptyUntrimmed(rec[key]);
+    if (v !== undefined) return v;
   }
   return null;
 }

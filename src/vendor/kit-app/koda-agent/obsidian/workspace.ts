@@ -1,8 +1,12 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/workspace.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { FileView, MarkdownView, type App, type Editor, type WorkspaceLeaf } from "obsidian";
 import { machineReadLines, machineReadRange, machineReadText } from "../../../kit/machine-read";
-import { noteSettled } from "../../../kit-obsidian/note-settled";
-import type { EditorPort, WorkspaceSnapshot } from "../core/context/ports";
+import { writeInView } from "../../../kit-obsidian/write-in-view";
+import { obsidianWritePorts } from "../../../kit-obsidian/write-ports";
+import { errorMessage } from "../../../kit/error-message";
+import type { EditorPort, TextAround, WorkspaceSnapshot } from "../core/context/ports";
+import { writeError } from "./note-writes";
+import { NothingWritten } from "./runs";
 
 /** Der Leaf, in dem der Nutzer arbeitet. NICHT `activeEditor` und NICHT `getActiveViewOfType`:
  *  aus der Seitenleiste heraus ist die aktive Ansicht Koda selbst, und `activeEditor` ist dann
@@ -75,24 +79,40 @@ export function linesAround(app: App, radius: number): { from: number; lines: st
   return { from: from + 1, lines: machineReadLines(editor.getValue(), from, to) };
 }
 
+function textAround(editor: Editor, at: "selection" | "cursor"): TextAround {
+  const text = editor.getValue().replace(/\r\n/g, "\n"), to = editor.posToOffset(editor.getCursor("to"));
+  return { before: text.slice(0, at === "cursor" ? to : editor.posToOffset(editor.getCursor("from"))), after: text.slice(to) };
+}
+
 /** Jede Methode liest den Editor FRISCH — `edit_active_note` prueft damit nach der
  *  Bestaetigung, ob Notiz und Markierung noch dieselben sind (Spec E5). */
 export function editorPort(app: App): EditorPort {
   return {
     path: () => markdownView(app)?.file?.path ?? null,
     selection: () => markdownView(app)?.editor.getSelection() ?? "",
-    replaceSelection: (text) => markdownView(app)?.editor.replaceSelection(text),
-    insertAtCursor: (text) => {
-      const editor = markdownView(app)?.editor;
-      if (editor !== undefined) editor.replaceRange(text, editor.getCursor("to"));
-    },
-    settled: async (path) => {
-      const view = markdownView(app);
-      // Zuletzt noch dieselbe Ansicht: Inzwischen kann ein anderer Bereich aktiv sein, der dieselbe Notiz gerade verlässt.
-      return view !== null && view.file !== null && view.file.path === path && (await noteSettled(app, view, view.file)) && markdownView(app) === view;
+    write: async (path, how, textAt) => {
+      const view = markdownView(app), file = view?.file ?? null;
+      if (view === null || file === null || file.path !== path) return { kind: "moved" };
+      const r = await writeInView<"written" | "moved" | "selection">(obsidianWritePorts(app), view, file, (editor) => {
+        // Inzwischen kann ein anderer Bereich aktiv sein.
+        if (markdownView(app) !== view) return { outcome: "moved", change: null };
+        const to = editor.getCursor("to");
+        if (how.mode === "insert_at_cursor") return { outcome: "written", change: { text: textAt(textAround(editor, "cursor")), from: to } };
+        if (editor.getSelection() !== how.old) return { outcome: "selection", change: null };
+        return { outcome: "written", change: { text: textAt(textAround(editor, "selection")), from: editor.getCursor("from"), to, select: "end" } };
+      });
+      if (r.kind === "switched") return { kind: "moved" };
+      if (r.kind === "error") {
+        const error = writeError(path, r.reason, r.error);
+        return { kind: "failed", why: errorMessage(error), wrote: !(error instanceof NothingWritten) };
+      }
+      return r.outcome === "written" ? { kind: r.persisted ? "written" : "unsaved", after: r.after } : { kind: r.outcome };
     },
     reading: () => markdownView(app)?.getMode() === "preview",
-    noteText: () => markdownView(app)?.editor.getValue() ?? "",
+    around: (at) => {
+      const editor = markdownView(app)?.editor;
+      return editor === undefined ? { before: "", after: "" } : textAround(editor, at);
+    },
     noteScope: () => {
       const editor = markdownView(app)?.editor;
       if (editor === undefined) return null;

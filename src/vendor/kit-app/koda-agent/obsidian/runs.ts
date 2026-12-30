@@ -1,9 +1,10 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/runs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/runs.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Der Stand vor jedem Schreiben des Agenten (Welle 42, Design Runde A, F2 und F5): jeder Schreibvorgang (anlegen, anhängen, ersetzen, verschieben, Papierkorb, Editor) ist ein eigener Lauf
  *  (Kit `run-snapshot`), den „Gesicherte Läufe“ und „Stände dieser Datei“ zurückholen. Das gilt auch für das Schreiben ohne Rückfrage im Koda-Ordner: der Stand ist nicht abschaltbar.
  *
- *  Reihenfolge: offene Editoren speichern, sichern, schreiben, abschließen. Scheitert das Sichern (Platte, Datei ohne UTF-8), wird nichts geschrieben. Scheitert das Abschließen nach dem
- *  Schreiben, bleibt der Lauf ungeprüft: er lässt sich nur mit Anhaken zurückholen, und das Werkzeug meldet das Geschriebene trotzdem.
+ *  Reihenfolge: sichern, schreiben, abschließen. Ungespeichertes in offenen Editoren kommt beim Sichern zuerst auf die Platte (Kit `vaultRunIo`), Geschriebenes sichert der Schreibweg selbst
+ *  (`note-writes`, `edit_active_note`). Danach wird keine Ansicht mehr gesichert: Eine zweite, die den neuen Text noch nicht geladen hat, legte ihren alten darüber (Welle 50).
+ *  Scheitert das Sichern (Platte, Datei ohne UTF-8), wird nichts geschrieben. Scheitert das Abschließen nach dem Schreiben, bleibt der Lauf ungeprüft: er lässt sich nur mit Anhaken zurückholen, und das Werkzeug meldet das Geschriebene trotzdem.
  *
  *  **Was Koda hinterlassen hat, sagt der Schreibweg, nicht die Platte** (Opus-Review B1): Zwischen Sichern und Abschluss wartet das Speichern des Editors bis zu 3 s; was der Nutzer in der
  *  Zeit tippt, ist nicht Kodas Ergebnis. Beim Zurückholen gilt eine solche Datei als geändert und ist nicht angehakt. Warf das Schreiben und hat Koda nichts bewirkt, wird der Lauf verworfen
@@ -11,7 +12,7 @@
  *
  *  **Aufbewahrung** (Opus-Review B3): Jeder Schreibvorgang ist ein Lauf, auch jede Merk-Zeile. Neben der Staffelung (Kit `DEFAULT_GFS_POLICY`) bleiben deshalb die neuesten
  *  {@link DELETE_RUNS_KEPT} Löschungen und die neuesten {@link NOTE_RUNS_KEPT} anderen Läufe auf Notizen außerhalb des Koda-Ordners. */
-import { MarkdownView, type App } from "obsidian";
+import type { App } from "obsidian";
 import "../strings";
 import { startRunSnapshot, vaultRunIo, type RunInfo } from "../../../kit-obsidian/run-snapshot";
 import { plainNoteText, sameNoteText, swappedText } from "../../../kit/note-edit";
@@ -23,18 +24,6 @@ import type { OverwriteRoute, VaultPort } from "./vault-tools";
 export type KodaRunOp = "create" | "append" | "replace" | "move" | "delete" | "editor";
 
 export interface KodaRunMeta { op: KodaRunOp; path: string; destination?: string }
-
-/** Speichert die offenen Quell-Editoren einer Datei: ein ungespeicherter Stand gehört in die Sicherung, ein geschriebener auf die Platte, bevor der Lauf ihn nachträgt. */
-export type SaveOpen = (path: string) => Promise<void>;
-
-export function saveOpenNotes(app: App): SaveOpen {
-  return async (path) => {
-    for (const leaf of app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (view instanceof MarkdownView && view.file?.path === path && view.getMode() === "source") await view.save();
-    }
-  };
-}
 
 /** Je Datei, was ein Schreibvorgang hinterlässt; `null`: die Datei fehlt danach. */
 export type Left = ReadonlyMap<string, string | null>;
@@ -50,6 +39,9 @@ export interface KodaRun {
 
 /** Der Schreibweg hat nachweislich nichts geschrieben (Stand veraltet, Datei weg): der Lauf dazu wird verworfen, auch wenn die Datei inzwischen etwas anderes trägt (der Text des Nutzers). */
 export class NothingWritten extends Error {}
+
+/** Der Text steht im offenen Editor, aber nicht auf der Platte (voll, keine Rechte). Obsidian kann ihn später selbst sichern: der Lauf bleibt, zurück nur mit Anhaken. */
+export class NotSaved extends Error {}
 
 /** So viele Löschungen und so viele andere Läufe auf Notizen außerhalb des Koda-Ordners bleiben, auch wenn die Staffelung sie wegräumte. */
 export const DELETE_RUNS_KEPT = 20;
@@ -67,9 +59,8 @@ export function keepKodaRuns(kodaFolder: () => string): (runs: readonly RunInfo[
   };
 }
 
-export async function beginRun(app: App, pluginId: string, meta: KodaRunMeta, kodaFolder: () => string, save: SaveOpen = saveOpenNotes(app)): Promise<KodaRun> {
+export async function beginRun(app: App, pluginId: string, meta: KodaRunMeta, kodaFolder: () => string): Promise<KodaRun> {
   const paths = meta.destination === undefined ? [meta.path] : [meta.path, meta.destination];
-  for (const path of paths) await save(path);
   const run = await startRunSnapshot(app, { pluginId, origin: `koda:${meta.op}`, meta: { ...meta }, keep: keepKodaRuns(kodaFolder) });
   if (meta.destination === undefined) await run.capture([meta.path]);
   else await run.captureMove(meta.path, meta.destination);
@@ -77,7 +68,6 @@ export async function beginRun(app: App, pluginId: string, meta: KodaRunMeta, ko
   const before = (path: string): string | null => run.secured().get(path) ?? null;
   const warn = (error: unknown): void => { console.warn(`koda: Lauf zu ${meta.path} nicht abgeschlossen: ${errorMessage(error)}`); };
   const finish = async (left?: Left): Promise<void> => {
-    for (const path of paths) await save(path);
     const { pruneError } = await run.finish(left);
     if (pruneError !== undefined) console.warn(`koda: alte Läufe nicht ausgedünnt: ${pruneError}`);
   };
@@ -93,6 +83,7 @@ export async function beginRun(app: App, pluginId: string, meta: KodaRunMeta, ko
     async failed(error, intended) {
       try {
         if (error instanceof NothingWritten) { await run.discard(); return; }
+        if (error instanceof NotSaved) { await finish(new Map()); return; }
         const disk = new Map<string, string | null>();
         for (const path of paths) disk.set(path, await io.read(path));
         const equals = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : sameNoteText(a, b));
@@ -107,11 +98,11 @@ export async function beginRun(app: App, pluginId: string, meta: KodaRunMeta, ko
   };
 }
 
-async function secured<T>(app: App, pluginId: string, meta: KodaRunMeta, kodaFolder: () => string, intended: (before: (path: string) => string | null) => Left, write: () => Promise<T>, left?: (result: T, before: (path: string) => string | null) => Left): Promise<T> {
+async function secured<T>(app: App, pluginId: string, meta: KodaRunMeta, kodaFolder: () => string, intended: (before: (path: string) => string | null) => Left, write: (before: (path: string) => string | null) => Promise<T>, left?: (result: T, before: (path: string) => string | null) => Left): Promise<T> {
   const run = await beginRun(app, pluginId, meta, kodaFolder);
   let result: T;
   try {
-    result = await write();
+    result = await write(run.before);
   } catch (error) {
     await run.failed(error, intended(run.before));
     throw error;
@@ -130,15 +121,17 @@ function overwritten(path: string, content: string, route: OverwriteRoute | void
 
 /** Legt um jeden schreibenden Aufruf des Ports einen Lauf; Lesen bleibt unverändert. */
 export function securedVaultPort(app: App, pluginId: string, inner: VaultPort, kodaFolder: () => string): VaultPort {
-  const run = <T>(meta: KodaRunMeta, intended: (before: (path: string) => string | null) => Left, write: () => Promise<T>, left?: (result: T, before: (path: string) => string | null) => Left): Promise<T> =>
+  const run = <T>(meta: KodaRunMeta, intended: (before: (path: string) => string | null) => Left, write: (before: (path: string) => string | null) => Promise<T>, left?: (result: T, before: (path: string) => string | null) => Left): Promise<T> =>
     secured(app, pluginId, meta, kodaFolder, intended, write, left);
   return {
     ...inner,
     create: (path, content) => run({ op: "create", path }, () => new Map([[path, content]]), () => inner.create(path, content)),
-    append: (path, content) => run({ op: "append", path }, (before) => new Map([[path, (before(path) ?? "") + content]]), () => inner.append(path, content)),
+    append: (path, content) => run({ op: "append", path }, (before) => new Map([[path, (before(path) ?? "") + content]]), () => inner.append(path, content),
+      (route, before) => { const next = (before(path) ?? "") + content; return new Map([[path, route === "editor" ? plainNoteText(next) : next]]); }),
     overwrite: async (path, content, expected) => {
       const op = (await inner.exists(path)) ? "replace" : "create";
-      return run({ op, path }, () => new Map([[path, content]]), () => inner.overwrite(path, content, expected), (route, before) => overwritten(path, content, route, before));
+      // Ohne Prüfung (Koda-Ordner) gilt der gesicherte Stand: Was die Person danach tippt, steht in keinem Lauf und darf nicht überschrieben werden.
+      return run({ op, path }, () => new Map([[path, content]]), (before) => inner.overwrite(path, content, expected ?? before(path) ?? undefined), (route, before) => overwritten(path, content, route, before));
     },
     move: (from, to) => run({ op: "move", path: from, destination: to }, (before) => new Map([[from, null], [to, before(from)]]), () => inner.move(from, to)),
     trash: (path) => run({ op: "delete", path }, () => new Map([[path, null]]), () => inner.trash(path)),
@@ -146,8 +139,8 @@ export function securedVaultPort(app: App, pluginId: string, inner: VaultPort, k
 }
 
 /** Der Lauf um ein Schreiben in den offenen Editor (`edit_active_note`). */
-export function secureEditorWrite(app: App, pluginId: string, path: string, kodaFolder: () => string, save: SaveOpen = saveOpenNotes(app)): Promise<{ done(written?: string | null): Promise<void> }> {
-  return beginRun(app, pluginId, { op: "editor", path }, kodaFolder, save).then((run) => ({
+export function secureEditorWrite(app: App, pluginId: string, path: string, kodaFolder: () => string): Promise<{ done(written?: string | null): Promise<void> }> {
+  return beginRun(app, pluginId, { op: "editor", path }, kodaFolder).then((run) => ({
     // `written`: der Editorstand direkt nach dem Schreiben; `null`: nichts geschrieben; ohne Angabe zählt die Platte.
     done: (written?: string | null) => run.done(written === undefined ? undefined : written === null ? new Map() : new Map([[path, written]])),
   }));

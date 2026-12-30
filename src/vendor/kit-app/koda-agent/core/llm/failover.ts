@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/llm/failover.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Failover über die Endpunkt-Liste — pure.
 
    Zwischenspeichern und genau EINEN Neuversuch trägt der Kit (`pure/endpoint-resolver`, `withEndpointRetry`; seit Welle 48, E8). Hier bleibt, was Koda gehört:
@@ -11,9 +11,10 @@ import {
 import { createEndpointResolver, type EndpointResolver } from "../../../../kit/endpoint-resolver";
 import type { BackendId, FamilyId } from "../../../../kit/sampling-profiles";
 
-/** Die Quelle der Auflösung, frisch bei jedem Durchlauf gelesen: Manager (nur mit Opt-in und nur,
- *  wenn er da ist) und die Wahl an ihm. Ohne Manager gilt `choice` nicht — eine alte Wahl darf das
- *  Modell der lokalen Zeile nicht übersteuern. */
+/** Die Quelle der Auflösung, frisch bei jedem Durchlauf gelesen: Manager (nur mit Opt-in und nur, wenn er da ist) und die Wahl an ihm (ohne Opt-in `{}`).
+ *  **Ein gewählter Endpunkt wird nie ersetzt** (`strictChoice`, Johannes 2026-12-25): Fällt er aus oder fehlt der Manager, gibt es keinen Endpunkt, und
+ *  `failure()` nennt den Grund. Nur „Automatisch“ und die lokale Liste weichen aus. Eine Alt-Wahl ohne Endpunkt gilt ohne Manager nicht: Sie darf das Modell
+ *  der lokalen Zeile nicht übersteuern. */
 export interface EndpointSourceState {
   manager: LlmEndpointManagerApi | null;
   choice: EndpointChoice;
@@ -37,7 +38,7 @@ export interface KodaResolver extends Pick<EndpointResolver, "resolve" | "invali
   peekModels(): ApiModelInfo[] | undefined;
   /** Der Manager-Eintrag der gemerkten Auflösung (`undefined`: noch nicht aufgelöst, lokal oder ohne Kennung). */
   peekEndpointId(): string | undefined;
-  /** Warum die Wahl des Nutzers nicht galt und „Automatisch“ einsprang (nur Manager). */
+  /** Warum der gewählte Endpunkt nichts bekommt (nur Manager); es springt keiner ein. */
   peekReason(): SourceReason | undefined;
   /** Woher der gemerkte Endpunkt kam (`null`: noch nicht aufgelöst oder keiner gefunden). */
   peekKind(): "manager" | "local" | null;
@@ -60,8 +61,10 @@ export function createKodaResolver(
           local: getEndpoints(),
           capability: "chat",
           caller: "koda-agent",
-          // Der Manager ist Opt-in (`useEndpointManager`, Entscheidung Johannes 2026-10-21). Ohne ihn gilt `choice` nicht.
-          ...(src.manager !== null ? { choice: src.choice, transports: ["http", "anthropic"] as EndpointTransport[] } : {}),
+          strictChoice: true,
+          // Der Manager ist Opt-in (`useEndpointManager`, Entscheidung Johannes 2026-10-21).
+          ...(src.manager !== null || src.choice.endpointId ? { choice: src.choice } : {}),
+          ...(src.manager !== null ? { transports: ["http", "anthropic"] as EndpointTransport[] } : {}),
         },
         ping,
       );
@@ -74,7 +77,7 @@ export function createKodaResolver(
     const hit = core.peek();
     if (hit !== null) return hit.sentModel;
     const src = getSource();
-    if (src.manager !== null) return src.choice.model?.trim() ?? "";
+    if (src.manager !== null || src.choice.endpointId) return src.choice.model?.trim() ?? "";
     const first = rows[0];
     return first === undefined ? "" : rowModel(first);
   };
@@ -90,7 +93,7 @@ export function createKodaResolver(
     peekFamily: () => core.peek()?.family ?? null,
     peekModels: () => core.peek()?.models,
     peekEndpointId: () => core.peek()?.endpointId,
-    peekReason: () => core.peek()?.reason,
+    peekReason: () => (core.peek() === null ? core.failure() ?? undefined : undefined),
     peekKind: () => core.peek()?.kind ?? null,
   };
 }

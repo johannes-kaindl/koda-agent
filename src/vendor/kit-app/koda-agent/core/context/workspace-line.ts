@@ -1,8 +1,8 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/workspace-line.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/workspace-line.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Der Arbeitsplatz-Block (Modus „Arbeitsplatz"): nur Zeiger, keine Inhalte — Inhalte holt
  * das Modell mit read_note oder get_workspace (Spec E1/E3). Kappungen sind Einstellungen
  * und melden sich im Block; nichts verschwindet still. Pure. */
-import { clipWithin } from "../../../../kit/text-clip";
+import { clipWithin, wholePrefix } from "../../../../kit/text-clip";
 import { summarizeList } from "../../../../kit/list-summary";
 import type { WorkspaceSnapshot } from "./ports";
 import type { ContextAttachment, ContextItem } from "./types";
@@ -96,7 +96,7 @@ export function renderWorkspaceContext(snap: WorkspaceSnapshot, opts: WorkspaceL
     if (props !== "") lines.push(`${t.props}: ${props}`);
     if (a.selection !== "") {
       const cut = a.selection.length > opts.selectionMax;
-      const shown = cut ? a.selection.slice(0, opts.selectionMax) : a.selection;
+      const shown = cut ? wholePrefix(a.selection, opts.selectionMax) : a.selection;
       lines.push(`${cut ? t.selCut(a.selection.length, opts.selectionMax) : t.sel(a.selection.length)}: „${shown}“`);
       const item: ContextItem = { source: "selection", path: a.path, kind: "pointer", chars: shown.length };
       if (cut) item.fullChars = a.selection.length;

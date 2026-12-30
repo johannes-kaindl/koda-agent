@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Sitzungs-Marke im Verlauf (Spec § 3 „Gespräch, neues Gespräch, Neustart“): Arbeit und Overlay gehören
  * zum Gespräch und werden mit ihm im JSONL gespeichert. Pure. */
 import { isContextMode } from "../context/types";
@@ -22,6 +22,7 @@ export function isSessionState(v: unknown): v is SessionState {
   // `bases` fehlt in Marken aus der Zeit vor Plan 2 (gueltig); die Schnappschuesse selbst prueft nur die Form der Liste — ein
   // kaputter Eintrag kostet beim Rendern den Eintrag, nicht das Gespraech.
   if (v["bases"] !== undefined && !Array.isArray(v["bases"])) return false;
+  if (v["off"] !== undefined && !(Array.isArray(v["off"]) && v["off"].every((k) => typeof k === "string"))) return false;
   const o = v["overlay"];
   if (!isPlainObject(o)) return false;
   if (!isValueMap(o["skills"], SKILL_MODES) || !isValueMap(o["werkzeuge"], ["an", "aus"]) || !isValueMap(o["anbieter"], ["an", "aus"])) return false;
@@ -87,6 +88,6 @@ export function describeStateChange(prev: SessionState | null, next: SessionStat
  *  Arbeiten bleibt damit so, wie es vor den Arbeiten war). */
 export function needsSessionRecord(entries: readonly LogEntry[], state: SessionState): boolean {
   const prev = latestSessionState(entries);
-  if (prev === null) return state.arbeit !== null || state.role !== undefined || overlayCount(state.overlay) > 0 || state.manual.length > 0 || (state.bases?.length ?? 0) > 0;
+  if (prev === null) return state.arbeit !== null || state.role !== undefined || overlayCount(state.overlay) > 0 || state.manual.length > 0 || (state.bases?.length ?? 0) > 0 || (state.off?.length ?? 0) > 0;
   return JSON.stringify(prev) !== JSON.stringify(state);
 }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/agent/rahmen.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/agent/rahmen.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Interne Schalter des Agenten-Rahmens, gebaut für den Messrahmen (Welle 38, Abgleich „Agenten-Rahmen“ vom 2026-11-25,
  *  Empfehlung 2). Kein Settings-Feld und keine Oberfläche: das Plugin übergibt sie nie, nur der Läufer
  *  `scripts/messrahmen/` setzt sie, um jede Änderung einzeln gegen den Basisstand zu messen. `RAHMEN_STANDARD` ist genau
@@ -6,6 +6,8 @@
  *
  *  Gelesen wird an drei Stellen, weil die drei Änderungen an drei Orten wirken: (a) im Prompt-Bau (`buildSystemPrompt`),
  *  (b) in `read_note` (`VaultTools`) und im Prompt-Bau für `Memory.md`, (c) in der Schleife (`runAgent`). */
+import { wholePrefix } from "../../../../kit/text-clip";
+
 export interface RahmenSchalter {
   /** (a) `## Now` trägt nur Datum und Wochentag statt der Minute: der Systemprompt bleibt einen Tag lang gleich, und der
    *  Präfix-Zwischenspeicher des Servers muss ihn nicht je Minute neu rechnen. Die Uhrzeit liefert `get_datetime`. */
@@ -36,7 +38,7 @@ export const WIEDERHOLUNGS_HINWEIS =
 export function kappeLesen(text: string, rahmen: Readonly<RahmenSchalter>): string {
   const max = rahmen.leseGrenzeZeichen;
   if (max === null || text.length <= max) return text;
-  return `[gekappt: die ersten ${max} von ${text.length} Zeichen; der Rest der Notiz fehlt in diesem Ergebnis]\n${text.slice(0, max)}`;
+  return `[gekappt: die ersten ${max} von ${text.length} Zeichen; der Rest der Notiz fehlt in diesem Ergebnis]\n${wholePrefix(text, max)}`;
 }
 
 /** (b) für `Memory.md` im Prompt: unverändert ohne Grenze oder unterhalb; sonst die letzten Zeichen ab einer ganzen Zeile,

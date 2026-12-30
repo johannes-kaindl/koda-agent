@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`koda-agent:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface or the agent makes and the result into an answer; the work stays in
 // the plugin. No action here writes to the vault: what Koda asks about before writing is not offered at the CLI. The answers are
@@ -82,7 +82,9 @@ async function listFolder(plugin: KodaApp, call: CliCall): Promise<CliOutcome> {
   const folder = target.kind === "all" || target.folder.isRoot() ? "" : target.folder.path;
   const fields = splitList(call.values.fields ?? "");
   const recursive = call.flags.direct !== true;
-  const result = await plugin.buildTools().run(LIST_TOOL, { folder, recursive, fields, ...(where === undefined ? {} : { where }) });
+  const offset = call.values.offset ?? "";
+  if (offset !== "" && !/^\d{1,7}$/.test(offset)) throw new CliActionError("usage", "offset= is not a number", "Give the number the capped listing names.");
+  const result = await plugin.buildTools({ outsideChat: true }).run(LIST_TOOL, { folder, recursive, fields, ...(where === undefined ? {} : { where }), ...(offset === "" ? {} : { offset: Number(offset) }) });
   if (!result.ok) throw new CliActionError("failed", `the listing of ${cliTargetLabel(target)} failed: ${result.error}`);
   return {
     summary: `Listed ${cliTargetLabel(target)}${recursive ? " with its subfolders" : " (direct notes only)"}.`,
@@ -97,7 +99,7 @@ async function readTool(plugin: KodaApp, tool: string, args: Record<string, unkn
   if (!plugin.currentToolNames().includes(tool)) {
     throw new CliActionError("refused", `the tool ${tool} is switched off for Koda`, "Switch it on in the settings or in the Abilities tab.");
   }
-  const result = await plugin.buildTools().run(tool, args);
+  const result = await plugin.buildTools({ outsideChat: true }).run(tool, args);
   if (!result.ok) throw new CliActionError("failed", `${what} failed: ${result.error}`);
   return result.content;
 }
@@ -246,6 +248,7 @@ export function kodaCliActions(plugin: KodaApp): CliAction[] {
         { name: "fields", value: "<name,name>", description: "Frontmatter fields to show for each note, separated by commas." },
         { name: "where", value: "<json>", description: `Only notes that meet all conditions, e.g. [{"field":"status","op":"=","value":"open"}]; op is one of ${WHERE_OPS.join(", ")}.` },
         { name: "direct", description: "Only the notes directly in the folder; its subfolders are named with their note counts." },
+        { name: "offset", value: "<n>", description: "Skip this many notes; a capped listing names the number for the next page." },
       ],
       run: (call) => listFolder(plugin, call),
     },

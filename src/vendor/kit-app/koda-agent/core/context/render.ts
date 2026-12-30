@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/render.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/render.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Volltext-Block: Ueberschrift je Notiz, Inhalt darunter, Kuerzung mit beiden Zahlen.
  * Form nach vault-rags `buildContext` (`## <pfad>` + Inhalt), erweitert um Herkunft und
  * Kuerzungs-Meldung. Text UND items entstehen in EINER Schleife aus DERSELBEN Liste —
@@ -24,6 +24,7 @@ const T = {
     src: { active: "aktive Notiz", manual: "manuell hinzugefügt", tab: "offener Tab", link: "verlinkt", backlink: "verlinkt hierher", related: "semantisch ähnlich", vault: "Treffer der Vault-Suche", base: "aus einer Base" },
     level: (n: number) => `, Ebene ${n}`,
     cut: (a: number, b: number, p: string) => `[gekürzt: ${a} von ${b} Zeichen — vollständig über read_note("${p}")]`,
+    moreLinked: (n: number) => (n === 1 ? "… 1 weitere verlinkte Notiz steht nicht im Kontext." : `… ${n} weitere verlinkte Notizen stehen nicht im Kontext.`),
     empty: "nichts ausgewählt — der Kontext-Tab in Kodas Seitenleiste zeigt, was zur Auswahl steht.",
   },
   en: {
@@ -32,6 +33,7 @@ const T = {
     src: { active: "active note", manual: "added by hand", tab: "open tab", link: "linked from here", backlink: "links to here", related: "semantically similar", vault: "vault search match", base: "from a base" },
     level: (n: number) => `, level ${n}`,
     cut: (a: number, b: number, p: string) => `[cut: ${a} of ${b} chars — full text via read_note("${p}")]`,
+    moreLinked: (n: number) => (n === 1 ? "… 1 more linked note is not in the context." : `… ${n} more linked notes are not in the context.`),
     empty: "nothing selected — the Context tab in Koda's sidebar shows what is on offer.",
   },
 } as const;
@@ -53,6 +55,11 @@ export function cutMessage(shown: number, full: number, path: string, lang: Lang
   return T[lang].cut(shown, full, path);
 }
 
+/** Die Zeile zu den verlinkten Notizen, die nicht im Block stehen. */
+export function moreLinkedMessage(count: number, lang: Lang): string {
+  return T[lang].moreLinked(count);
+}
+
 /** Was ein Block zusaetzlich zu den Eintraegen tragen kann. */
 export interface RenderExtras {
   /** Eine Zeile direkt unter der Kopfzeile — z. B. „Vault-Suche nicht verfuegbar". */
@@ -60,6 +67,8 @@ export interface RenderExtras {
   /** Fertige Bloecke hinter den Eintraegen (Bases-Tabellen) samt ihren Items. */
   extraBlocks?: string[];
   extraItems?: ContextItem[];
+  /** Verlinkte Notizen ueber der Grenze (oder ohne Inhalt). */
+  moreLinked?: number;
 }
 
 export function renderFullContext(
@@ -76,7 +85,8 @@ export function renderFullContext(
   const items: ContextItem[] = [];
 
   const extraBlocks = extras.extraBlocks ?? [];
-  if (entries.length === 0 && extraBlocks.length === 0) {
+  const more = extras.moreLinked ?? 0;
+  if (entries.length === 0 && extraBlocks.length === 0 && more === 0) {
     bloecke.push(t.empty);
     return { mode, items, text: bloecke.join("\n") };
   }
@@ -90,6 +100,7 @@ export function renderFullContext(
     if (e.depth !== undefined) item.depth = e.depth;
     items.push(item);
   }
+  if (more > 0) bloecke.push(moreLinkedMessage(more, lang));
   bloecke.push(...extraBlocks);
   items.push(...(extras.extraItems ?? []));
   return { mode, items, text: bloecke.join("\n\n") };

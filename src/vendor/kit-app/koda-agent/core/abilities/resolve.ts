@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/abilities/resolve.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/abilities/resolve.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Vorrang und Abbildung der drei Ebenen (Spec § 3): Overlay vor Arbeit vor Grundeinstellung.
  * Alles pure; die Obsidian-Schicht (`src/obsidian/arbeiten.ts`, `main.ts`) liest und schreibt nur. */
 import type { ContextMode } from "../context/types";
@@ -80,6 +80,36 @@ export function withOverlayProvider(o: Overlay, id: string, v: OnOff, base: OnOf
   return { ...o, anbieter: withEntry(o.anbieter, id, v, base) };
 }
 
+/** Die Gruppe eines Schalters „alle auf einmal“; `alles` setzt die drei anderen zusammen. */
+export type BulkGroup = "skills" | "tools" | "providers" | "alles";
+
+export interface BulkInput {
+  skills: readonly Skill[];
+  ownTools: readonly string[];
+  providers: readonly string[];
+  arbeit: Arbeit | null;
+  settingsDisabled: readonly string[];
+}
+
+/** Alle Einträge einer Gruppe auf denselben Wert, über dieselben Setter wie die einzelne Zeile (ein Wert gleich dem Wert ohne
+ *  Overlay hinterlässt keinen Eintrag). `value`: bei `skills` eine Stellung, sonst `an`/`aus`; bei `alles` heißt `an` für Skills
+ *  „Beschreibung“ — „ganz“ für alle sprengt das Budget und bleibt eine eigene Wahl. */
+export function withOverlayBulk(o: Overlay, group: BulkGroup, value: SkillMode | OnOff, i: BulkInput): Overlay {
+  let out = o;
+  if (group === "skills" || group === "alles") {
+    const mode: SkillMode = value === "an" ? "beschreibung" : value;
+    for (const s of i.skills) out = withOverlaySkill(out, s.name, mode, baseSkillMode(s, i.arbeit));
+  }
+  const onOff: OnOff = value === "aus" ? "aus" : "an";
+  if (group === "tools" || group === "alles") {
+    for (const name of i.ownTools) out = withOverlayTool(out, name, onOff, i.arbeit?.werkzeuge[name] ?? (i.settingsDisabled.includes(name) ? "aus" : "an"));
+  }
+  if (group === "providers" || group === "alles") {
+    for (const id of i.providers) out = withOverlayProvider(out, id, onOff, i.arbeit?.anbieter[id] ?? "an");
+  }
+  return out;
+}
+
 export function overlayCount(o: Overlay): number {
   const k = o.kontext;
   return (
@@ -109,6 +139,8 @@ export function effectiveDisabledTools(
   for (const p of providers) {
     if ((overlay.anbieter[p.id] ?? arbeit?.anbieter[p.id]) === "aus") for (const t of p.tools) off.add(t);
   }
+  // Wer das Schreiben einer Notiz abgeschaltet hat, hat auch das Schreiben vieler abgeschaltet: `write_notes` ist nie weiter offen als `write_note`.
+  if (off.has("write_note")) off.add("write_notes");
   return [...off].sort();
 }
 

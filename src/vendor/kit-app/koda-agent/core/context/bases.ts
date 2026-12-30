@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Bases als Kontextquelle (Spec E7, Etappe 3b). Pure: Obsidians Bases-Objekte erreichen
  * diesen Kern nie. Der Adapter (src/obsidian/bases-view.ts) kopiert beim Uebernehmen Pfade
  * und Zeichenketten — alte BasesEntry liefern nach einem Update still veraltete Werte
@@ -125,6 +125,8 @@ export function renderTables(list: readonly BaseSnapshot[], budget: number, lang
     if (r.text === "") continue;
     blocks.push(r.text);
     const item: ContextItem = { source: "base", path: b.basePath, kind: "table", via: b.id, chars: r.text.length };
+    const rows = [...new Set(b.rows.slice(0, r.shown).map((row) => row.path))];
+    if (rows.length > 0) item.rows = rows;
     if (r.shown < b.rows.length) item.fullChars = r.full.length;
     items.push(item);
     rest -= r.text.length;

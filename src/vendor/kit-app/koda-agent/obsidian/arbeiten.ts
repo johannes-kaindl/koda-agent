@@ -1,12 +1,13 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/obsidian/arbeiten.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/arbeiten.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Arbeiten lesen und schreiben (Obsidian-Schicht zu `src/core/abilities/`). Gelesen wird ueber Obsidians
  * `metadataCache` — das Frontmatter ist dort schon geparst, verschachtelte Maps inklusive; der Kit-Parser
- * `parseFrontmatter` kennt nur flache Strings. Geschrieben wird per `processFrontMatter`: der Text unter dem
+ * `parseFrontmatter` kennt nur flache Strings. Geschrieben wird per Kit `editFrontmatter`: der Text unter dem
  * Frontmatter und fremde Schluessel bleiben unberuehrt. */
 import type { App, TFile } from "obsidian";
 import { parseArbeit, type ParsedArbeit } from "../core/abilities/parse";
 import { ARBEIT_KEYS } from "../core/abilities/save";
 import { ARBEITEN_SUBFOLDER } from "../core/abilities/types";
+import { editFrontmatter } from "../../../kit-obsidian/edit-frontmatter";
 import { isInFolder } from "../../../kit/folder-scope";
 import { joinVaultPath } from "../../../kit/vault-path";
 
@@ -36,9 +37,10 @@ export function readArbeiten(app: App, kodaFolder: string): { arbeiten: ParsedAr
 }
 
 /** Zuerst alle Arbeits-Schluessel loeschen, dann `fm` zuweisen: so bleibt kein veralteter Eintrag (eine
- *  Abweichung, die inzwischen keine mehr ist) im Frontmatter stehen. */
+ *  Abweichung, die inzwischen keine mehr ist) im Frontmatter stehen. Laedt oder sichert Obsidian die Notiz noch, wirft es mit
+ *  ihrem Namen. */
 export async function writeArbeitFrontmatter(app: App, file: TFile, fm: Record<string, unknown>): Promise<void> {
-  await app.fileManager.processFrontMatter(file, (target: Record<string, unknown>) => {
+  await editFrontmatter(app, file, (target) => {
     for (const k of ARBEIT_KEYS) delete target[k];
     Object.assign(target, fm);
   });

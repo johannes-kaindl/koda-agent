@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/llm/model-bar-llm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/llm/model-bar-llm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Verbindung der Modellzeile (Kit `buildModelBar`) für Koda (Welle 27, K3). Obsidian-frei, in Node getestet.
  *
  *  Warum ein Adapter: die Zeile braucht zehn Methoden (`models`, `setModel`, `modelInUse`, `source`; seit obsidian-kit 0.87.0 dazu `endpoints`, `activeEndpointId`, `modelsOf`, `choice`, `setChoice`, `subscribe`; `ModelBarConnection`). Koda hat keine `LlmConnection`
@@ -103,10 +103,9 @@ export function createModelBarLlm(d: ModelBarLlmDeps): ModelBarLlm {
       if (ep === null) return;
       if (ep.kind === "manager") {
         const { model: _old, ...rest } = d.settings.getChoice();
-        // Ein Modellname gilt nur auf seinem Endpunkt (obsidian-kit 0.89.0, `applyModel`): die Wahl bindet den aktiven Endpunkt, wenn sie noch keinen trägt, und schreibt eine verwaiste Wahl
-        // (abgeschaltet, gelöscht, ohne Schlüssel: die Auflösung ist auf „Automatisch“ gefallen) auf ihn um; sonst bliebe die tote Kennung stehen und die Wahl wirkte nie.
+        // Ein Modellname gilt nur auf seinem Endpunkt (obsidian-kit 0.89.0, `applyModel`): Trägt die Wahl noch keinen, bindet sie den aktiven.
         const active = activeEndpointId();
-        const bound = active !== undefined && (rest.endpointId === undefined || d.resolver.peekReason() !== undefined) ? { ...rest, endpointId: active } : rest;
+        const bound = active !== undefined && rest.endpointId === undefined ? { ...rest, endpointId: active } : rest;
         await d.settings.update({ choice: model !== "" ? { ...bound, model } : bound });
       } else {
         // Die Zeile NACH dem Auflösen lesen: die gesendete Zeile ist nicht immer die erste.

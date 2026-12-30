@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { AGENT_LIBRARY_DEFAULT_FOLDER } from "../../../kit/agent-library";
 import {
   validateSettings,
@@ -123,6 +123,8 @@ export interface KodaSettings {
   /** Die Denkstufe, die der Nutzer in der Modellzeile gewaehlt hat, solange das Denken an ist (`suppressThinking: false`): `low` bis `max`. `null`: keine eigene Wahl, es gilt wie bisher der
    *  Modellstandard (HTTP sendet nichts, Claude `medium`). „aus“ ist `suppressThinking: true`, nie ein Wert hier; die Stufe bleibt beim Ausschalten stehen und kommt beim Einschalten zurueck. */
   thinkingLevel: ThinkingLevel | null;
+  /** Wahl der Denkstufe für ein einzelnes Modell (Schlüssel: gesendeter Modellname); geschrieben nur, wenn dessen Profil selbst eine Stufe festlegt (`core/chat/profile-thinking`). */
+  thinkingByModel: Record<string, ThinkingLevel>;
   kodaFolder: string;
   /** Gemeinsamer Ordner für Rollen, Skills und Gedächtnis (Kit `agent-library`). */
   libraryFolder: string;
@@ -194,6 +196,7 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   choice: {},
   suppressThinking: true,
   thinkingLevel: null,
+  thinkingByModel: {},
   kodaFolder: "Koda",
   libraryFolder: AGENT_LIBRARY_DEFAULT_FOLDER,
   role: "",
@@ -271,6 +274,8 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   choice: (raw) => loadLlmSettings({ choice: raw }).llm.choice,
   // `off` ist `suppressThinking`, kein Wert dieses Feldes; alles Unbekannte ist „keine eigene Wahl“, nie ein Wert, der an den Draht ginge.
   thinkingLevel: (raw, fallback) => (typeof raw === "string" && raw !== "off" && (THINKING_LEVELS as readonly string[]).includes(raw) ? (raw as ThinkingLevel) : fallback),
+  thinkingByModel: (raw, fallback) => (typeof raw === "object" && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, ThinkingLevel] => (THINKING_LEVELS as readonly unknown[]).includes(e[1]))) : fallback),
   maxRounds: clampIntField(1, MAX_ROUNDS_LIMIT),
   timeoutSec: clampIntField(TIMEOUT_SEC_MIN, TIMEOUT_SEC_MAX),
   skillBudgetChars: clampIntField(SKILL_BUDGET_MIN, SKILL_BUDGET_MAX),

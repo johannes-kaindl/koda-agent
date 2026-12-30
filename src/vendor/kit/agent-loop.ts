@@ -1,4 +1,4 @@
-// vendored from code-kit@0.145.0, src/ts/pure/agent-loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.152.0, src/ts/pure/agent-loop.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** The tool loop of a chat agent: model → tools → model … until a final answer, an error or the round limit, with compaction
  *  (`agent-compaction`) before every model call, a forced compaction after an overflow, an image-to-text fallback after an HTTP
  *  error and a text fallback for models without native tool calling. Origin: `core/agent/{loop,text-fallback}.ts` of the
@@ -135,6 +135,9 @@ export interface AgentDeps<C extends AgentContext = AgentContext> {
    *  Warning: a tool call that the answer only quotes (from a note, a web page, an example) is run as well. The only protection
    *  is a confirmation inside the `ToolRunner`; do not switch this on without one for tools that write or send. */
   textFallback: boolean;
+  /** true: this tool has no required argument, so an empty argument string is a complete call and runs with `{}` (some servers send
+   *  nothing at all for it). Missing, false or a throw: such a call is answered as cut off. */
+  emptyArgumentsOk?: (name: string) => boolean;
   /** Missing: no compaction. */
   compaction?: AgentCompaction<C>;
   /** Reactions to further failures, see the module header. Missing: none. */
@@ -315,6 +318,13 @@ async function runLoop<C extends AgentContext>(
       return false;
     }
   };
+  const emptyOk = (name: string): boolean => {
+    try {
+      return deps.emptyArgumentsOk?.(name) === true;
+    } catch {
+      return false;
+    }
+  };
   const checkThinking = (r: AgentLlmResult & { ok: true }): void => {
     if (thoughtReported) return;
     try {
@@ -405,6 +415,9 @@ async function runLoop<C extends AgentContext>(
         if (textual !== null) calls = [{ id: `text_${round}`, name: textual.name, arguments: textual.arguments }];
       }
 
+      // In the history as `{}` too: strict servers reject a call whose arguments are no JSON.
+      calls = calls.map((call) => (call.arguments.trim() === "" && emptyOk(call.name) ? { ...call, arguments: "{}" } : call));
+
       const thought = r.reasoning !== undefined && r.reasoning !== "" ? { reasoning: r.reasoning } : {};
       if (calls.length === 0) {
         appended.push({ role: "assistant", content: r.content, ...thought });
@@ -493,8 +506,8 @@ function hasCalls(e: object | undefined): boolean {
 
 async function runTool(tools: ToolRunner, call: AgentToolCall, texts: AgentTexts, onRun: () => void): Promise<ToolOutcome> {
   let args: unknown;
-  // An empty argument string means the call was cut off, not "no arguments needed": passed on as {} the tool would report
-  // the first required field and the model would correct the wrong end.
+  // An empty argument string means the call was cut off (tools without required fields are turned into `{}` before, see
+  // `emptyArgumentsOk`): passed on as {} the tool would report the first required field and the model would correct the wrong end.
   if (call.arguments.trim() === "") return { ok: false, error: texts.noArguments(call.name) };
   try {
     args = JSON.parse(call.arguments);
