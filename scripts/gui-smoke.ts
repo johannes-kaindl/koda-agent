@@ -393,6 +393,11 @@ const PUNKTE = [
   "165. Im Modus „Alle Tabs“ abgewählte Notiz: nach dem Wechsel zu einer anderen Notiz, „Bearbeiten“ und Senden steht ihr Text in keiner Anfrage ans Modell",
   "166. Im Modus „Alle Tabs“ abgewählte Notiz: nach dem Wechsel zu einer anderen Notiz und der nächsten Frage steht ihr Text in keiner Anfrage ans Modell",
   "167. Vergangene Chats sind ab Werk an: ohne gespeicherten Wert bleiben 50 erhalten und „Open past chats…“ ist verfügbar, eine gespeicherte 0 bleibt 0",
+  "168. Eine von Koda angelegte Canvas (write_note create) öffnet als Canvas und zeigt ihre Karten",
+  "169. Eine von Koda angelegte Base öffnet als Base und führt die Notizen ihres Filters auf",
+  "170. Eine kaputte Canvas und kaputtes YAML legt Koda nicht an, die Meldung nennt die Zeile",
+  "171. Ersetzt Koda eine offene Canvas und eine offene Base, steht nach 5 s der neue Stand auf der Platte und in der Ansicht",
+  "172. move_note: die Datei-Karte einer Canvas und ein Wikilink auf die Canvas zeigen danach auf den neuen Pfad",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -7021,6 +7026,129 @@ async function main(): Promise<void> {
             await app.plugins.enablePlugin(${ID});
             await ${PL}.activateView();
             return true;`).catch(() => undefined);
+        }
+      }
+
+
+      // --- 168–172. Koda schreibt .canvas und .base (Spec 2026-12-30) -----------------------------------------------------
+      // Die Naht zum Host: öffnet Obsidian, was Koda angelegt hat; überlebt ein Ersetzen die offene Ansicht; zieht Obsidian
+      // beim Verschieben die Verweise nach. Die Werkzeuge laufen über `buildTools().run`, die Freigabe über den echten Dialog.
+      // Gegenprobe je Punkt an einem mutierten Build, Ergebnis in docs/SMOKE.md.
+      {
+        const [P168, P169, P170, P171, P172] = [168, 169, 170, 171, 172].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const ORDNER = "Smoke-Formate";
+        const BOARD = `${ORDNER}/board.canvas`;
+        const LISTE = `${ORDNER}/liste.base`;
+        const ZIEL = `${ORDNER}/ziel.md`;
+        const ZIEL_NEU = `${ORDNER}/Neu/ziel-neu.md`;
+        const BOARD_NEU = `${ORDNER}/Neu/board.canvas`;
+        const VERWEIS = `${ORDNER}/verweis.md`;
+        const canvasText = (text: string): string => JSON.stringify({
+          nodes: [
+            { id: "a", type: "text", x: 0, y: 0, width: 260, height: 120, text },
+            { id: "b", type: "file", x: 320, y: 0, width: 320, height: 240, file: ZIEL },
+          ],
+          edges: [{ id: "e1", fromNode: "a", toNode: "b" }],
+        }, null, "\t");
+        const baseText = (ansicht: string, ordner = "Notes"): string => `filters:\n  and:\n    - file.inFolder("${ordner}")\nviews:\n  - type: table\n    name: ${ansicht}\n`;
+        type Lauf = { ok: boolean; content?: string; error?: string };
+        /** Ruft ein Werkzeug; erscheint eine Freigabe, klickt der Treiber „Write“ (nie „für den Ordner erlauben“), „Apply all“ bzw. den Verschiebe-Knopf. */
+        const werkzeug = async (name: string, args: unknown): Promise<{ r: Lauf | null; gefragt: boolean }> => {
+          await cdp.evaluate(`window.__kodaFormat = null; ${PL}.buildTools().run(${JSON.stringify(name)}, ${JSON.stringify(args)}).then((r) => { window.__kodaFormat = r; }); return true;`);
+          const erstes = await pollUntil<string>(cdp, `return window.__kodaFormat ? "fertig" : document.querySelector(".modal-container .modal-button-container button") ? "dialog" : null;`, 8000);
+          if (erstes === "dialog") {
+            // Ein Ersetzen öffnet „Änderungen prüfen“ (Hauptknopf „Alles übernehmen“), Anlegen und Verschieben den Freigabe-Dialog.
+            await clickReal(cdp, `document.querySelector(".okit-change-review-modal .modal-button-container button.mod-cta")
+              ?? [...document.querySelectorAll(".modal-container .modal-button-container button")].find((b) => /^(Write|Schreiben|Move|Verschieben|Rename|Umbenennen)$/.test(b.innerText.trim())) ?? null`);
+          }
+          const r = (await pollUntil<Lauf>(cdp, `return window.__kodaFormat;`, 8000)) ?? null;
+          return { r, gefragt: erstes === "dialog" };
+        };
+        const lies = (pfad: string): Promise<string | null> => cdp.evaluate<string | null>(`const f = app.vault.getFileByPath(${JSON.stringify(pfad)}); return f ? await app.vault.read(f) : null;`);
+        const oeffne = (pfad: string, marke: string): Promise<unknown> => cdp.evaluate(`
+          const l = app.workspace.getLeaf("tab"); await l.openFile(app.vault.getFileByPath(${JSON.stringify(pfad)}));
+          window.${marke} = l; app.workspace.revealLeaf(l); return true;`);
+        const ansichtCanvas = `
+          const v = window.__kodaBoard?.view;
+          if (!v || !v.canvas) return null;
+          const karten = [...v.canvas.nodes.values()];
+          return { typ: v.getViewType(), karten: karten.length, gezeichnet: v.containerEl.querySelectorAll(".canvas-node").length, text: v.containerEl.innerText };`;
+        type Brett = { typ: string; karten: number; gezeichnet: number; text: string };
+        const ansichtBase = `const v = window.__kodaListe?.view; return v ? { typ: v.getViewType(), text: v.containerEl.innerText } : null;`;
+        const aufraeumenFormate = async (): Promise<void> => {
+          await cdp.evaluate(`
+            window.__kodaBoard?.detach(); window.__kodaListe?.detach(); window.__kodaBoard = window.__kodaListe = null;
+            const o = app.vault.getAbstractFileByPath(${JSON.stringify(ORDNER)});
+            if (o) await app.fileManager.trashFile(o);
+            return true;`);
+        };
+        try {
+          await aufraeumenFormate();
+          await cdp.evaluate(`await app.vault.createFolder(${JSON.stringify(ORDNER)}); await app.vault.create(${JSON.stringify(ZIEL)}, "Zielnotiz der Datei-Karte\\n"); return true;`);
+
+          // 168
+          const neuBrett = await werkzeug("write_note", { path: BOARD, content: canvasText("Karte Eins"), mode: "create" });
+          await oeffne(BOARD, "__kodaBoard").catch(() => undefined);
+          const brett = await pollUntil<Brett>(cdp, `const b = await (async () => { ${ansichtCanvas} })(); return b && b.gezeichnet >= 2 && b.text.includes("Karte Eins") ? b : null;`, 10000)
+            ?? await cdp.evaluate<Brett | null>(ansichtCanvas);
+          record(P168, neuBrett.r?.ok === true && brett?.typ === "canvas" && brett.karten === 2 && brett.text.includes("Karte Eins"),
+            `Werkzeug: ${neuBrett.r?.ok === true ? "ok" : `FEHLER (${neuBrett.r?.error ?? "kein Ergebnis"})`} · gefragt: ${neuBrett.gefragt} · Ansicht: ${brett?.typ ?? "keine"} · Karten im Modell: ${brett?.karten ?? 0}, gezeichnet: ${brett?.gezeichnet ?? 0} · Kartentext sichtbar: ${brett?.text.includes("Karte Eins") === true}`);
+
+          // 169
+          const neuListe = await werkzeug("write_note", { path: LISTE, content: baseText("Smoke169"), mode: "create" });
+          await oeffne(LISTE, "__kodaListe").catch(() => undefined);
+          type Tafel = { typ: string; text: string };
+          const tafel = await pollUntil<Tafel>(cdp, `const b = await (async () => { ${ansichtBase} })(); return b && b.text.includes("Compaction") ? b : null;`, 10000)
+            ?? await cdp.evaluate<Tafel | null>(ansichtBase);
+          record(P169, neuListe.r?.ok === true && tafel?.typ === "bases" && tafel.text.includes("Compaction") && tafel.text.includes("Tools"),
+            `Werkzeug: ${neuListe.r?.ok === true ? "ok" : `FEHLER (${neuListe.r?.error ?? "kein Ergebnis"})`} · gefragt: ${neuListe.gefragt} · Ansicht: ${tafel?.typ ?? "keine"} · Text der Ansicht: „${(tafel?.text ?? "").replace(/\s+/g, " ").slice(0, 160)}“`);
+
+          // 170
+          const kaputtesBrett = await werkzeug("write_note", { path: `${ORDNER}/kaputt.canvas`, content: '{"nodes":[\n {"id":"a",,}\n]}', mode: "create" });
+          const kaputteListe = await werkzeug("write_note", { path: `${ORDNER}/kaputt.base`, content: 'views:\n  - type: table\n   name: schief\n', mode: "create" });
+          const angelegt = await cdp.evaluate<string[]>(`return [${JSON.stringify(`${ORDNER}/kaputt.canvas`)}, ${JSON.stringify(`${ORDNER}/kaputt.base`)}].filter((p) => app.vault.getAbstractFileByPath(p));`);
+          const meldungen = [kaputtesBrett, kaputteListe].map((l) => l.r?.error ?? "");
+          record(P170, kaputtesBrett.r?.ok === false && kaputteListe.r?.ok === false && meldungen.every((m) => /Zeile \d+/.test(m)) && angelegt.length === 0 && !kaputtesBrett.gefragt && !kaputteListe.gefragt,
+            `angelegt: ${angelegt.join(", ") || "nichts"} · gefragt: ${kaputtesBrett.gefragt || kaputteListe.gefragt} · Canvas: „${meldungen[0]}“ · Base: „${meldungen[1]!.replace(/\s+/g, " ")}“`);
+
+          // 171 — die Base behält den Ansichtsnamen und wechselt den Filter: eine umbenannte Ansicht meldet Obsidian als
+          // „View … not found“, weil die offene Ansicht den gewählten Namen festhält (gemessen 2026-12-30), auch nach dem Neuladen.
+          const ersetztBrett = await werkzeug("write_note", { path: BOARD, content: canvasText("Karte Ersetzt"), mode: "replace" });
+          const ersetztListe = await werkzeug("write_note", { path: LISTE, content: baseText("Smoke169", "Garden"), mode: "replace" });
+          await new Promise((r) => setTimeout(r, 5000));
+          const [plattBrett, plattListe] = [await lies(BOARD), await lies(LISTE)];
+          const brettNach = await cdp.evaluate<Brett | null>(ansichtCanvas);
+          await cdp.evaluate(`app.workspace.revealLeaf(window.__kodaListe); return true;`);
+          await new Promise((r) => setTimeout(r, 500));
+          const tafelNach = await cdp.evaluate<Tafel | null>(ansichtBase);
+          await cdp.evaluate(`app.workspace.revealLeaf(window.__kodaBoard); return true;`);
+          await new Promise((r) => setTimeout(r, 500));
+          const brettSicht = await cdp.evaluate<Brett | null>(ansichtCanvas);
+          const platteListe = plattListe?.includes('inFolder("Garden")') === true;
+          const tafelNeu = tafelNach?.text.includes("Tomatoes") === true && !tafelNach.text.includes("Compaction");
+          const inAnsicht = brettSicht?.text.includes("Karte Ersetzt") === true && tafelNeu;
+          record(P171, ersetztBrett.r?.ok === true && ersetztListe.r?.ok === true && plattBrett?.includes("Karte Ersetzt") === true && platteListe && inAnsicht,
+            `Werkzeug: ${ersetztBrett.r?.ok === true ? "ok" : `Canvas FEHLER (${ersetztBrett.r?.error ?? "?"})`}/${ersetztListe.r?.ok === true ? "ok" : `Base FEHLER (${ersetztListe.r?.error ?? "?"})`} · Platte neu: Canvas ${plattBrett?.includes("Karte Ersetzt") === true}, Base ${platteListe} · Ansicht neu: Canvas ${brettSicht?.text.includes("Karte Ersetzt") === true} (Karten ${brettNach?.karten ?? 0}), Base ${tafelNeu} („${(tafelNach?.text ?? "").replace(/\s+/g, " ").slice(0, 120)}“)`);
+
+          // 172
+          await cdp.evaluate(`await app.vault.create(${JSON.stringify(VERWEIS)}, ${JSON.stringify(`kurz: [[board.canvas]]\nmit Pfad: [[${BOARD}]]\n`)}); return true;`);
+          await pollUntil<boolean>(cdp, `return (app.metadataCache.resolvedLinks[${JSON.stringify(VERWEIS)}]?.[${JSON.stringify(BOARD)}] ?? 0) === 2;`, 8000);
+          const zogZiel = await werkzeug("move_note", { source_path: ZIEL, destination_path: ZIEL_NEU });
+          const karte = await pollUntil<boolean>(cdp, `const f = app.vault.getFileByPath(${JSON.stringify(BOARD)}); return f ? JSON.parse(await app.vault.read(f)).nodes.some((n) => n.file === ${JSON.stringify(ZIEL_NEU)}) : false;`, 8000);
+          const zogBrett = await werkzeug("move_note", { source_path: BOARD, destination_path: BOARD_NEU });
+          const link = await pollUntil<boolean>(cdp, `
+            const t = await app.vault.read(app.vault.getFileByPath(${JSON.stringify(VERWEIS)}));
+            const kurz = app.metadataCache.getFirstLinkpathDest("board.canvas", ${JSON.stringify(VERWEIS)});
+            return kurz?.path === ${JSON.stringify(BOARD_NEU)} && !t.includes(${JSON.stringify(`[[${BOARD}]]`)});`, 8000);
+          const [verweisText, brettText] = [await lies(VERWEIS), await lies(BOARD_NEU)];
+          record(P172, zogZiel.r?.ok === true && zogBrett.r?.ok === true && karte === true && link === true,
+            `Ziel verschoben: ${zogZiel.r?.ok === true ? "ok" : `FEHLER (${zogZiel.r?.error ?? "?"})`} · Datei-Karte zeigt auf den neuen Pfad: ${karte === true} · Canvas verschoben: ${zogBrett.r?.ok === true ? "ok" : `FEHLER (${zogBrett.r?.error ?? "?"})`} · Wikilinks folgen: ${link === true} („${(verweisText ?? "").replace(/\n/g, " | ")}“) · Canvas am neuen Ort: ${brettText !== null}`);
+        } catch (error) {
+          for (const p of [P168, P169, P170, P171, P172]) unmeasured(p, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await schliesseDialog(cdp).catch(() => undefined);
+          await aufraeumenFormate().catch(() => undefined);
         }
       }
 

@@ -832,3 +832,15 @@ Gegenprobe (2026-12-30, Stand `d19a6d5` = Release 0.50.0 mit obsidian-kit 0.172.
 165 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (280 s), Obsidian 1.16.2, Zweitinstanz Port 9491 (`messlauf.sh`, Lock `--exclusive all`), Stand `3a9f55c` mit obsidian-kit 0.173.0 und code-kit 0.152.0. Übersprungen sind 1b (vault-retrieval ist im Testvault nicht installiert) und 96 (in diesem Layout nicht anwendbar). Bilder des Kontext-Tabs angesehen: Eine abgewählte Notiz steht durchgestrichen mit „+“ da, in den Modi „Notiz“ und „Alle Tabs“. Eine abgewählte Zeile einer Base ist auf keinem Bild zu sehen.
 
 Der Lauf davor (Stand `41f9dea`) war bei Punkt 12 rot: Er setzte voraus, dass vergangene Chats aus sind. Ab Werk sind sie an, dann legt „Neues Gespräch“ ab und fragt nicht; das Gespräch lag als Datei im Chat-Ordner. Der Punkt schaltet den Verlauf jetzt selbst aus und prüft dieselbe Rückfrage wie vorher; den Weg mit eingeschaltetem Verlauf misst Punkt 110.
+
+## Belegter Lauf: 2026-12-30 — Koda schreibt `.base` und `.canvas` (172 Punkte), mit Gegenproben
+
+170 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (291 s), Obsidian 1.16.2, Zweitinstanz Port 9371 (`messlauf.sh`, Lock `--exclusive focus`), App aus dem Kit-Stand `1fe3d22` mit code-kit `b6859fb`, vor den Tags vendort. Die neuen Punkte sind 168 bis 172.
+
+Gegenproben an mutierten Builds (Quelle in `src/vendor/` geändert, gebaut, danach zurückgenommen): Prüfung übergangen, beim Anlegen kaputter Inhalt, Ersetzen schreibt nichts, Verschieben per `vault.rename` — 168, 169, 170 und 171 rot, 172 nicht gemessen (die kaputte Canvas brach die Messung ab). Zweiter Build nur mit `vault.rename`: 172 rot. Punkt 24 war in beiden Builds ebenfalls rot.
+
+Was 172 nicht trennt: Die Datei-Karte folgte auch im mutierten Build, das macht Obsidian selbst. Unterscheidend ist nur der Wikilink auf die Canvas.
+
+Zwei Befunde aus dem Bau, beide Verhalten von Obsidian: Eine offene Base lädt eine Änderung von außen sofort. Hat sie die gewählte Ansicht umbenannt, steht dort `View "…" not found`, bis man eine andere wählt. Punkt 171 wechselt deshalb den Filter und behält den Ansichtsnamen.
+
+Ein Lauf zuvor brach bei 127, 128, 131 und 132 mit „Promise was collected“ ab (vier nicht gemessen). Die Punkte liegen vor dem neuen Block und waren im Lauf davor und danach grün.

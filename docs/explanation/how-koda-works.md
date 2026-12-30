@@ -22,6 +22,8 @@ Koda writes freely in one place: the **Koda folder**. That is where its memory a
 
 You can widen that for one conversation: **Write and allow folder** in the dialog lets Koda create and append notes in that one folder without asking, until you revoke it in the Abilities tab or start another conversation. It does not cover subfolders, the vault root or files that steer Koda, and replacing, moving and deleting still ask.
 
+Bases and Canvas files follow the same rule, with two additions: Koda checks their structure before it asks and writes nothing that is broken, and a file that would bring in a new web address (or that Koda could not read in full) is shown to you even in the Koda folder, because a card or a view can load it as soon as you open the file.
+
 Three things ask first even inside the Koda folder. Deleting a note, because it breaks links. Writing a skill, because a skill is not a draft: it changes what Koda does from then on. And replacing the text of your memory note `Memory.md`, or moving or renaming it, because that throws away what Koda has learned about you (a note that has left its place is no longer read into the prompt); adding a line to it stays free, which is how Koda remembers. That check sits in the write rule itself, not in the skill tool, so it cannot be sidestepped by writing a skill file with the ordinary write tool.
 
 One limit to know: a symlink inside the Koda folder that points out of the vault counts as part of the Koda folder. Koda writes through it without asking, because the rule reads the path as it stands, and Koda cannot create such a link itself, only you can.

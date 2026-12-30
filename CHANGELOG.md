@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Koda writes Bases and Canvas files: `write_note` creates or replaces `.base` and `.canvas`, `move_note` and `delete_note` take them too. The structure is checked before the approval dialog, a broken file is not written, and new web addresses are named in the dialog, also in the Koda folder. Filter and formula expressions of a base are not checked.
+
 ## [0.51.0] — 2026-12-30
 
 ### Changed

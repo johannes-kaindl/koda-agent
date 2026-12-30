@@ -185,6 +185,24 @@ When **Settings → Koda → Connection** opens, every endpoint row is checked: 
 
 **Fix:** Read the line in the preview. Approve it if you want Koda to remember it, otherwise cancel.
 
+### "New web addresses: …" in the write dialog
+
+**Cause:** The `.base` or `.canvas` file Koda wants to write contains web addresses that it did not contain before, or (in a base) builds an image or HTML from parts. Opening such a file can load them, so Koda asks even where it would write without asking.
+
+**Fix:** Read the addresses. Approve only if you want the file to reach them.
+
+### "Koda could not read the whole file."
+
+**Cause:** The file Koda wants to replace is longer than what reading a note returns, so parts of it were not in front of the model and would be lost.
+
+**Fix:** Compare the changes in the dialog. Cancel if something is missing, and ask Koda to change a smaller part, or edit the file yourself.
+
+### "change marks only work in notes"
+
+**Cause:** You chose to review a `.base` or `.canvas` file as marks in the note. Marks would break the file.
+
+**Fix:** Review it in the dialog.
+
 ## In the Context tab and the context modes
 
 ### The Vault mode is greyed out with "(needs vault-rag)", or "The Vault mode needs the vault-rag plugin."
