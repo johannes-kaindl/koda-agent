@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.50.0] — 2026-12-30
+
 ### Added
 
 - New tool `write_notes` creates or appends to up to 50 notes with one approval. The list shows path and content of every note, and each one can be deselected. It is off while `write_note` is off.
