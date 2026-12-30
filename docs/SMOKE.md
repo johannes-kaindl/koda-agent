@@ -844,3 +844,8 @@ Was 172 nicht trennt: Die Datei-Karte folgte auch im mutierten Build, das macht 
 Zwei Befunde aus dem Bau, beide Verhalten von Obsidian: Eine offene Base lädt eine Änderung von außen sofort. Hat sie die gewählte Ansicht umbenannt, steht dort `View "…" not found`, bis man eine andere wählt. Punkt 171 wechselt deshalb den Filter und behält den Ansichtsnamen.
 
 Ein Lauf zuvor brach bei 127, 128, 131 und 132 mit „Promise was collected“ ab (vier nicht gemessen). Die Punkte liegen vor dem neuen Block und waren im Lauf davor und danach grün.
+
+Nach dem Gesamt-Review erneut auf dem Endstand (obsidian-kit `f9ddd67`, code-kit `924f839`): 170 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (291 s).
+
+Vor dem Fix an einer Zweitinstanz mit lokalem Webserver gemessen: `<img src>` mit `http:host`, `http:/host`, über einen Zeilenumbruch und als Markdown-Bild in einer Canvas-Karte lädt, ebenso `image:` einer Karten-Ansicht aus Eigenschaft oder Formel. Eine Link-Karte mit `http:host` lud im Versuch nicht. Wird eine offene Canvas ersetzt, während eine Kartenbewegung noch nicht gespeichert ist (0 und 500 ms danach), hält Kodas Stand und die Bewegung geht verloren.
+
