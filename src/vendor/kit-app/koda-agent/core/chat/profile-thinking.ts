@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/core/chat/profile-thinking.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/chat/profile-thinking.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Denken je Modell (Modellprofile): die Wahl für dieses Modell geht vor, dann sein Profil, dann die allgemeinen Werte. Obsidian-frei. */
 import type { ThinkingLevel } from "../../../../kit/sampling-profiles";
 

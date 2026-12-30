@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/obsidian/note-writes.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/obsidian/note-writes.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Wie Koda in eine vorhandene Notiz schreibt: im offenen Editor, sonst an der Datei, und erst wenn die Änderung auf der Platte steht, gilt sie als geschrieben (Kit `edit-confirmed`). Ein `vault.append` oder
  *  `vault.modify` neben dem offenen Editor verlor die Änderung, sobald dort Ungesichertes stand (Welle 50). Die Texte liest das Modell; bei einer beschäftigten Notiz ist es der Satz des Kits. */
 import type { App } from "obsidian";

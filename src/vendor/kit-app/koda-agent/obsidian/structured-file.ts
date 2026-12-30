@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/obsidian/structured-file.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/obsidian/structured-file.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Vorbereiten einer ganzen `.canvas`- oder `.base`-Datei vom Modell, vor Freigabe und Schreiben (Spec 2026-12-30 „Koda schreibt .base und .canvas“, Teil 1).
  *  Was kaputt ist, wird nicht geschrieben; die Meldung liest das Modell. Die Aufbau-Regeln liegen in code-kit (`canvas-check`, `base-check`, `external-refs`).
  *

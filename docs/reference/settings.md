@@ -38,7 +38,7 @@ On the page **Agent**. Both are off by default and apply to this vault only.
 | Whole vault | off | Koda creates, replaces and moves files anywhere without asking, **replacing without a preview**. |
 | Allowed folders | empty | The same, per folder including subfolders, one folder per line. An entry that names no folder grants nothing. |
 
-Deleting, files that steer Koda (skills, tasks, memory, the shared library) and new web addresses always ask, and so does replacing a note Koda has not read in this conversation or a selection the model has not been given. The **Abilities** tab lists what is allowed.
+Deleting, files that steer Koda (skills, tasks, memory, the shared library) and new web addresses always ask, and so does replacing a note Koda has not read in this conversation or a selection the model has not been given. Only Koda's own steering files are protected: files that steer other plugins (for example crew definitions of Vault Crews or templates of Templater) are covered by a permission like any other note. The **Abilities** tab lists what is allowed.
 
 ## Chat
 

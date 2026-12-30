@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.174.0, src/apps/koda-agent/core/tools/folder-grant.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/tools/folder-grant.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Schreibfreigaben aus zwei Quellen: was der Nutzer in diesem Gespräch freigegeben hat (nur im Speicher: ein neues oder geladenes Gespräch beginnt ohne) und was
  * dauerhaft in den Einstellungen steht (`stored`, je Abfrage frisch). Ein Ordner gilt samt Unterordnern, ganze Segmente, Groß/klein egal. Die Vault-Wurzel deckt nur
  * die Vault-Freigabe, Dateien, die Koda steuern (`isProtected`, je Pfad frisch geprüft), deckt keine. */
