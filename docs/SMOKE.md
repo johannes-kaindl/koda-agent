@@ -825,4 +825,10 @@ Offen: In einem Lauf am selben Tag (Stand `80f2a20`) brach die gemeinsame Vorber
 - **166** wie 165, statt „Bearbeiten“ die nächste Frage.
 - **167** `data.json` ohne `chatKeep`: 50, „Open past chats…“ verfügbar; gespeicherte 0: bleibt 0, Befehl nicht verfügbar.
 
-Gegenprobe (2026-12-30, Stand `d19a6d5` = Release 0.50.0 mit obsidian-kit 0.172.0, Obsidian 1.16.2, Zweitinstanz Port 9491): 164 bis 167 alle rot. Der Treiber war für diesen Lauf auf die Vorbereitung und die vier Punkte gekürzt. Der grüne Lauf steht noch aus.
+Gegenprobe (2026-12-30, Stand `d19a6d5` = Release 0.50.0 mit obsidian-kit 0.172.0, Obsidian 1.16.2, Zweitinstanz Port 9491): 164 bis 167 alle rot. Der Treiber war für diesen Lauf auf die Vorbereitung und die vier Punkte gekürzt. Grün im Lauf unten.
+
+## Belegter Lauf: 2026-12-30, Welle 50 — obsidian-kit 0.173.0 (167 Punkte)
+
+165 grün, 0 rot, 2 übersprungen, 0 nicht gemessen (280 s), Obsidian 1.16.2, Zweitinstanz Port 9491 (`messlauf.sh`, Lock `--exclusive all`), Stand `3a9f55c` mit obsidian-kit 0.173.0 und code-kit 0.152.0. Übersprungen sind 1b (vault-retrieval ist im Testvault nicht installiert) und 96 (in diesem Layout nicht anwendbar). Bilder des Kontext-Tabs angesehen: Eine abgewählte Notiz steht durchgestrichen mit „+“ da, in den Modi „Notiz“ und „Alle Tabs“. Eine abgewählte Zeile einer Base ist auf keinem Bild zu sehen.
+
+Der Lauf davor (Stand `41f9dea`) war bei Punkt 12 rot: Er setzte voraus, dass vergangene Chats aus sind. Ab Werk sind sie an, dann legt „Neues Gespräch“ ab und fragt nicht; das Gespräch lag als Datei im Chat-Ordner. Der Punkt schaltet den Verlauf jetzt selbst aus und prüft dieselbe Rückfrage wie vorher; den Weg mit eingeschaltetem Verlauf misst Punkt 110.
