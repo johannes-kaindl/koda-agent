@@ -52,7 +52,7 @@
  * Punkt; es gibt keinen Quit und keinen Neustart einer fremden Instanz.
  *
  * Bilanz in vier Zustaenden (CORE-TEST-19, `createBilanz`): gruen · rot · uebersprungen · nichts gemessen.
- * Nenner ist `PUNKTE` (150 Punkte); ein nie aufgezeichneter Punkt zaehlt als „nichts gemessen“ (Exit 1),
+ * Nenner ist `PUNKTE` (161 Punkte); ein nie aufgezeichneter Punkt zaehlt als „nichts gemessen“ (Exit 1),
  * ein Abbruch ist Exit 2. „Uebersprungen“ heisst nur „in dieser Lage nicht anwendbar“ (Punkt 1b ohne
  * vault-rag); ein Punkt, dessen Gegenstand nicht erreicht wurde (fremder Eintrag im Weg, Einstellungsfenster
  * nicht gefunden, Ausnahme im Messpfad), ist „nichts gemessen“, nie gruen.
@@ -383,6 +383,10 @@ const PUNKTE = [
   "155. Rollen: die Rolle aus dem gemeinsamen Ordner steht im Faehigkeiten-Tab zur Wahl und ihr Text geht mit der Anfrage ans Modell",
   "156. Rollen: der Skill der Rolle wird voll geladen",
   "157. Rollen: Schreiben in Skills/ des gemeinsamen Ordners fragt nach (auch im Koda-Ordner), daneben nicht",
+  "158. Tab „Fähigkeiten“: der Gruppen-Schalter „alle Werkzeuge“ stellt jedes Werkzeug aus, „Rückgängig“ stellt den vorigen Stand her",
+  "159. write_notes: ein Dialog mit drei Häkchen, vor dem Bestätigen liegt keine Notiz, die abgewählte wird nicht geschrieben",
+  "160. Ordnerfreigabe: nach „Schreiben und Ordner freigeben“ fragt create im selben Ordner nicht, in einem anderen schon; im Tab „Fähigkeiten“ widerrufen, danach fragt Koda wieder",
+  "161. Der Antworttext in der Seitenleiste ist markierbar (user-select „text“)",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -6571,6 +6575,168 @@ async function main(): Promise<void> {
             for (const f of [${JSON.stringify(basis)}, ${JSON.stringify(frei)}]) { const a = app.vault.getAbstractFileByPath(f); if (a) await app.vault.delete(a, true); }
             app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`).catch(() => undefined);
           await rollen.close();
+        }
+      }
+
+      // --- 158-161. Welle 50 (e1-wunsch): Gruppen-Schalter mit „Rueckgaengig“, write_notes mit einer Freigabe, Ordnerfreigabe, Antworttext markierbar.
+      // Fehlt das Feature, sind die Punkte rot, nicht uebersprungen: fehlende Knoepfe und Dialoge gehen als false in die Aufzeichnung. ---
+      {
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const [P158, P159, P160, P161] = [158, 159, 160, 161].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const ORDNER = ["Smoke159", "Smoke160a", "Smoke160b"];
+        const LISTE = ["Smoke159/smoke159-eins.md", "Smoke159/smoke159-zwei.md", "Smoke159/smoke159-drei.md"];
+        const EINZELN = {
+          "W50-erste": "Smoke160a/smoke160-eins.md",
+          "W50-gleich": "Smoke160a/smoke160-zwei.md",
+          "W50-anders": "Smoke160b/smoke160-drei.md",
+          "W50-widerrufen": "Smoke160a/smoke160-vier.md",
+        };
+        const ANTWORT = "Dieser Antworttext soll sich markieren lassen.";
+        const stubW50 = await startScriptedEndpoint((body) => {
+          if (body.messages[body.messages.length - 1]?.role === "tool") return { content: ANTWORT };
+          const text = JSON.stringify([...body.messages].reverse().find((m) => m.role === "user")?.content ?? "");
+          if (text.includes("W50-liste")) {
+            return { toolCall: { name: "write_notes", args: JSON.stringify({ notes: LISTE.map((path) => ({ path, content: `Inhalt von ${path}`, mode: "create" })) }) } };
+          }
+          const ziel = Object.entries(EINZELN).find(([marke]) => text.includes(marke))?.[1];
+          return ziel === undefined ? { content: ANTWORT } : { toolCall: { name: "write_note", args: JSON.stringify({ path: ziel, content: "x", mode: "create" }) } };
+        });
+        const vorher = await cdp.evaluate<{ endpoints: Settings["endpoints"] }>(`return { endpoints: ${PL}.settings.endpoints };`);
+        const fertig = async (): Promise<boolean> => (await pollUntil<boolean>(cdp, `return window.__kodaW50 && !${PL}.busy ? true : null;`, 20_000, 200)) === true;
+        /** Stellt die Frage, ohne auf die Antwort zu warten: „dialog“, sobald ein Dialog offen ist, „fertig“, wenn der Lauf ohne Dialog endet. */
+        const frage = async (text: string): Promise<"dialog" | "fertig" | null> => {
+          await cdp.evaluate(`window.__kodaW50 = false; ${PL}.ask(${JSON.stringify(text)}).finally(() => { window.__kodaW50 = true; }); return true;`);
+          return pollUntil<"dialog" | "fertig">(cdp, `return document.querySelector(".modal-container .modal-title") ? "dialog" : window.__kodaW50 ? "fertig" : null;`, 20_000, 200);
+        };
+        const knopf = (namen: string[]): Promise<boolean> => cdp.evaluate<boolean>(`
+          const b = [...document.querySelectorAll(".modal-container button")].find((x) => ${JSON.stringify(namen)}.includes(x.textContent.trim()));
+          b?.click(); return !!b;`);
+        const ABBRECHEN = ["Cancel", "Abbrechen"];
+        /** Offenen Dialog ablehnen und auf das Ende des Laufs warten; ohne Dialog geschieht nichts. */
+        const ruhe = async (): Promise<void> => {
+          if (await knopf(ABBRECHEN)) await fertig();
+        };
+        const vorhanden = (pfade: string[]): Promise<boolean[]> => cdp.evaluate<boolean[]>(`return await Promise.all(${JSON.stringify(pfade)}.map((f) => app.vault.adapter.exists(f)));`);
+        const tabFaehigkeiten = async (): Promise<boolean> => (await pollUntil<boolean>(cdp, `
+          const p = ${PL}; if (p.views().length === 0) await p.activateView();
+          app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-abilities`)});
+          const b = document.querySelector(".koda-ab-body");
+          return b && b.getBoundingClientRect().height > 0 && b.querySelector(".koda-ab-toggle") ? true : null;`, 10_000, 300)) === true;
+        const tabChat = (): Promise<unknown> => cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`);
+        const ordnerWeg = `for (const f of ${JSON.stringify(ORDNER)}) { const a = app.vault.getAbstractFileByPath(f); if (a) await app.vault.delete(a, true); }`;
+        try {
+          await cdp.evaluate(`
+            ${ordnerWeg}
+            for (const f of ${JSON.stringify(ORDNER)}) if (!(await app.vault.adapter.exists(f))) await app.vault.createFolder(f);
+            const p = ${PL}; p.settings.endpoints = [{ url: ${JSON.stringify(stubW50.url)} }]; await p.saveSettings(); await p.newChat();
+            p.chooseArbeit(null); p.resetOverlay(); return true;`);
+
+          // 158. Gruppen-Schalter und „Rueckgaengig“. Vorher ist EIN Werkzeug von Hand aus: „Rueckgaengig“ muss genau diesen Stand wiederbringen,
+          // nicht die Vorgabe (das taete auch der Knopf „reset“).
+          try {
+            const offen = await tabFaehigkeiten();
+            await cdp.evaluate(`
+              const zeile = [...document.querySelectorAll(".koda-ab-body .koda-ab-row")].find((r) => r.querySelector(".koda-ab-name")?.textContent === "delete_note");
+              zeile?.querySelector('.koda-ab-toggle[aria-pressed="true"]')?.click(); return true;`);
+            await pollUntil<boolean>(cdp, `return ${PL}.currentToolNames().includes("delete_note") ? null : true;`, 8000, 200);
+            await new Promise((r) => setTimeout(r, 500));
+            type Stand = { aktiv: string[]; schalter: [string, string][] };
+            const STAND = `
+              const zeilen = [...document.querySelectorAll(".koda-ab-body .koda-ab-row")].filter((r) => r.querySelector(".koda-ab-toggle"));
+              return { aktiv: [...${PL}.currentToolNames()].sort(), schalter: zeilen.map((r) => [r.querySelector(".koda-ab-name").textContent, r.querySelector(".koda-ab-toggle").getAttribute("aria-pressed")]) };`;
+            const davor = await cdp.evaluate<Stand>(STAND);
+            const eigene = davor.schalter.map(([name]) => name).filter((name) => davor.aktiv.includes(name));
+            const geschaltet = await cdp.evaluate<boolean>(`
+              const zeile = [...document.querySelectorAll(".koda-ab-body .koda-ab-row.koda-ab-all")].find((r) => ["All tools", "Alle Werkzeuge"].includes(r.querySelector(".koda-ab-name")?.textContent ?? ""));
+              const b = zeile?.querySelector('.okit-segmented-btn[data-value="aus"]');
+              b?.click(); return !!b;`);
+            const aus = geschaltet && (await pollUntil<boolean>(cdp, `
+              const namen = ${JSON.stringify(eigene)};
+              const s = await (async () => { ${STAND} })();
+              return namen.every((n) => !s.aktiv.includes(n)) && s.schalter.filter(([n]) => namen.includes(n)).every(([, an]) => an === "false") ? true : null;`, 8000, 300)) === true;
+            const zurueckgenommen = geschaltet && await cdp.evaluate<boolean>(`
+              const b = [...document.querySelectorAll(".koda-ab-body button.koda-ab-reset")].find((x) => ["Undo", "Rückgängig"].includes(x.textContent.trim()));
+              b?.click(); return !!b;`);
+            const wieder = zurueckgenommen && (await pollUntil<boolean>(cdp, `
+              const s = await (async () => { ${STAND} })();
+              return JSON.stringify(s) === ${JSON.stringify(JSON.stringify(davor))} ? true : null;`, 8000, 300)) === true;
+            record(P158, offen && eigene.length > 1 && !davor.aktiv.includes("delete_note") && aus && wieder,
+              `Tab ${offen}, eigene Werkzeuge an: ${eigene.length}, Gruppen-Schalter ${geschaltet}, alle aus ${aus}, Knopf „Rückgängig“ ${zurueckgenommen}, voriger Stand (delete_note weiter aus) ${wieder}`);
+          } catch (error) { unmeasured(P158, `Abbruch: ${errorMessage(error)}`); }
+          await cdp.evaluate(`${PL}.resetOverlay(); return true;`);
+          await tabChat();
+
+          // 159. Drei Notizen, EIN Dialog, eine abgewaehlt.
+          try {
+            const lage = await frage("W50-liste bitte anlegen");
+            const haken = await cdp.evaluate<{ alle: number; an: number }>(`
+              const h = [...document.querySelectorAll('.modal-container .koda-batch-item input[type="checkbox"]')];
+              return { alle: h.length, an: h.filter((x) => x.checked).length };`);
+            const davor = await vorhanden(LISTE);
+            const abgewaehlt = await cdp.evaluate<boolean>(`
+              const zeile = [...document.querySelectorAll(".modal-container .koda-batch-item")].find((i) => i.querySelector(".koda-batch-head")?.textContent.includes("smoke159-zwei"));
+              const box = zeile?.querySelector('input[type="checkbox"]');
+              box?.click(); return !!box && !box.checked;`);
+            const geschrieben = await knopf(["Write selected", "Ausgewählte schreiben"]);
+            if (geschrieben) await fertig(); else await ruhe();
+            const danach = await vorhanden(LISTE);
+            record(P159, lage === "dialog" && haken.alle === 3 && haken.an === 3 && davor.every((x) => !x) && abgewaehlt && geschrieben && danach.join() === "true,false,true",
+              `Lage ${lage}, Häkchen ${haken.alle} (gesetzt ${haken.an}), vorher vorhanden ${davor.join()}, zweites abgewählt ${abgewaehlt}, Knopf ${geschrieben}, danach vorhanden ${danach.join()} (soll true,false,true)`);
+          } catch (error) { unmeasured(P159, `Abbruch: ${errorMessage(error)}`); }
+
+          // 160. Ordnerfreigabe: erteilen, gilt nur fuer den Ordner, im Tab widerrufen.
+          try {
+            await ruhe();
+            await cdp.evaluate(`await ${PL}.newChat(); return true;`);
+            const erste = await frage("W50-erste anlegen");
+            const freigegeben = erste === "dialog" && await knopf(["Write and allow folder", "Schreiben und Ordner freigeben"]);
+            if (!freigegeben) {
+              record(P160, false, `erster create: Lage ${erste}, Knopf „Schreiben und Ordner freigeben“ fehlt`);
+            } else {
+              await fertig();
+              const gleich = await frage("W50-gleich anlegen");
+              await ruhe();
+              const anders = await frage("W50-anders anlegen");
+              await ruhe();
+              const offen = await tabFaehigkeiten();
+              const gelistet = (await pollUntil<boolean>(cdp, `return [...document.querySelectorAll(".koda-ab-body .koda-ab-grant .koda-ab-name")].some((n) => n.textContent === "Smoke160a") ? true : null;`, 8000, 300)) === true;
+              const widerrufen = await cdp.evaluate<boolean>(`
+                const zeile = [...document.querySelectorAll(".koda-ab-body .koda-ab-grant")].find((r) => r.querySelector(".koda-ab-name")?.textContent === "Smoke160a");
+                const b = zeile?.querySelector(".koda-ab-revoke");
+                b?.click(); return !!b;`);
+              const weg = widerrufen && (await pollUntil<boolean>(cdp, `return document.querySelector(".koda-ab-body .koda-ab-grant") ? null : true;`, 8000, 300)) === true;
+              await tabChat();
+              const nachher = await frage("W50-widerrufen anlegen");
+              await ruhe();
+              const da = await vorhanden(Object.values(EINZELN));
+              record(P160, gleich === "fertig" && anders === "dialog" && offen && gelistet && weg && nachher === "dialog" && da.join() === "true,true,false,false",
+                `gleicher Ordner ${gleich} (soll fertig), anderer Ordner ${anders} (soll dialog), im Tab gelistet ${gelistet}, widerrufen ${weg}, danach ${nachher} (soll dialog), Dateien ${da.join()} (soll true,true,false,false)`);
+            }
+          } catch (error) { unmeasured(P160, `Abbruch: ${errorMessage(error)}`); }
+
+          // 161. Der Antworttext ist markierbar (den echten Dreifachklick misst Punkt 131; hier zaehlt der berechnete Stil am Antwort-Element).
+          try {
+            await ruhe();
+            await cdp.evaluate(`await ${PL}.newChat(); return true;`);
+            await tabChat();
+            await frage("W50-lesen bitte antworten");
+            await fertig();
+            const stil = await pollUntil<{ userSelect: string; text: string }>(cdp, `
+              const a = [...document.querySelectorAll(".koda-log .koda-assistant:not(.koda-placeholder):not(.koda-streaming)")].pop();
+              const el = a?.querySelector("p") ?? a;
+              return el && el.textContent.includes(${JSON.stringify(ANTWORT)}) ? { userSelect: getComputedStyle(el).userSelect, text: el.textContent } : null;`, 8000, 300);
+            record(P161, stil?.userSelect === "text", `user-select ${stil?.userSelect ?? "— (keine Antwort im Verlauf)"} (soll text)`);
+          } catch (error) { unmeasured(P161, `Abbruch: ${errorMessage(error)}`); }
+        } catch (error) {
+          for (const n of [P158, P159, P160, P161]) if (!bilanz.eintraege().some((x) => x.name === n)) unmeasured(n, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await ruhe().catch(() => undefined);
+          await cdp.evaluate(`
+            const p = ${PL}; p.resetOverlay(); p.settings.endpoints = ${JSON.stringify(vorher.endpoints)}; await p.saveSettings(); await p.newChat();
+            ${ordnerWeg}
+            delete window.__kodaW50; return true;`).catch(() => undefined);
+          await tabChat().catch(() => undefined);
+          await stubW50.close();
         }
       }
 
