@@ -29,6 +29,17 @@ See [Tune Koda for a smaller model](../how-to/model-control.md).
 | Instructions for Koda | *(empty = shipped version)* | Replaces Koda's rule block. **Edit the shipped version** puts the shipped text into an empty field, the copy button copies the instructions that apply, **Restore the shipped version** empties the field, **Show active instructions** shows the full prompt (with a copy button). |
 | Tools | all on | A switch and a description field for each of Koda's own tools. |
 
+### Write permissions
+
+On the page **Agent**. Both are off by default and apply to this vault only.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Whole vault | off | Koda creates, replaces and moves files anywhere without asking, **replacing without a preview**. |
+| Allowed folders | empty | The same, per folder including subfolders, one folder per line. An entry that names no folder grants nothing. |
+
+Deleting, files that steer Koda (skills, tasks, memory, the shared library) and new web addresses always ask, and so does replacing a note Koda has not read in this conversation. The **Abilities** tab lists what is allowed.
+
 ## Chat
 
 | Setting | Default | Range | What it does |

@@ -122,10 +122,12 @@ export interface WriteFileRequest {
   check?: (text: string) => string | null;
   /** Nur Anlegen und Anhängen: der Ordner, den der Nutzer mit dem Schreiben für dieses Gespräch freigeben kann. */
   offerFolder?: string;
+  /** Nur Anlegen und Anhängen: der Nutzer kann mit dem Schreiben den ganzen Vault für dieses Gespräch freigeben. */
+  offerVault?: boolean;
 }
 
-/** EINE Freigabe für mehrere neue Notizen und Anhänge: die Stellen der gewählten Einträge, `null` = abgelehnt. */
-export type ConfirmBatchPort = (items: WriteFileRequest[], alsoFree: string[]) => Promise<number[] | null>;
+/** EINE Freigabe für mehrere neue Notizen und Anhänge: die Stellen der gewählten Einträge (`grantVault`: dazu den Vault freigeben), `null` = abgelehnt. */
+export type ConfirmBatchPort = (items: WriteFileRequest[], alsoFree: string[]) => Promise<{ chosen: number[]; grantVault?: boolean } | null>;
 
 export interface MoveRequest {
   kind: "move";
@@ -141,6 +143,9 @@ export interface MoveRequest {
   /** Klartext, was sich kuenftig aendert — nur bei `<Koda>/Memory.md` gesetzt (der Prompt liest das Gedaechtnis unter genau diesem
    *  Namen). Additiv: das Modal zeigt ihn ZUSAETZLICH zu den Pfaden, nie an ihrer Stelle. */
   effect?: string;
+  /** Der Ordner des Ziels, den der Nutzer mit dem Verschieben für dieses Gespräch freigeben kann. */
+  offerFolder?: string;
+  offerVault?: boolean;
 }
 
 export interface DeleteRequest {
@@ -153,13 +158,13 @@ export interface DeleteRequest {
  *  des Nutzers zum Abgelehnten. `revise`: nichts schreiben, die Rückmeldung steuert die nächste Runde. `marked`: `text` ist die Notiz mit offenen Änderungsmarken, sie wird genau so geschrieben. */
 export type WriteVerdict =
   | boolean
-  | { ok: true; text?: string; marked?: boolean; message?: string; feedback?: string; grantFolder?: boolean }
+  | { ok: true; text?: string; marked?: boolean; message?: string; feedback?: string; grantFolder?: boolean; grantVault?: boolean }
   | { ok: false; revise?: boolean; feedback?: string };
 
 export type ConfirmWritePort = (req: WriteRequest) => Promise<WriteVerdict>;
 
 /** `feedback` steht immer am Ende einer Meldung: Was dahinter käme, läse das Modell als Worte des Nutzers. */
-type Asked = { ok: true; text: string | undefined; marked: boolean; note: string; feedback: string; grantFolder?: boolean } | { ok: false; error: string };
+type Asked = { ok: true; text: string | undefined; marked: boolean; note: string; feedback: string; grantFolder?: boolean; grantVault?: boolean } | { ok: false; error: string };
 
 /** So viele Notizen nimmt ein Aufruf von `write_notes`. */
 const BATCH_MAX = 50;
@@ -178,6 +183,8 @@ interface Prepared {
   asText: (text: string, note: string) => string;
   /** Nur bei `.canvas` und `.base`. */
   structured?: Structured;
+  /** Nur beim Ersetzen einer Notiz, die eine Freigabe sonst ohne Fenster überschriebe: Koda kennt nicht alles, was verloren ginge. */
+  blind?: { truncated: boolean; unread: boolean };
 }
 
 interface Structured {
@@ -504,7 +511,8 @@ export class VaultTools implements ToolRunner {
     const target = folder === undefined || folder.trim() === ""
       ? `${resolveFolderPath(this.opts.kodaFolder())}/images`.replace(/^\//, "")
       : resolveFolderPath(folder);
-    if (this.policy(target) === "confirm") {
+    // Geschrieben wird eine Datei IM Ordner: nach ihr fragt die Freigabe.
+    if (this.policy(target) === "confirm" && !this.granted(joinVaultPath(target, "image.png"))) {
       if (this.opts.confirmImage === undefined) return { ok: false, error: `Erzeugen außerhalb des Koda-Ordners braucht die Bestätigung des Nutzers, und die ist hier nicht möglich: "${target}"` };
       const approved = await this.opts.confirmImage({ prompt: text, folder: target });
       if (!approved) return { ok: false, error: "vom Nutzer abgelehnt" };
@@ -602,7 +610,7 @@ export class VaultTools implements ToolRunner {
     if (verdict === false) return { ok: false, error: "vom Nutzer abgelehnt" };
     const feedback = verdict.feedback === undefined || verdict.feedback === "" ? "" : `\n\nRückmeldung des Nutzers:\n${verdict.feedback}`;
     if (!verdict.ok) return { ok: false, error: `${verdict.revise === true ? "vom Nutzer zur Überarbeitung zurückgegeben — nichts geschrieben" : "vom Nutzer abgelehnt"}${feedback}` };
-    return { ok: true, text: verdict.text, marked: verdict.marked === true, note: verdict.message === undefined ? "" : ` — ${verdict.message}`, feedback, grantFolder: verdict.grantFolder === true };
+    return { ok: true, text: verdict.text, marked: verdict.marked === true, note: verdict.message === undefined ? "" : ` — ${verdict.message}`, feedback, grantFolder: verdict.grantFolder === true, grantVault: verdict.grantVault === true };
   }
 
   /** Zusatz zum Ergebnis eines gelungenen Schreibens: was vault-crews an einer Crew-Datei auszusetzen hat, mit Vorlage. Geprüft wird der Stand, der jetzt in der Notiz steht, nicht der Text des
@@ -677,7 +685,21 @@ export class VaultTools implements ToolRunner {
     const asText = (text: string, note: string): string => (mode === "append" ? foreignPiece(norm, text, { before: note }) : editedNoteText(norm, note, text, "foreign"));
     const effective = asText(plain, stood);
 
-    return { asked, norm, mode, exists, plain, effective, toMemory: this.memoryAfterReading(norm), asText };
+    const blind = mode === "replace" ? this.blindReplace(norm, stood) : undefined;
+    return { asked, norm, mode, exists, plain, effective, toMemory: this.memoryAfterReading(norm), asText, ...(blind === undefined ? {} : { blind }) };
+  }
+
+  /** Deckt eine Freigabe das Ersetzen einer Notiz, die Koda nicht (ganz) gelesen hat? Dann fragt es doch, wie bei `.base` und `.canvas`. Im Koda-Ordner bleibt es frei. */
+  private blindReplace(path: string, stood: string): Prepared["blind"] {
+    if (this.policy(path, "replace") !== "confirm" || !this.granted(path)) return undefined;
+    const unread = this.opts.seen !== undefined && !this.opts.seen.has(path);
+    const truncated = kappeLesen(stood, this.opts.rahmen ?? RAHMEN_STANDARD) !== stood;
+    return unread || truncated ? { truncated, unread } : undefined;
+  }
+
+  /** Darf dieser Pfad ohne Rückfrage geschrieben werden, weil der Nutzer es freigegeben hat? */
+  private granted(path: string): boolean {
+    return this.opts.folderGrants?.allows(path) === true;
   }
 
   private structuredDeps(): StructuredDeps {
@@ -704,16 +726,32 @@ export class VaultTools implements ToolRunner {
       ...(s !== undefined && s.newRefs.length > 0 ? [t("confirm.newRefs", s.newRefs.map(markedPath).join(", "))] : []),
       ...(s !== undefined && s.newImages.length > 0 ? [t("confirm.baseImages", s.newImages.map(markedPath).join(", "))] : []),
       ...(s?.steers === true ? [t("confirm.baseSteers")] : []),
-      ...(s?.truncated === true ? [t("confirm.truncated")] : []),
-      ...(s?.unread === true ? [t("confirm.unread")] : []),
+      ...(s?.truncated === true || p.blind?.truncated === true ? [t("confirm.truncated")] : []),
+      ...(s?.unread === true || p.blind?.unread === true ? [t("confirm.unread")] : []),
     ].join(" ");
   }
 
-  /** Muss der Nutzer diesen Schreibvorgang bestätigen? Eine Ordnerfreigabe deckt nur Anlegen und Anhängen, nie das Gedächtnis nach fremdem Lesen. */
+  /** Muss der Nutzer diesen Schreibvorgang bestätigen? Eine Freigabe deckt nie das Gedächtnis nach fremdem Lesen. */
   private needsConfirm(p: Prepared): boolean {
     if (p.toMemory || alwaysAsk(p)) return true;
     if (this.policy(p.norm, p.mode) !== "confirm") return false;
-    return p.mode === "replace" || this.opts.folderGrants?.allows(p.norm) !== true;
+    return p.blind !== undefined || !this.granted(p.norm);
+  }
+
+  /** Was das Fenster für diesen Pfad zur Freigabe anbietet; steuernde Dateien bekommen nichts. */
+  private offers(path: string): { offerFolder?: string; offerVault?: boolean } {
+    const grants = this.opts.folderGrants;
+    if (grants === undefined) return {};
+    return {
+      ...(grants.grantable(path) ? { offerFolder: vaultDirname(path) } : {}),
+      ...(grants.vaultGrantable(path) ? { offerVault: true } : {}),
+    };
+  }
+
+  /** Nur was angeboten war, wird freigegeben. */
+  private grantChosen(verdict: { grantFolder?: boolean; grantVault?: boolean }, offered: { offerFolder?: string; offerVault?: boolean }, path: string): void {
+    if (offered.offerFolder !== undefined && verdict.grantFolder === true) this.opts.folderGrants?.grant(path);
+    if (offered.offerVault === true && verdict.grantVault === true) this.opts.folderGrants?.grantVault();
   }
 
   private requestFor(p: Prepared, oldText: string): WriteFileRequest {
@@ -745,10 +783,11 @@ export class VaultTools implements ToolRunner {
     if (known !== undefined && !sameNoteText(await this.current(norm), known)) return { ok: false, error: CHANGED_SINCE_READ };
     if (this.needsConfirm(p)) {
       const oldText = exists ? await this.current(norm) : "";
-      const offer = mode !== "replace" && !toMemory && !alwaysAsk(p) && this.opts.folderGrants?.grantable(norm) === true;
-      const verdict = await this.ask({ ...this.requestFor(p, oldText), ...(offer ? { offerFolder: vaultDirname(norm) } : {}) });
+      const offer = mode !== "replace" && !toMemory && !alwaysAsk(p);
+      const offered = offer ? this.offers(norm) : {};
+      const verdict = await this.ask({ ...this.requestFor(p, oldText), ...offered });
       if (!verdict.ok) return verdict;
-      if (offer && verdict.grantFolder === true) this.opts.folderGrants?.grant(norm);
+      this.grantChosen(verdict, offered, norm);
       // Eine Auswahl aus der Prüfung ist ein anderer Text als der gezeigte, und angehängt wird an den Stand von jetzt.
       approved = verdict.marked ? verdict.text ?? effective : asText(verdict.text ?? effective, mode === "append" ? await this.current(norm) : oldText);
       note = verdict.note;
@@ -814,10 +853,14 @@ export class VaultTools implements ToolRunner {
     if (asking.length > 0) {
       if (this.opts.confirmBatch === undefined) return { ok: false, error: "diese Notizen brauchen die Bestätigung des Nutzers, und die ist hier nicht möglich" };
       const items: WriteFileRequest[] = [];
-      for (const p of asking) items.push(this.requestFor(p, p.exists ? await this.current(p.norm) : ""));
+      for (const p of asking) {
+        const offerVault = !p.toMemory && !alwaysAsk(p) && this.opts.folderGrants?.vaultGrantable(p.norm) === true;
+        items.push({ ...this.requestFor(p, p.exists ? await this.current(p.norm) : ""), ...(offerVault ? { offerVault } : {}) });
+      }
       const answer = await this.opts.confirmBatch(items, ready.filter((p) => !asking.includes(p)).map((p) => p.norm));
-      if (answer === null || answer.length === 0) return { ok: false, error: "vom Nutzer abgelehnt — nichts geschrieben" };
-      const selected = new Set(answer);
+      if (answer === null || answer.chosen.length === 0) return { ok: false, error: "vom Nutzer abgelehnt — nichts geschrieben" };
+      if (answer.grantVault === true && items.every((i) => i.offerVault === true)) this.opts.folderGrants?.grantVault();
+      const selected = new Set(answer.chosen);
       const dropped = new Set(asking.filter((_, i) => !selected.has(i)));
       for (const p of dropped) refused.push(`✗ ${p.norm}: vom Nutzer abgewählt`);
       chosen = ready.filter((p) => !dropped.has(p));
@@ -866,7 +909,9 @@ export class VaultTools implements ToolRunner {
     }
 
     const toMemory = this.memoryAfterReading(plan.destination);
-    if (toMemory || movePolicy(plan.source, plan.destination, this.opts.kodaFolder(), this.opts.libraryFolder?.() ?? null) === "confirm") {
+    // Eine Freigabe deckt ein Verschieben nur, wenn Quelle UND Ziel darin liegen.
+    const covered = this.granted(plan.source) && this.granted(plan.destination);
+    if (toMemory || (!covered && movePolicy(plan.source, plan.destination, this.opts.kodaFolder(), this.opts.libraryFolder?.() ?? null) === "confirm")) {
       const req: MoveRequest = {
         kind: "move",
         path: plan.source,
@@ -880,8 +925,11 @@ export class VaultTools implements ToolRunner {
         req.effect = t("confirm.move.memoryEffect");
       }
       if (toMemory) req.effect = t("confirm.memory.afterReading");
-      const verdict = await this.ask(req);
+      // Angeboten wird nur, wenn weder Quelle noch Ziel Koda steuern; der Ordner ist der des Ziels.
+      const offered = !toMemory && this.opts.folderGrants?.vaultGrantable(plan.source) === true && this.opts.folderGrants.vaultGrantable(plan.destination) ? this.offers(plan.destination) : {};
+      const verdict = await this.ask({ ...req, ...offered });
       if (!verdict.ok) return verdict;
+      this.grantChosen(verdict, offered, plan.destination);
     }
 
     // `renameFile` wartet, solange Obsidians Dialog „Update links“ offen ist, und kennt kein Abbruchsignal: Stopp löst den Aufruf hier, die Datei ist dann schon verschoben.
@@ -1181,7 +1229,7 @@ export class VaultTools implements ToolRunner {
     const toMemory = this.memoryAfterReading(active);
     let note = "";
     let feedback = "";
-    if (toMemory || this.policy(active, mode === "replace_selection" ? "replace" : "append") === "confirm") {
+    if (toMemory || (!this.granted(active) && this.policy(active, mode === "replace_selection" ? "replace" : "append") === "confirm")) {
       const scope = mode === "replace_selection" ? ed.noteScope?.() ?? null : null;
       const req: WriteFileRequest = { kind: "write", path: active, mode: mode === "replace_selection" ? "replace" : "append", oldText: old, newText: text, ...asTextHint(plain, text), ...(scope === null ? {} : { scope }) };
       // Additiv, nur bei insert_at_cursor: WriteRequest.mode bleibt "append" (Wortlaut fuer

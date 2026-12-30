@@ -1,7 +1,7 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.174.0"
+      "ref": "08c7cb219aaa6c217af1373c45289c34d6b96e7f"
     },
     "code-kit": {
       "ref": "0.153.0"
@@ -241,6 +241,7 @@
         "chat-host",
         "chat-leaf",
         "link-settings",
+        "line-list-setting",
         "chat-archive-dialog",
         "chat-archive-settings",
         "chat-archive-css",

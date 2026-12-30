@@ -25,7 +25,8 @@ Open **Abilities** next to **Chat** and **Context** (or run **Koda: Show Abiliti
 - **Tools · Koda** and **Tools · Plugins:** a switch per tool of Koda and one per plugin that lends Koda tools. Switching a plugin off removes all its tools; on means "as in the settings", so a tool you switched off there stays off. A plugin that offers three tools of which one is off in the settings shows "2 of 3".
 - A **dot** in front of a name marks a value that comes from this conversation. The line **Changes compared to the task: N · reset** counts them.
 - **All at once:** the rows **Everything**, **All skills**, **All tools** and **All plugins** switch a whole group for this conversation, and **Undo** takes the last such switch back. Switching everything on also turns on tools that are switched off in the settings, for this conversation; writing still asks for your approval.
-- **Folders allowed for writing in this conversation:** appears once you have answered a write dialog with **Write and allow folder**. **Revoke** takes a folder back, and Koda asks again.
+- **Writing allowed in this conversation:** appears once you have answered a write dialog with **Write and allow folder** or **Whole vault for this conversation**. **Revoke** takes a permission back, and Koda asks again.
+- **Writing always allowed (settings):** the permanent permissions from the settings, with a button that opens them.
 - Every switch applies from the next question. Nothing is sent between two questions, so several switches change the prompt once.
 
 At the bottom the tab shows how many characters the skills on **full** take against the **Skill budget**. Going over is reported, not cut.

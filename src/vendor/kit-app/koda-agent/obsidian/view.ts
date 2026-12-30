@@ -154,6 +154,8 @@ export class KodaView extends ItemView {
       setAll: (group, value) => void this.plugin.setAll(group, value),
       undoAll: () => { this.plugin.undoAll(); },
       revokeFolder: (folder) => { this.plugin.revokeFolder(folder); },
+      revokeVault: () => { this.plugin.revokeVault(); },
+      openSettings: () => { this.plugin.openSettings(); },
       setProviderOn: (id, on) => { this.plugin.setProviderOn(id, on); },
       sectionStorage: () => this.plugin.sectionStorage(),
     });

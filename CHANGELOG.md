@@ -4,7 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **Write and allow folder** now covers more: the folder with its subfolders, and also replacing, moving, inserting into the note you are in and generating images there, not only creating and appending. Deleting, files that steer Koda and new web addresses still ask.
+
 ### Added
+
+- Write permissions for the whole vault: **Whole vault for this conversation** in the approval dialog (also when moving), and permanently under **Settings → Koda → Write permissions** as a switch and a folder list, both off by default. The **Abilities** tab shows what is allowed. A replaced note Koda has not read in this conversation still asks.
 
 - Koda writes Bases and Canvas files: `write_note` creates or replaces `.base` and `.canvas`, `move_note` and `delete_note` take them too. The structure is checked before the approval dialog, a broken file is not written, and new web addresses are named in the dialog, also in the Koda folder. Filter and formula expressions of a base are not checked. Koda also asks before it replaces such a file it has not read in this conversation, and before it writes a base that newly loads images from a property or has a **Koda context** view.
 

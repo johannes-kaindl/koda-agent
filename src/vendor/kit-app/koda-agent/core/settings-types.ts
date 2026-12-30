@@ -188,6 +188,10 @@ export interface KodaSettings {
   toolsDisabled: string[];
   /** Eigene Beschreibung je Werkzeug; fehlend oder leer heisst Auslieferungsstand. */
   toolDescriptions: Record<string, string>;
+  /** Koda schreibt und verschiebt im ganzen Vault ohne Rückfrage (nie Löschen, nie Kodas Steuerdateien). */
+  writeGrantVault: boolean;
+  /** Dasselbe je Ordner samt Unterordnern. */
+  writeGrantFolders: string[];
 }
 
 export const DEFAULT_SETTINGS: KodaSettings = {
@@ -234,6 +238,8 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   systemPromptOverride: "",
   toolsDisabled: [],
   toolDescriptions: {},
+  writeGrantVault: false,
+  writeGrantFolders: [],
 };
 
 /** Liste von Strings — Nicht-Strings fliegen raus, die Schluesselmenge bleibt offen.
@@ -302,6 +308,7 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   contextSections: boolRecord,
   toolsDisabled: stringArray,
   toolDescriptions: stringRecord,
+  writeGrantFolders: stringArray,
 };
 
 /** Gueltiger Settings-Stand aus einer ungepruften `data.json`. Geschlossene Welt: das

@@ -398,6 +398,10 @@ const PUNKTE = [
   "170. Eine kaputte Canvas und kaputtes YAML legt Koda nicht an, die Meldung nennt die Zeile",
   "171. Ersetzt Koda eine offene Canvas und eine offene Base, steht nach 5 s der neue Stand auf der Platte und in der Ansicht",
   "172. move_note: die Datei-Karte einer Canvas und ein Wikilink auf die Canvas zeigen danach auf den neuen Pfad",
+  "173. Schreibfreigabe: das Anlege-Fenster zeigt vier Knöpfe innerhalb des Dialogs; nach „Ganzen Vault“ laufen Anlegen, Ersetzen und Verschieben in anderen Ordnern ohne Fenster, der Tab „Fähigkeiten“ nennt die Freigabe",
+  "174. Schreibfreigabe: mit freigegebenem Vault zeigt delete_note weiter das Fenster, die Datei bleibt",
+  "175. Schreibfreigabe: ein neues Gespräch beginnt ohne die Freigabe, das Anlegen fragt wieder",
+  "176. Schreibfreigabe: ein Ordner aus den Einstellungen überlebt das Neuladen des Plugins, dort wird ohne Fenster ersetzt, daneben gefragt, der Tab „Fähigkeiten“ nennt ihn",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -1976,7 +1980,7 @@ async function main(): Promise<void> {
       `);
       const modal24 = await pollUntil<boolean>(cdp, `return !!document.querySelector(".modal-container .koda-move-paths");`, 8000);
       if (!modal24) throw new Error("Move-Modal erschien nicht");
-      await clickReal(cdp, `document.querySelector(".modal-container .modal-button-container button:last-child") ?? null`);
+      await clickReal(cdp, `document.querySelector(".modal-container .modal-button-container button.mod-cta") ?? null`);
       const r24 = (await pollUntil<{ ok: boolean; content?: string; error?: string }>(cdp, `return window.__koda24;`, 8000)) ?? null;
 
       // (a) Verlinkung intakt: der kurze Link zeigt jetzt auf den NEUEN Pfad.
@@ -2027,7 +2031,7 @@ async function main(): Promise<void> {
         return {
           pfade: m.querySelector(".koda-move-paths")?.innerText ?? "",
           hinweis: m.querySelector(".koda-move-note")?.innerText ?? "",
-          knopf: m.querySelector(".modal-button-container button:last-child")?.innerText ?? "",
+          knopf: m.querySelector(".modal-button-container button.mod-cta")?.innerText ?? "",
         };
       `);
       // Abbrechen: dieser Punkt misst die Anzeige, er soll nichts verschieben.
@@ -7149,6 +7153,76 @@ async function main(): Promise<void> {
         } finally {
           await schliesseDialog(cdp).catch(() => undefined);
           await aufraeumenFormate().catch(() => undefined);
+        }
+      }
+
+      // --- 173–176. Schreibfreigaben (Spec 2026-12-30, Teil 2) -------------------------------------------------------------
+      {
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const [P173, P174, P175, P176] = [173, 174, 175, 176].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const ORDNER = ["Smoke-Frei", "Smoke-Daneben"];
+        const weg = `for (const f of ${JSON.stringify(ORDNER)}) { const a = app.vault.getAbstractFileByPath(f); if (a) await app.vault.delete(a, true); }`;
+        type Lauf = { ok: boolean; content?: string; error?: string };
+        const DIALOG = `return window.__kodaFrei ? "fertig" : document.querySelector(".modal-container .modal-button-container button") ? "dialog" : null;`;
+        /** Ruft ein Werkzeug und wartet, bis es fertig ist oder ein Fenster offen steht; bei Fenster klickt der Treiber den genannten Knopf. */
+        const ruf = async (name: string, args: unknown, knopf: RegExp): Promise<{ r: Lauf | null; gefragt: boolean }> => {
+          await cdp.evaluate(`window.__kodaFrei = null; ${PL}.buildTools().run(${JSON.stringify(name)}, ${JSON.stringify(args)}).then((r) => { window.__kodaFrei = r; }); return true;`);
+          const erstes = await pollUntil<string>(cdp, DIALOG, 8000);
+          if (erstes === "dialog") await clickReal(cdp, `[...document.querySelectorAll(".modal-container .modal-button-container button")].find((b) => ${String(knopf)}.test(b.innerText.trim())) ?? null`);
+          return { r: (await pollUntil<Lauf>(cdp, `return window.__kodaFrei;`, 8000)) ?? null, gefragt: erstes === "dialog" };
+        };
+        const NEIN = /^(Cancel|Abbrechen)$/;
+        const tabNamen = (): Promise<string[]> => cdp.evaluate<string[]>(`
+          const p = ${PL}; if (p.views().length === 0) await p.activateView();
+          app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-abilities`)});
+          await new Promise((r) => setTimeout(r, 800));
+          return [...document.querySelectorAll(".koda-ab-body .koda-ab-grant .koda-ab-name")].map((n) => n.textContent);`);
+        const gespeichert = await cdp.evaluate<{ v: boolean; f: string[] }>(`const s = ${PL}.settings; return { v: s.writeGrantVault, f: s.writeGrantFolders };`);
+        try {
+          await cdp.evaluate(`${weg} for (const f of ${JSON.stringify(ORDNER)}) await app.vault.createFolder(f); const p = ${PL}; p.settings.writeGrantVault = false; p.settings.writeGrantFolders = []; await p.saveSettings(); await p.newChat(); return true;`);
+
+          // 173
+          await cdp.evaluate(`window.__kodaFrei = null; ${PL}.buildTools().run("write_note", { path: "Smoke-Frei/eins.md", content: "eins", mode: "create" }).then((r) => { window.__kodaFrei = r; }); return true;`);
+          const offen = (await pollUntil<string>(cdp, DIALOG, 8000)) === "dialog";
+          const fenster = await cdp.evaluate<{ knoepfe: string[]; innen: boolean }>(`
+            const m = [...document.querySelectorAll(".modal-container .modal")].pop(); const rahmen = m.getBoundingClientRect();
+            const b = [...m.querySelectorAll(".modal-button-container button")];
+            return { knoepfe: b.map((x) => x.innerText.trim()), innen: b.every((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= rahmen.left - 1 && r.right <= rahmen.right + 1 && r.bottom <= rahmen.bottom + 1; }) };`);
+          await clickReal(cdp, `[...document.querySelectorAll(".modal-container .modal-button-container button")].find((b) => /Ganzen Vault|Whole vault/.test(b.innerText)) ?? null`);
+          const erste = await pollUntil<Lauf>(cdp, `return window.__kodaFrei;`, 8000);
+          const anlegen = await ruf("write_note", { path: "Smoke-Daneben/zwei.md", content: "zwei", mode: "create" }, NEIN);
+          const ersetzen = await ruf("write_note", { path: "Smoke-Daneben/zwei.md", content: "ersetzt", mode: "replace" }, NEIN);
+          const schieben = await ruf("move_note", { source_path: "Smoke-Daneben/zwei.md", destination_path: "Smoke-Frei/zwei.md" }, NEIN);
+          const imTab = await tabNamen();
+          record(P173, offen && fenster.knoepfe.length === 4 && fenster.innen && erste?.ok === true && [anlegen, ersetzen, schieben].every((x) => x.r?.ok === true && !x.gefragt) && imTab.some((n) => /Ganzer Vault|Whole vault/.test(n)),
+            `Knöpfe: ${fenster.knoepfe.join(" | ")} (innerhalb ${fenster.innen}) · erstes Anlegen ${erste?.ok} · Anlegen/Ersetzen/Verschieben gefragt: ${[anlegen, ersetzen, schieben].map((x) => x.gefragt).join()} ok: ${[anlegen, ersetzen, schieben].map((x) => x.r?.ok ?? x.r?.error).join()} · Tab: ${imTab.join(", ")}`);
+
+          // 174
+          const loeschen = await ruf("delete_note", { path: "Smoke-Frei/eins.md" }, NEIN);
+          const bleibt = await cdp.evaluate<boolean>(`return !!app.vault.getAbstractFileByPath("Smoke-Frei/eins.md");`);
+          record(P174, loeschen.gefragt && loeschen.r?.ok === false && bleibt, `gefragt: ${loeschen.gefragt} · Ergebnis ok: ${loeschen.r?.ok} · Datei da: ${bleibt}`);
+
+          // 175
+          await cdp.evaluate(`await ${PL}.newChat(); return true;`);
+          const neu = await ruf("write_note", { path: "Smoke-Frei/drei.md", content: "drei", mode: "create" }, NEIN);
+          const tabLeer = await tabNamen();
+          record(P175, neu.gefragt && neu.r?.ok === false && tabLeer.length === 0, `nach neuem Gespräch gefragt: ${neu.gefragt} · Tab-Zeilen: ${tabLeer.length}`);
+
+          // 176
+          await cdp.evaluate(`const p = ${PL}; p.settings.writeGrantFolders = ["Smoke-Frei"]; await p.saveSettings(); await app.plugins.disablePlugin(${JSON.stringify(PLUGIN_ID)}); await app.plugins.enablePlugin(${JSON.stringify(PLUGIN_ID)}); return true;`);
+          await pollUntil<boolean>(cdp, `return ${PL}?.settings ? true : null;`, 10_000);
+          const nachLaden = await cdp.evaluate<string[]>(`return ${PL}.settings.writeGrantFolders;`);
+          await ruf("read_note", { path: "Smoke-Frei/eins.md" }, NEIN);
+          const drin = await ruf("write_note", { path: "Smoke-Frei/eins.md", content: "neu", mode: "replace" }, NEIN);
+          const daneben = await ruf("write_note", { path: "Smoke-Daneben/vier.md", content: "vier", mode: "create" }, NEIN);
+          const tabDauer = await tabNamen();
+          record(P176, nachLaden.join() === "Smoke-Frei" && drin.r?.ok === true && !drin.gefragt && daneben.gefragt && tabDauer.includes("Smoke-Frei"),
+            `nach dem Neuladen: ${nachLaden.join()} · im Ordner gefragt: ${drin.gefragt} (ok ${drin.r?.ok ?? drin.r?.error}) · daneben gefragt: ${daneben.gefragt} · Tab: ${tabDauer.join(", ")}`);
+        } catch (error) {
+          for (const n of [P173, P174, P175, P176]) if (!bilanz.eintraege().some((x) => x.name === n)) unmeasured(n, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await schliesseDialog(cdp).catch(() => undefined);
+          await cdp.evaluate(`const p = ${PL}; p.settings.writeGrantVault = ${JSON.stringify(gespeichert.v)}; p.settings.writeGrantFolders = ${JSON.stringify(gespeichert.f)}; await p.saveSettings(); await p.newChat(); ${weg} app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`).catch(() => undefined);
         }
       }
 

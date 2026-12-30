@@ -1448,4 +1448,10 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 /* Kit: MODAL_TITLE_CSS (src/obsidian/confirm.ts). */
 body:not(.is-phone) .okit-titled-modal .modal-title { padding-inline-end: var(--size-4-8); }
 body.is-phone .okit-titled-modal .modal-title { padding-inline: var(--size-4-16); white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* Kit: LINE_LIST_CSS (line-list-setting.ts) — wortgleich, nicht von Hand ändern. */
+.okit-line-list { flex-wrap: wrap; }
+.okit-line-list > .setting-item-info { flex: 1 1 100%; }
+.okit-line-list > .setting-item-control { flex: 1 1 100%; justify-content: flex-start; margin-top: var(--size-4-2); }
+.okit-line-list-textarea { width: 100%; min-height: 6em; resize: vertical; font-family: var(--font-monospace); }
 `;

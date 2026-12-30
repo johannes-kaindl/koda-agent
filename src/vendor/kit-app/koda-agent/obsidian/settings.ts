@@ -29,6 +29,7 @@ import { githubHelpUrls } from "../../../kit-obsidian/help-setting";
 import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
 import { openSidebarOnStartupSettingDefinition } from "../../../kit-obsidian/sidebar-view";
 import { shortcutTimeoutDefinition } from "../../../kit-obsidian/shortcut-settings";
+import { lineListSettingDefinition } from "../../../kit-obsidian/line-list-setting";
 import { chatArchiveSettingDefinitions, type ChatArchiveSettingKey } from "../../../kit-obsidian/chat-archive-settings";
 import { resolveChatArchiveStrings } from "../../../kit/chat-archive-strings";
 import { linkSettingDefinitions, resolveLinkSettingsStrings, type LinkSettingKey } from "../../../kit-obsidian/link-settings";
@@ -173,6 +174,22 @@ export class KodaSettingsTab extends PluginSettingTab {
           }
         },
       }),
+      {
+        type: "group",
+        heading: t("settings.grants"),
+        items: [
+          { name: t("settings.grants.vault"), desc: t("settings.grants.vault.desc"), control: { type: "toggle", key: "writeGrantVault" } },
+          lineListSettingDefinition({
+            name: t("settings.grants.folders"),
+            desc: t("settings.grants.folders.desc"),
+            lang: lang(),
+            value: () => this.koda.settings.writeGrantFolders.join("\n"),
+            // Ein Eintrag, der auf keinen Ordner zeigt, gibt nichts frei: das soll man sehen.
+            validate: (entry) => (entry.split("/").every((part) => part === "" || part === ".") || entry.split("/").includes("..") ? t("settings.grants.folders.invalid") : null),
+            onChange: async (_text, entries) => { await this.setControlValue("writeGrantFolders", entries); },
+          }),
+        ],
+      },
       {
         name: t("settings.rounds"),
         desc: t("settings.rounds.desc"),

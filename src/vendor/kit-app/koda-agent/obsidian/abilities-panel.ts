@@ -24,6 +24,8 @@ export interface AbilitiesPanelHost {
   setAll(group: BulkGroup, value: SkillMode | OnOff): void;
   undoAll(): void;
   revokeFolder(folder: string): void;
+  revokeVault(): void;
+  openSettings(): void;
   sectionStorage(): CollapsibleStorage;
 }
 
@@ -116,15 +118,21 @@ export class AbilitiesPanel implements HubPanel<"abilities"> {
       roleSelect.addEventListener("change", () => { this.host.chooseRole(roleSelect.value === "" ? null : roleSelect.value); });
     }
 
-    // — Freigegebene Ordner: sichtbar, solange es welche gibt —
-    if (vm.grantedFolders.length > 0) {
+    // — Schreibfreigaben: sichtbar, solange es welche gibt —
+    const grantRow = (name: string, button: string, aria: string, run: () => void): void => {
+      const row = body.createDiv({ cls: "koda-ab-row koda-ab-grant" });
+      row.createSpan({ cls: "koda-ab-name", text: name });
+      row.createEl("button", { cls: "koda-ab-revoke", text: button, attr: { "aria-label": aria } }).addEventListener("click", run);
+    };
+    if (vm.grantedVault || vm.grantedFolders.length > 0) {
       body.createDiv({ cls: "koda-ab-hint", text: t("abilities.granted.title") });
-      for (const folder of vm.grantedFolders) {
-        const row = body.createDiv({ cls: "koda-ab-row koda-ab-grant" });
-        row.createSpan({ cls: "koda-ab-name", text: folder });
-        row.createEl("button", { cls: "koda-ab-revoke", text: t("abilities.granted.revoke"), attr: { "aria-label": t("abilities.granted.revokeAria", folder) } })
-          .addEventListener("click", () => { this.host.revokeFolder(folder); });
-      }
+      if (vm.grantedVault) grantRow(t("abilities.granted.vault"), t("abilities.granted.revoke"), t("abilities.granted.revokeVaultAria"), () => { this.host.revokeVault(); });
+      for (const folder of vm.grantedFolders) grantRow(folder, t("abilities.granted.revoke"), t("abilities.granted.revokeAria", folder), () => { this.host.revokeFolder(folder); });
+    }
+    if (vm.storedGrants.vault || vm.storedGrants.folders.length > 0) {
+      body.createDiv({ cls: "koda-ab-hint", text: t("abilities.granted.stored") });
+      const names = [...(vm.storedGrants.vault ? [t("abilities.granted.vault")] : []), ...vm.storedGrants.folders];
+      for (const name of names) grantRow(name, t("abilities.granted.settings"), t("abilities.granted.settingsAria", name), () => { this.host.openSettings(); });
     }
 
     // — Alles auf einmal, mit Rückweg —

@@ -50,29 +50,35 @@ function pathPair(parent: HTMLElement, from: string, to: string): void {
  *  Esc/Wegklicken = Ablehnung (loest genau einmal auf). */
 export async function confirmWrite(app: App, req: WriteRequest, signal?: AbortSignal): Promise<WriteVerdict> {
   const view = req.kind === "write" ? writeView(req) : req.kind === "move" ? moveView(app, req) : deleteView(req);
-  const folder = req.kind === "write" ? req.offerFolder : undefined;
+  const folder = req.kind === "delete" ? undefined : req.offerFolder;
+  const vault = req.kind !== "delete" && req.offerVault === true;
   const answer = await askChoice(app, {
     title: view.title,
     render: view.render,
     cancelLabel: t("confirm.cancel"),
     options: [
       { value: "ok", label: view.ok, ...(view.destructive ? { destructive: true } : { cta: true }) },
-      ...(folder === undefined ? [] : [{ value: "folder", label: t("confirm.write.folder") }]),
+      ...(folder === undefined ? [] : [{ value: "folder", label: t(req.kind === "move" ? "confirm.move.folder" : "confirm.write.folder") }]),
+      ...(vault ? [{ value: "vault", label: t("confirm.write.vault") }] : []),
     ],
     // „Stopp“ während der Dialog offen steht: ablehnen und schließen, sonst schriebe ein späteres „Schreiben“ für einen beendeten Lauf.
     ...(signal === undefined ? {} : { signal }),
   });
-  return answer === "folder" ? { ok: true, grantFolder: true } : answer === "ok";
+  if (answer === "folder") return { ok: true, grantFolder: true };
+  return answer === "vault" ? { ok: true, grantVault: true } : answer === "ok";
 }
 
 /** EINE Freigabe für mehrere neue Notizen und Anhänge: je Eintrag ein Häkchen (vorbelegt), Pfad und Inhalt aufklappbar. Ergebnis: die Stellen der gewählten Einträge, `null` = abgelehnt. */
-export async function confirmBatch(app: App, items: readonly WriteFileRequest[], alsoFree: readonly string[] = [], signal?: AbortSignal): Promise<number[] | null> {
+export async function confirmBatch(app: App, items: readonly WriteFileRequest[], alsoFree: readonly string[] = [], signal?: AbortSignal): Promise<{ chosen: number[]; grantVault?: boolean } | null> {
   const chosen = new Set(items.map((_, i) => i));
+  // Nur wenn kein Eintrag Koda steuert.
+  const vault = items.every((item) => item.offerVault === true);
   const answer = await askChoice(app, {
     title: t("confirm.batch.title", String(items.length)),
     render: (contentEl) => {
       // Was in diesem Aufruf ohne Rückfrage geschrieben wird (Koda-Ordner, freigegebene Ordner), steht sichtbar dabei.
       if (alsoFree.length > 0) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.batch.free", alsoFree.map(markedPath).join(", ")) });
+      if (vault) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.write.vaultHint") });
       const list = contentEl.createDiv({ cls: "koda-preview" });
       items.forEach((item, i) => {
         const row = list.createDiv({ cls: "koda-batch-item" });
@@ -89,11 +95,12 @@ export async function confirmBatch(app: App, items: readonly WriteFileRequest[],
       });
     },
     cancelLabel: t("confirm.cancel"),
-    options: [{ value: "ok", label: t("confirm.batch.ok"), cta: true }],
+    options: [{ value: "ok", label: t("confirm.batch.ok"), cta: true }, ...(vault ? [{ value: "vault", label: t("confirm.write.vault") }] : [])],
     ...(signal === undefined ? {} : { signal }),
   });
   // Nach „Stopp“ gibt auch ein gerade noch geklicktes „Schreiben“ nichts frei.
-  return answer === "ok" && signal?.aborted !== true ? [...chosen].sort((a, b) => a - b) : null;
+  if ((answer !== "ok" && answer !== "vault") || signal?.aborted === true) return null;
+  return { chosen: [...chosen].sort((a, b) => a - b), ...(answer === "vault" ? { grantVault: true } : {}) };
 }
 
 interface ConfirmView { title: string; ok: string; destructive: boolean; render: (contentEl: HTMLElement) => void }
@@ -116,7 +123,7 @@ function writeView(r: WriteFileRequest): ConfirmView {
       // Invariante "Vorschau == geschriebener Inhalt".
       effectLine(contentEl, r.effect);
       if (r.hint !== undefined) contentEl.createDiv({ cls: "koda-move-note", text: r.hint });
-      if (r.offerFolder !== undefined) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.write.folderHint", markedPath(r.offerFolder)) });
+      grantHints(contentEl, r);
       const box = contentEl.createDiv({ cls: "koda-preview" });
       if (r.mode === "replace") {
         // Die Zeilen des Diffs als Segmente (Kit `renderRedline`, vorher eigene Farbflaechen): Loeschung durchgestrichen, Einfuegung
@@ -130,6 +137,12 @@ function writeView(r: WriteFileRequest): ConfirmView {
       }
     },
   };
+}
+
+/** Was die Freigabe-Knöpfe bedeuten, samt dem, was trotzdem fragt. */
+function grantHints(parent: HTMLElement, r: { offerFolder?: string; offerVault?: boolean }): void {
+  if (r.offerFolder !== undefined) parent.createDiv({ cls: "koda-move-note", text: t("confirm.write.folderHint", markedPath(r.offerFolder)) });
+  if (r.offerVault === true) parent.createDiv({ cls: "koda-move-note", text: t("confirm.write.vaultHint") });
 }
 
 /** Kein Diff und keine Textvorschau: der Inhalt aendert sich beim Verschieben nicht.
@@ -146,6 +159,7 @@ function moveView(app: App, r: MoveRequest): ConfirmView {
       effectLine(contentEl, r.effect);
       contentEl.createDiv({ cls: "koda-move-note", text: backlinkLine(r.backlinks, false) });
       if (r.backlinks > 0 && !linksFollowMoves(app)) contentEl.createDiv({ cls: "koda-move-note", text: t("confirm.move.linkPrompt") });
+      grantHints(contentEl, r);
     },
   };
 }

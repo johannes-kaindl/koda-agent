@@ -93,6 +93,7 @@ import { mayCarryCredentials } from "../../../kit/loopback";
 import { managerErrorText, resolveLlmConnectionStrings } from "../../../kit-obsidian/llm-connection-strings";
 import { confirmBatch, createWriteConfirm, steersKoda } from "./confirm-write";
 import { FolderGrants } from "../core/tools/folder-grant";
+import { openPluginSettings } from "../../../kit-obsidian/plugin-settings";
 import { appendToNote, overwriteNote } from "./note-writes";
 import { kodaRunLabel, NothingWritten, secureEditorWrite, securedVaultPort } from "./runs";
 import { createExclusive } from "../../../kit-obsidian/path-reservation";
@@ -315,10 +316,11 @@ export class KodaApp {
 
   /** Notizen, die Koda seit dem Öffnen des Gesprächs gelesen hat, mit dem Stand beim Lesen (`VaultTools.opts.seen`, nicht gespeichert). */
   private readonly seenNotes = new Map<string, string>();
-  /** Ordner, die der Nutzer in diesem Gespräch zum Anlegen und Anhängen freigegeben hat (nicht gespeichert). */
+  /** Schreibfreigaben: die des Gesprächs (nicht gespeichert) und die dauerhaften aus den Einstellungen. */
   private readonly folderGrants = new FolderGrants(
     (path) => steersKoda(path, this.settings.kodaFolder, this.steeringNotes(), this.settings.libraryFolder),
     () => { for (const v of this.views()) v.syncAbilities(); },
+    () => ({ vault: this.settings.writeGrantVault, folders: this.settings.writeGrantFolders }),
   );
 
   /** Die Arbeiten aus `<Koda-Ordner>/Arbeiten/`, sortiert; gepflegt von `refreshArbeiten`. */
@@ -961,6 +963,14 @@ export class KodaApp {
     this.folderGrants.revoke(folder);
   }
 
+  revokeVault(): void {
+    this.folderGrants.revokeVault();
+  }
+
+  openSettings(): void {
+    openPluginSettings(this.app, this.manifest.id);
+  }
+
   undoAll(): void {
     if (this.bulkUndo === null || this.bulkUndo.after !== this.session.overlay) return;
     this.session = { ...this.session, overlay: this.bulkUndo.before };
@@ -1050,6 +1060,8 @@ export class KodaApp {
     return abilitiesViewModel({
       canUndo: this.bulkUndo !== null && this.bulkUndo.after === this.session.overlay,
       grantedFolders: this.folderGrants.list(),
+      grantedVault: this.folderGrants.vaultGranted(),
+      storedGrants: { vault: this.settings.writeGrantVault, folders: this.settings.writeGrantFolders },
       skills, failed, arbeiten: this.arbeiten.map((a) => a.name), selected: this.session.arbeit, arbeit: this.currentArbeit(),
       hints: await this.arbeitHints(), overlay: this.session.overlay, settingsDisabled: this.settings.toolsDisabled,
       ownTools: eigene, providers: this.providerTools(offers), budgetChars: this.settings.skillBudgetChars,
@@ -1538,7 +1550,8 @@ export class KodaApp {
     const key = this.settings.endpoints.map((e) => e.url).join("\n") + `|${String(this.settings.useEndpointManager)}|${this.settings.choice.endpointId ?? ""}`;
     const endpointChanged = key !== this.modelBarKey;
     this.modelBarKey = key;
-    for (const v of this.views()) v.syncModelBar(endpointChanged ? { models: true } : {});
+    // Der Tab „Fähigkeiten“ zeigt die dauerhaften Schreibfreigaben.
+    for (const v of this.views()) { v.syncModelBar(endpointChanged ? { models: true } : {}); v.syncAbilities(); }
   }
 
   private keepSaved: boolean | null = null;

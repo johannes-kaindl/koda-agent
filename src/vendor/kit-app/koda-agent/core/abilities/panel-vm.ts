@@ -35,6 +35,10 @@ export interface AbilitiesVM {
   canUndo: boolean;
   /** Für dieses Gespräch zum Schreiben freigegebene Ordner. */
   grantedFolders: string[];
+  /** In diesem Gespräch ist der ganze Vault freigegeben. */
+  grantedVault: boolean;
+  /** Die dauerhaften Freigaben aus den Einstellungen. */
+  storedGrants: { vault: boolean; folders: string[] };
   /** Summe der Texte, die auf „ganz“ stehen. */
   pinnedChars: number;
   budgetChars: number;
@@ -59,6 +63,8 @@ export interface AbilitiesInput {
   budgetChars: number;
   canUndo?: boolean;
   grantedFolders?: readonly string[];
+  grantedVault?: boolean;
+  storedGrants?: { vault: boolean; folders: readonly string[] };
 }
 
 /** Der Wert, den alle tragen; `null` bei gemischten oder ohne Einträge. */
@@ -94,6 +100,8 @@ export function abilitiesViewModel(i: AbilitiesInput): AbilitiesVM {
     allSkillChars: skills.reduce((sum, s) => sum + s.chars, 0),
     canUndo: i.canUndo === true,
     grantedFolders: [...(i.grantedFolders ?? [])],
+    grantedVault: i.grantedVault === true,
+    storedGrants: { vault: i.storedGrants?.vault === true, folders: [...(i.storedGrants?.folders ?? [])] },
     arbeiten: [...i.arbeiten].sort(byName),
     selected: i.selected,
     roles: [...(i.roles ?? [])].sort(byName),
