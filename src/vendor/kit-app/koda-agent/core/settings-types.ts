@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { AGENT_LIBRARY_DEFAULT_FOLDER } from "../../../kit/agent-library";
 import {
   validateSettings,
@@ -146,7 +146,7 @@ export interface KodaSettings {
   /** Linkschutz der Antworten (Kit `domGuard`, Default aus): `obsidian://`-Links behalten ihr Ziel, Bilder aus dem Vault werden gezeigt. */
   allowObsidianLinks: boolean;
   allowLocalImages: boolean;
-  /** Verlauf vergangener Chats (Kit `chat-archive`): Ordner im Vault (leer = `<Plugin-Name>/Chats`) und Aufbewahrung (0 bis 500, 0 = kein Verlauf). Vorgabe aus: ein Gespräch, das Neu verwirft, ist danach weg. */
+  /** Verlauf vergangener Chats (Kit `chat-archive`): Ordner im Vault (leer = `<Plugin-Name>/Chats`) und Aufbewahrung (0 bis 500, 0 = kein Verlauf: ein Gespräch, das Neu verwirft, ist danach weg). Vorgabe 50. */
   chatFolder: string;
   chatKeep: number;
   /** „Änderungen prüfen“ (Kit `change-review`): beim Ersetzen vor dem Schreiben im Dialog (Vorgabe) oder als Marken in der Notiz. Der Stand davor wird in beiden Stellungen gesichert. */
@@ -212,7 +212,7 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   allowObsidianLinks: false,
   allowLocalImages: false,
   chatFolder: "",
-  chatKeep: 0,
+  chatKeep: 50,
   changeReview: "before-write",
   chatInputPosition: "bottom",
   enterSends: true,
@@ -297,7 +297,8 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   contextLinkDepth: clampIntField(CONTEXT_LINK_DEPTH_MIN, CONTEXT_LINK_DEPTH_MAX),
   contextAutoK: clampIntField(CONTEXT_AUTO_K_MIN, CONTEXT_AUTO_K_MAX),
   // Die Grenze des Kits (`MAX_KEEP_CHATS`) steht in einem Modul mit Obsidian-Import-Nachbarn nicht im Kern; 500 ist dieselbe Zahl. Ein kaputter Wert wird die Vorgabe dieses Plugins (0, aus), nie die 50 des Kits.
-  chatKeep: clampIntField(0, 500),
+  // Fehlt der Wert, gilt der Standard; ein kaputter heißt „aus“, nicht 50.
+  chatKeep: (raw, fallback) => (raw === undefined ? fallback : clampIntField(0, 500)(raw, 0)),
   contextSections: boolRecord,
   toolsDisabled: stringArray,
   toolDescriptions: stringRecord,

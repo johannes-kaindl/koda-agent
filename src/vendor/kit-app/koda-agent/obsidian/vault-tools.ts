@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { stringOr } from "../../../kit/read-value";
 import type { ToolOutcome, ToolRunner, TracedOutcome } from "../core/agent/types";
 import { notSavedText, worthRetry } from "./note-writes";
@@ -1087,7 +1087,7 @@ export class VaultTools implements ToolRunner {
     // ("notes/plan.md" gegen "Notes/Plan.md") ist dieselbe Notiz, kein Wechsel. Ab hier gilt der Pfad der aktiven Notiz, nicht die Schreibweise des Modells (Opus-Review B2):
     // Speichern und Sichern vergleichen genau.
     if (active.toLowerCase() !== target.toLowerCase()) {
-      return { ok: false, error: `Aktiv ist inzwischen ${active}, nicht ${target} — nichts geschrieben.` };
+      return { ok: false, error: `Aktiv ist inzwischen eine andere Notiz, nicht ${target} — nichts geschrieben.` };
     }
     // Vor der Rückfrage: Bestätigen hülfe hier nicht.
     const inReading = `${active} ist in der Leseansicht offen, dort gibt es keine Schreibmarke — nichts geschrieben. Den Nutzer bitten, in die Bearbeitungsansicht zu wechseln; ans Ende der Notiz schreibt write_note mit mode append.`;
@@ -1147,7 +1147,7 @@ export class VaultTools implements ToolRunner {
       const r = await ed.write(active, mode === "replace_selection" ? { mode, old } : { mode }, (around) => (text = marked ? approved : asText(approved, around)));
       if (r.kind === "moved") {
         const activeNow = ed.path();
-        if (activeNow !== active) return refused(`Aktiv ist inzwischen ${activeNow ?? "keine Notiz"}, nicht ${active} — nichts geschrieben.`);
+        if (activeNow !== active) return refused(`Aktiv ist inzwischen ${activeNow === null ? "keine Notiz" : "eine andere Notiz"}, nicht ${active} — nichts geschrieben.`);
         return refused(ed.reading?.() === true ? inReading : `${active} wird gerade gewechselt oder geladen — nichts geschrieben. Erneut aufrufen.`);
       }
       if (r.kind === "selection") return refused("Die Markierung hat sich seit dem Aufruf geändert — nichts geschrieben. Erneut aufrufen.");

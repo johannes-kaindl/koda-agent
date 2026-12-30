@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/context-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { ContextMode, ContextSource } from "../core/context/types";
 import type { PanelViewModel } from "../core/context/panel-vm";
@@ -26,7 +26,8 @@ export interface ContextPanelHost {
   vaultAvailable(): boolean;
   viewModel(): Promise<PanelViewModel>;
   toggle(source: ContextSource, path: string): void;
-  remove(path: string): void;
+  /** `elsewhere`: Die Notiz steht auch aus anderem Grund im Kontext; dann wird die Abwahl gemerkt. */
+  remove(path: string, elsewhere: boolean): void;
   /** Entfernt den Schnappschuss einer uebernommenen Base (Chip-Pfad = Schnappschuss-ID). */
   removeBase(id: string): void;
   addActive(): void;
@@ -285,7 +286,7 @@ export class ContextPanel implements HubPanel<"context"> {
           if (chip.removable) {
             setIcon(x, "x");
             x.setAttribute("aria-label", t("context.chipRemove"));
-            const removeChip = (): void => { if (chip.source === "base") this.host.removeBase(chip.path); else this.host.remove(chip.path); };
+            const removeChip = (): void => { if (chip.source === "base") this.host.removeBase(chip.path); else this.host.remove(chip.path, chip.elsewhere === true); };
             x.addEventListener("click", removeChip);
             x.addEventListener("keydown", (evt: KeyboardEvent) => {
               if (evt.key === "Enter" || evt.key === " ") { evt.preventDefault(); removeChip(); }

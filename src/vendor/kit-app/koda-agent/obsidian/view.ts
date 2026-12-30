@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Component, ItemView, MarkdownRenderer, Notice, setIcon, type WorkspaceLeaf } from "obsidian";
 import { watchTyping } from "../../../kit-obsidian/chat-window";
 import { t, getLang } from "../../../kit/i18n";
@@ -129,7 +129,7 @@ export class KodaView extends ItemView {
       applyHistory: (changes) => this.plugin.applyTurnEdits(changes),
       askReplacement: (question) => this.plugin.askTurnReplacement(question),
       toggle: (s, p) => { this.plugin.toggleContextItem(s, p); },
-      remove: (p) => { this.plugin.removeContextPath(p); },
+      remove: (p, elsewhere) => { this.plugin.removeContextPath(p, elsewhere); },
       removeBase: (id) => { this.plugin.removeContextBase(id); },
       // Befund 6 (Review 2026-09-05): Knopf und Befehl (main.ts) rufen dieselbe
       // Plugin-Methode — kein zweiter geschriebener Weg zum selben Zustand.
@@ -187,7 +187,7 @@ export class KodaView extends ItemView {
   }
 
   onClose(): Promise<void> {
-    this.plugin.draft = this.inputEl?.value ?? "";
+    if (this.inputEl !== undefined) this.plugin.parkInput(this, this.inputEl.value);
     this.suggest?.destroy();
     this.suggest = null;
     this.queryDebounce.cancel();
@@ -223,12 +223,16 @@ export class KodaView extends ItemView {
   /** Die Modellzeile dieser Ansicht, für den Befehl „Denken umschalten“. */
   modelRow(): ModelBar | null { return this.bar; }
 
-  /** Text in die Eingabe legen, hinter einen vorhandenen Entwurf (nie ersetzen: Eingaben gehen nicht verloren). */
-  appendInput(text: string): void {
+  /** Text in die Eingabe legen, hinter einen vorhandenen Entwurf (nie ersetzen: Eingaben gehen nicht verloren). Ohne `focus` bleibt der Cursor, wo er ist, wenn gerade in einer Notiz geschrieben wird. */
+  appendInput(text: string, focus = true): void {
+    if ((this.inputEl as HTMLTextAreaElement | undefined) === undefined) return;   // Die Ansicht geht gerade erst auf und nimmt sich den Text selbst.
     this.setTab("chat");
     this.inputEl.value = this.inputEl.value.trim() === "" ? text : `${this.inputEl.value}\n\n${text}`;
+    this.late.push(text);
+    this.plugin.inputChanged(this, this.inputEl.value);
     this.queryDebounce.schedule();
-    this.inputEl.focus();
+    const active = (this.inputEl.ownerDocument as Document | null)?.activeElement ?? null;
+    if (focus || (active !== null && this.containerEl.contains(active))) this.inputEl.focus();
   }
   /** Zeichnet den Tab „Fähigkeiten“ und die Statuszeile neu (dort steht der Name der gewählten Arbeit). */
   syncAbilities(): void {
@@ -306,8 +310,7 @@ export class KodaView extends ItemView {
     this.releaseTyping?.();
     this.releaseTyping = watchTyping(container, this.inputEl);
     // Ein ungesendeter Text liegt im Feld dieser Ansicht; wandert das Blatt (Handy: Schublade → Tab), stirbt die Ansicht mit ihm. `onClose` legt ihn im Plugin ab, die nächste Ansicht nimmt ihn hier wieder auf.
-    this.inputEl.value = this.plugin.draft;
-    this.plugin.draft = "";
+    this.inputEl.value = this.plugin.takeInput(this);
     // Mit dem uebernommenen Entwurf zieht die Vorschau im Kontext-Tab nach, sonst haengt sie bis zum naechsten Tastendruck am alten Stand.
     if (this.inputEl.value !== "") this.queryDebounce.schedule();
     this.inputEl.addEventListener("keydown", (e) => {
@@ -327,9 +330,9 @@ export class KodaView extends ItemView {
     // Der Entwurf speist die Vault-Vorschau im Kontext-Tab — entprellt, damit nicht jeder
     // Tastendruck eine Embedding-Anfrage ausloest. Der Generationszaehler im Panel verwirft
     // eine verspaetete Antwort, falls die Anfragen sich ueberholen.
-    this.inputEl.addEventListener("input", () => {
+    this.inputEl.addEventListener("input", (event) => {
       this.queryDebounce.schedule();
-      if (this.inputEl.value.trim() === "") this.plugin.forgetDraft();
+      this.plugin.inputChanged(this, this.inputEl.value, (event as InputEvent | undefined)?.inputType);
     });
     // Knopfreihe, direkte Kinder des Composers (wie im Kit: kein Wrapper, den die Anordnung mit `display: contents` aufloesen muesste):
     // links Neu (Symbol, gesperrt bei leerem Gespraech und im Lauf) und Verlauf (nur bei eingeschaltetem Verlauf), dann das Modus-Dropdown, rechts Senden, im Lauf stattdessen Stopp.
@@ -492,22 +495,34 @@ export class KodaView extends ItemView {
     edit.addEventListener("click", () => void this.editMessage(entry));
   }
 
+  /** Was seit dem Beginn von „Bearbeiten“ übergeben wurde; das hängt `rewindChat` selbst an. */
+  private late: string[] = [];
+
   /** Fragt nur, wenn etwas verloren geht: Antworten hinter der Nachricht oder ein anderer Text in der Eingabe. */
   async editMessage(entry: LogEntry): Promise<void> {
     if (this.plugin.busy) return;
     const rewound = rewindBefore(this.plugin.chatLog, entry);
     if (rewound === null) return;
-    const draft = this.inputEl.value.trim();
     const losesAnswers = rewound.dropped > 0;
-    const replacesDraft = draft !== "" && draft !== rewound.text.trim();
-    if ((losesAnswers || replacesDraft) && !(await this.confirmEdit({ losesAnswers, replacesDraft }))) return;
+    // Kommt während der Rückfrage Text ins Feld (eine Übergabe aus einem anderen Plugin), wird noch einmal gefragt: Er ginge sonst ungesagt verloren.
+    for (let draft: string | null = null; draft !== this.inputEl.value.trim();) {
+      draft = this.inputEl.value.trim();
+      const replacesDraft = draft !== "" && draft !== rewound.text.trim();
+      if ((losesAnswers || replacesDraft) && !(await this.confirmEdit({ losesAnswers, replacesDraft }))) return;
+    }
     const before = this.inputEl.value;
-    const text = await this.plugin.rewindChat(entry);
+    this.late = [];
+    const text = await this.plugin.rewindChat(entry, this);
     if (text === null) return;
     // Was während des Schreibens dazugetippt wurde, bleibt hinter der zurückgeholten Frage stehen.
-    const now = this.inputEl.value;
-    const added = now === before ? "" : (now.startsWith(before) ? now.slice(before.length) : now).trim();
-    this.inputEl.value = added === "" ? text : `${text}\n\n${added}`;
+    const now = this.late.reduce((n, t) => n.replace(t, () => ""), this.inputEl.value).trimEnd();
+    const added = now === before.trimEnd() ? "" : (now.startsWith(before) ? now.slice(before.length) : now).trim();
+    this.showInput(added === "" ? text : `${text}\n\n${added}`);
+    if (added !== "") this.plugin.inputChanged(this, this.inputEl.value);
+  }
+  /** Ersetzt den Inhalt des Eingabefelds durch eine zurückgeholte Frage. */
+  showInput(text: string): void {
+    this.inputEl.value = text;
     this.queryDebounce.schedule();
     this.inputEl.focus();
   }
@@ -547,9 +562,10 @@ export class KodaView extends ItemView {
   private send(): void {
     const q = this.inputEl.value.trim();
     if (q === "" || this.plugin.busy) return;
+    this.plugin.inputChanged(this, this.inputEl.value);
     this.inputEl.value = "";
     this.queryDebounce.cancel();
-    void this.plugin.ask(q);
+    void this.plugin.ask(q, this);
     // Nach dem Start von ask(): der Block ist mit `q` gebaut, der Entwurf ist jetzt leer.
     this.plugin.setContextQuery("");
   }

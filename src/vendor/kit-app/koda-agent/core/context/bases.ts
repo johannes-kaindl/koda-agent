@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/context/bases.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Bases als Kontextquelle (Spec E7, Etappe 3b). Pure: Obsidians Bases-Objekte erreichen
  * diesen Kern nie. Der Adapter (src/obsidian/bases-view.ts) kopiert beim Uebernehmen Pfade
  * und Zeichenketten — alte BasesEntry liefern nach einem Update still veraltete Werte
@@ -30,6 +30,13 @@ export interface BaseSnapshot {
   form: BaseForm;
   columns: string[];
   rows: BaseRow[];
+}
+
+/** Form-Prüfung für einen Schnappschuss von der Platte. */
+export function isBaseSnapshot(v: unknown): v is BaseSnapshot {
+  const b = v as Partial<BaseSnapshot> | null;
+  return typeof b === "object" && b !== null && typeof b.id === "string" && typeof b.basePath === "string" && Array.isArray(b.columns)
+    && Array.isArray(b.rows) && b.rows.every((r) => typeof (r as BaseRow | null)?.path === "string" && Array.isArray(r.values));
 }
 
 export function normalizeForm(raw: unknown): BaseForm {

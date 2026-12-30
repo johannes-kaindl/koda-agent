@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Sitzungs-Marke im Verlauf (Spec § 3 „Gespräch, neues Gespräch, Neustart“): Arbeit und Overlay gehören
  * zum Gespräch und werden mit ihm im JSONL gespeichert. Pure. */
 import { isContextMode } from "../context/types";
@@ -40,6 +40,12 @@ export function latestSessionState(entries: readonly LogEntry[]): SessionState |
     if (isSessionStateRecord(e)) return e.state;
   }
   return null;
+}
+
+/** Derselbe Zustand? Fehlende und leere Listen zählen gleich. */
+export function sameSessionState(a: SessionState, b: SessionState): boolean {
+  const all = (s: SessionState): string => JSON.stringify([s.arbeit, s.role === undefined ? 0 : s.role, s.overlay, s.manual, s.bases ?? [], s.off ?? []]);
+  return all(a) === all(b);
 }
 
 /** „Neues Gespräch“: mit Arbeit bleibt sie und wird frisch angewendet (Overlay leer, Notizen neu aufgelöst);
@@ -89,5 +95,5 @@ export function describeStateChange(prev: SessionState | null, next: SessionStat
 export function needsSessionRecord(entries: readonly LogEntry[], state: SessionState): boolean {
   const prev = latestSessionState(entries);
   if (prev === null) return state.arbeit !== null || state.role !== undefined || overlayCount(state.overlay) > 0 || state.manual.length > 0 || (state.bases?.length ?? 0) > 0 || (state.off?.length ?? 0) > 0;
-  return JSON.stringify(prev) !== JSON.stringify(state);
+  return !sameSessionState(prev, state);
 }

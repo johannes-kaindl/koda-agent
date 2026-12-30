@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import { contextWindowFor, type ContextWindowSource } from "../../../kit/model-profiles";
 import { profileThinking, type ModelProfile } from "../../../kit/sampling-profiles";
@@ -15,13 +15,14 @@ import { initPluginLanguage } from "../../../kit-obsidian/plugin-language";
 import { openChatLeaf } from "../../../kit-obsidian/chat-leaf";
 import { openNote } from "../../../kit-obsidian/open-note";
 import { openLinked } from "./open-linked";
-import { noteName } from "../../../kit/rel-path";
+import { noteName, pathAfterRename } from "../../../kit/rel-path";
 import { vaultDirname, joinVaultPath } from "../../../kit/vault-path";
 import { safeFileName } from "../../../kit-obsidian/safe-file-name";
 import { rowModel, type EndpointConfig } from "../../../kit/endpoint_config";
 import { loadKodaSettings } from "../core/settings-migration";
 import type { EndpointStatus } from "../../../kit/endpoint_diagnostics";
 import { realClock } from "../../../kit-obsidian/clock";
+import { debounced } from "../../../kit/debounce";
 import { hydrateLocalEndpoints, migrateRawEndpointKeys, prepareLocalEndpoints } from "../../../kit-obsidian/endpoint-secrets";
 import { redactExchange, type ChatWireMessage } from "../../../kit-obsidian/chat-client";
 import { KodaChatClient, canGrowBudget, sentParams, type AnthropicTransports, type ChatConfig, type LlmResult } from "./KodaChatClient";
@@ -34,7 +35,7 @@ import {
 } from "../core/abilities/resolve";
 import { arbeitFrontmatter, skillModeFrontmatter, type SaveInput } from "../core/abilities/save";
 import { skillTextRule } from "../core/abilities/projection";
-import { latestSessionState, needsSessionRecord, sessionForNewChat } from "../core/abilities/session";
+import { latestSessionState, needsSessionRecord, sameSessionState, sessionForNewChat } from "../core/abilities/session";
 import { parseArbeit } from "../core/abilities/parse";
 import { checkBaseView, parseBaseRef, type BaseRef } from "../core/abilities/base-ref";
 import { removeBase, renderTables, upsertBase, withBaseTables, type BaseSnapshot } from "../core/context/bases";
@@ -54,10 +55,11 @@ import { requestUrlTransport, xhrSseTransport } from "../../../kit-obsidian/chat
 import { createAnthropicChatTransport, createAnthropicState } from "../../../kit-obsidian/anthropic-transport";
 import { findEndpointManager, onEndpointManagerChanged } from "../../../kit-obsidian/endpoint-source";
 import { runAgent, type LoopLlm, type CompactionDeps } from "../core/agent/loop";
-import { isChatMessage, type ChatMessage, type ErrorRecord, type LogEntry, type SessionStateRecord, type TracedOutcome, type TurnEditRecord } from "../core/agent/types";
+import { isChatMessage, isSessionStateRecord, type ChatMessage, type ErrorRecord, type LogEntry, type SessionStateRecord, type TracedOutcome, type TurnEditRecord } from "../core/agent/types";
 import { HOST_TOOL_NAMES, READ_ONLY_TOOL_NAMES, takesNoArguments, toolSet, toWireTools, type ToolDef, type ToolSet } from "../core/tools/defs";
 import { findProviderWithTaskNotes, readOffersWithTaskNotes } from "../../../kit-obsidian/tasknotes-tool-provider";
 import { markedPath } from "../../../kit/marked-path";
+import { mergeRecords } from "../../../kit/three-way-record";
 import type { ProviderOffer } from "../../../kit/tool-provider";
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { MEMORY_FILE, SKILLS_SUBFOLDER } from "../core/tools/write-policy";
@@ -67,7 +69,7 @@ import { contextHintFromModelName } from "../../../kit/model-context";
 import { effectiveRules, renderRules } from "../core/prompt/rules";
 import { toLabMessages, describeLlmFailure } from "../core/agent/lab-trace";
 import { logToLab, type LabLogInput, type LabToolCall } from "../../../kit-obsidian/lab-client";
-import { SessionStore, type AppendChain } from "../core/memory/session";
+import { SessionStore, type AppendChain, type LaterRename, type StoredChoices, type StoredDraft, type StoredInput } from "../core/memory/session";
 import { ConvoArchive, KODA_LOG_PAYLOAD, fromPayload, renderKodaNote, type ArchivedFile } from "../core/memory/koda-archive";
 import { checkChatArchiveFolder, createChatArchive, type ChatArchive, type ChatArchiveEntry } from "../../../kit/chat-archive-store";
 import { chatArchiveAdapter } from "../../../kit-obsidian/chat-archive-adapter";
@@ -118,12 +120,13 @@ import type { WorkspaceSnapshot } from "../core/context/ports";
 import { contentPort, linkPort } from "./links";
 import { noteForModel } from "../core/context/note-for-model";
 import { editorPort, linesAround, readWorkspace } from "./workspace";
-import { applySelection, itemKey, type SelectionKey } from "../core/context/selection";
+import { alikeOff, applySelection, basesWithout, CHOICE_LISTS, choicesToday, followRename, goneLike, itemKey, mentions, offAfterRename, offInVault, offWithout, readOff, type NoteChoices, type Rename, type SelectionKey, type VaultFiles } from "../core/context/selection";
 import type { ContextSource } from "../core/context/types";
 import { buildPanelViewModel, type PanelViewModel } from "../core/context/panel-vm";
 import { addPaths, removePath } from "../core/context/manual";
 import { pickFolder, pickNote } from "../../../kit-obsidian/pick-note";
 import { rewindBefore } from "../core/chat/rewind";
+import { EMPTY_DRAFT, appendDraft, draftParts, draftWithParts, editDraft, handoffDraft, readParts, replaceDraft, sentDraft, trimDraft, withEarlier, type Handoff, type HandoffPart, type InputDraft } from "../core/chat/input-draft";
 import type { TurnChange } from "./context-panel";
 import { carriesForeignText } from "../core/context/foreign";
 import { createNote } from "../../../kit-obsidian/create-note";
@@ -137,7 +140,6 @@ import { registerCliActions } from "../../../kit-obsidian/cli-actions";
 import { pluginDir } from "../../../kit-obsidian/plugin-dir";
 import { addOpenSidebarCommand } from "../../../kit-obsidian/sidebar-view";
 import { HANDOFF_MAX_CHARS, KODA_HANDOFF_API_VERSION, type KodaHandoffApi, type KodaHandoffInput, type KodaHandoffResult } from "../../../kit/koda-handoff-source";
-import { sharedPassages } from "../../../kit/shared-passages";
 
 /** TaskNotes-Werkzeuge verweisen auf Kodas Lese-Werkzeug. */
 // Kodas Bestätigung liest ein Mensch; für `create` zeigt sie keine Pfadzeile.
@@ -197,11 +199,35 @@ type Asked = Parameters<Parameters<typeof withEndpointRetry>[1]>[0];
 /** Die Herkunft einer übergebenen Frage („In Koda weiterreden“), am Eintrag im Verlauf. `paths: null`: der Absender hat keine Notizen genannt. */
 interface HandoffMark { paths: string[] | null }
 const handoffOf = (entry: LogEntry): HandoffMark | undefined => (entry as { handoff?: HandoffMark }).handoff;
-/** Eine Übergabe dieser Sitzung. `from` fehlt an einer Frage, die „Bearbeiten“ aus dem Verlauf zurückholte. */
-interface Handoff extends HandoffMark { text: string; from?: string }
-/** Die Herkunft, die diese Übergaben zusammen einer Frage geben. Nennt eine ihre Notizen nicht, sind sie für die ganze Frage unbekannt. */
-const markOf = (handoffs: readonly Handoff[]): HandoffMark | null =>
-  handoffs.length === 0 ? null : { paths: handoffs.some((h) => h.paths === null) ? null : [...new Set(handoffs.flatMap((h) => h.paths ?? []))] };
+/** Die Abschnitte der Frage, die übergeben wurden. Älteren Fragen fehlen sie, dann gilt die Herkunft für den ganzen Text. */
+const partsOf = (entry: ChatMessage): HandoffPart[] => {
+  const mark = handoffOf(entry), parts = readParts((entry as { handoffParts?: unknown }).handoffParts, entry.content);
+  return mark === undefined ? [] : parts ?? [{ from: 0, to: entry.content.length, paths: mark.paths }];
+};
+/** Die Herkunft, die diese Abschnitte zusammen einer Frage geben. Nennt einer seine Notizen nicht, sind sie für die ganze Frage unbekannt. */
+const markOf = (parts: readonly HandoffPart[]): HandoffMark | null =>
+  parts.length === 0 ? null : { paths: parts.some((p) => p.paths === null) ? null : [...new Set(parts.flatMap((p) => p.paths ?? []))] };
+
+/** Die Texte der eigenen Fragen, in ihrer Reihenfolge. */
+const questionsIn = (log: readonly LogEntry[]): string[] => log.flatMap((e) => (isChatMessage(e) && e.role === "user" ? [e.content.trim()] : []));
+/** So lange ruht Text oder Auswahl, bis der Entwurf einer wartenden Frage nachzieht. */
+const SAVE_INPUTS_MS = 300;
+const READ_AGAIN_MS = 200;
+const SAVE_AGAIN_MAX_MS = 60_000;
+
+/** Ein Eingabefeld. `waits`: Hier wartet eine Frage, die schon abgeschickt oder mit „Bearbeiten“ zurückgeholt war. Nur die steht auch auf der Platte. */
+interface InputSlot {
+  draft: InputDraft; waits: boolean;
+  /** Der längste Stand der Frage, seit sie hier wartet, und nach dem Leeren, woran sie wiederzuerkennen ist („Rückgängig“, wieder eingefügt): ganz (`was`) oder am Rest, der zuletzt noch dastand, samt der Auswahl, die mit ihr wegfiel. */
+  longest?: string; emptied?: { was: string; rest: string; choices: Choices | null };
+}
+/** Steht die geleerte Frage wieder im Text? Eine ganz kurze („Ja“) nur, wenn sonst nichts dasteht. */
+const isBack = ({ was, rest }: NonNullable<InputSlot["emptied"]>, text: string): boolean => (was.length > 3 ? text.includes(was) : text.trim() === was) || (rest.length > 3 && text.includes(rest));
+/** Kam sie als Ganzes zurück, über „Rückgängig“ oder eingefügt? Wer nur mit demselben Wort anfängt, etwas mit diesem Wort einfügt oder die Frage neu tippt, fragt etwas Eigenes. `kind`: der `inputType` des Ereignisses. */
+const isUndone = ({ was }: NonNullable<InputSlot["emptied"]>, before: string, text: string, kind: string): boolean =>
+  kind.startsWith("history") || (!["insertText", "insertCompositionText", "insertReplacementText"].includes(kind) && was !== "" && text.includes(was) && text.length - before.length >= was.length);
+/** Was jemand für eine Frage angeheftet und abgewählt hat. */
+type Choices = Required<NoteChoices>;
 
 /** Alle Notizen, aus denen ein früherer Verlauf schöpft (Werkzeug-Argumente, Trefferpfade, Kontext der Fragen, Übergaben): spätere Antworten können sie zitieren.
  *  Ergebnisse ohne gespeicherte Trefferpfade (fremde Werkzeuge, ältere Verläufe) werden mit `pathsIn` durchsucht. */
@@ -263,8 +289,11 @@ export class KodaApp {
    *  der Antwort (Handy: Schublade → Tab), bekäme die neue Ansicht sonst nur, was danach kommt (Smoke 135: „Zwei“ statt „Eins Zwei“). `replayLiveStream` zeichnet es in die neue Ansicht nach. */
   private liveText = "";
   private liveReasoning = "";
-  /** Der ungesendete Text im Eingabefeld, solange keine Ansicht offen ist: die Ansicht legt ihn beim Schließen hier ab und nimmt ihn beim Öffnen wieder auf (das Blatt wandert am Handy von der Schublade in den Hauptbereich). */
-  draft = "";
+  /** Die Eingabefelder, je Blatt eines. `loose`: Text ohne Blatt. Eine Ansicht legt ihn beim Schließen dort ab, die nächste nimmt ihn beim Öffnen auf (am Handy wandert das Blatt von der Schublade in den Hauptbereich). */
+  private readonly inputs = new Map<KodaView, InputSlot>();
+  private loose: InputSlot = { draft: EMPTY_DRAFT, waits: false };
+  get draft(): string { return this.loose.draft.text; }
+  set draft(text: string) { this.loose.draft = editDraft(this.loose.draft, text); }
   /** Transiente Notiz (Fehler/Abbruch/Rundenlimit) als Plugin-State statt DOM-Append —
    *  renderLog() zeichnet sie am Ende neu; ein Voll-Redraw kann sie sonst sofort wieder loeschen. */
   lastNotice: { text: string; kind: "error" | "neutral" } | null = null;
@@ -280,7 +309,9 @@ export class KodaApp {
    *  die manuell hinzugefuegten Notizen. Wird mit dem Gespraech gespeichert (Sitzungs-Marke im JSONL). Die Werkstatt
    *  (Welle 25) haengt ihre Entscheidungen hier an. `contextOff` steht daneben: die Abwahl gilt je
    *  Nachricht und geht nicht in die Arbeit (Spec § 5). In die Marke kommt sie erst beim Speichern (`sessionNow`), damit „Bearbeiten“ und ein Neustart sie zurueckholen. */
-  session: SessionState = emptySessionState();
+  get session(): SessionState { return this.sessionState; }
+  set session(v: SessionState) { this.sessionState = v; this.saveNow(); }
+  private sessionState: SessionState = emptySessionState();
 
   /** Notizen, die Koda seit dem Öffnen des Gesprächs gelesen hat, mit dem Stand beim Lesen (`VaultTools.opts.seen`, nicht gespeichert). */
   private readonly seenNotes = new Map<string, string>();
@@ -386,11 +417,18 @@ export class KodaApp {
     for (const v of this.views()) v.syncContextMode();
   }
 
-  /** Abgewählte Teile des Arbeitsplatzes. Lebt im Plugin, nicht in der View: `currentContext()`
-   *  braucht ihn, die View zeigt ihn nur an (UI-STANDARD §4 — DOM ist Funktion des Zustands).
-   *  Nicht persistiert: eine Abwahl gilt für diese Sitzung, `contextKeepChoices` steuert nur,
-   *  ob sie das Senden überlebt. */
+  /** Was die Person abgewählt hat (`itemKey`). Lebt im Plugin, nicht in der View: `currentContext()`
+   *  braucht es, die View zeigt es nur an (UI-STANDARD §4 — DOM ist Funktion des Zustands).
+   *  Es bleibt, bis sie es wieder wählt, die Auswahl zurücksetzt oder ein neues Gespräch beginnt; ohne `contextKeepChoices` endet es mit der Frage. */
   contextOff: Set<SelectionKey> = new Set();
+  private readonly vaultFiles: VaultFiles = { exists: (path) => this.app.vault.getAbstractFileByPath(path) !== null, paths: () => this.app.vault.getFiles().map((f) => f.path) };
+  /** Die Abwahl, wie sie jetzt wirkt, samt den Notizen, die eine verschwundene abgewählte sein können. Alles, was hinausgeht oder angezeigt wird, fragt hier. */
+  private offNow(): ReadonlySet<SelectionKey> { return this.offOf(this.choices()); }
+  private offOf(chosen: Choices): ReadonlySet<SelectionKey> { return offInVault(new Set(chosen.off), this.vaultFiles, { ...chosen, picked: this.picked }); }
+  /** Was das Modell auch auf Nachfrage nicht erfährt. Ohne `contextKeepChoices` ist die Abwahl der laufenden Frage schon abgeräumt, wenn ihr Lauf beginnt. */
+  private offForModel(): ReadonlySet<SelectionKey> {
+    return this.sending === null ? this.offNow() : offInVault(new Set([...this.contextOff, ...this.sending.off]), this.vaultFiles, { manual: [...this.contextManual, ...this.sending.manual] });
+  }
 
   /** Vom Nutzer hinzugefuegte Notizen, in der Reihenfolge des Hinzufuegens (oder aus `kontext.notizen` der
    *  Arbeit aufgeloest). Liegt im Sitzungszustand und wird mit dem Gespraech gespeichert. Wirkt in den Modi Notiz
@@ -436,7 +474,7 @@ export class KodaApp {
 
   setContextQuery(input: string): void {
     // Ein übergebener, noch nicht gesendeter Text geht auch nicht als Vorschau-Suche an den Embedding-Endpunkt.
-    const q = this.waitingHandoffs.length > 0 ? "" : input;
+    const q = this.waitingHandoffs().length > 0 ? "" : input;
     if (q === this.contextQuery) return;
     this.contextQuery = q;
     // Nur der Vault-Modus haengt an der Frage — in allen anderen waere ein Neuzeichnen je
@@ -460,17 +498,35 @@ export class KodaApp {
     for (const v of this.views()) v.syncContextPanel();
   }
 
-  addContextPaths(paths: readonly string[]): void {
-    const naechster = addPaths(this.contextManual, paths);
-    if (naechster === this.contextManual) return;
+  /** Liegt die Notiz in der Liste und ist trotzdem abgewählt? */
+  isLeftOut(path: string): boolean { return this.offNow().has(itemKey("manual", path)); }
+
+  /** `chosen`: Die Person hat genau diese Notizen gewählt, damit sind sie nicht mehr abgewählt. Ein Ordner wählt nichts Abgewähltes wieder an. */
+  addContextPaths(paths: readonly string[], chosen = false): void {
+    const naechster = addPaths(this.contextManual, paths), again = chosen ? paths.filter((p) => this.isLeftOut(p)) : [];
+    if (naechster === this.contextManual && again.length === 0) return;
+    for (const p of again) this.contextOff = offWithout(this.contextOff, itemKey("manual", p), this.vaultFiles, this.choices());
+    if (chosen) for (const p of paths) this.picked.add(p);
+    this.keepOff(naechster);
     this.contextManual = naechster;
     for (const v of this.views()) v.syncContextPanel();
   }
 
-  removeContextPath(path: string): void {
+  /** Notizen, die die Person seit der letzten Frage einzeln gewählt hat. */
+  private readonly picked = new Set<string>();
+  /** Was neu in die Liste kommt und nur seines Namens wegen draußen war, bleibt draußen: Angeheftet zählt der Name nicht mehr. */
+  private keepOff(paths: readonly string[]): void {
+    const off = this.offNow();
+    for (const p of paths) if (!this.contextManual.includes(p) && off.has(itemKey("manual", p))) this.contextOff.add(itemKey("manual", p));
+  }
+
+  /** Das Kreuz an einem Eintrag von Hand. `elsewhere`: Die Notiz ist auch sonst dabei (vorn, als Tab, verlinkt). „Aus dem Kontext entfernen“ wählt sie dann auch ab. */
+  removeContextPath(path: string, elsewhere = false): void {
     const naechster = removePath(this.contextManual, path);
     if (naechster === this.contextManual) return;
     this.contextManual = naechster;
+    this.picked.delete(path);
+    if (elsewhere) { this.contextOff.add(itemKey("manual", path)); this.saveNow(); }
     for (const v of this.views()) v.syncContextPanel();
   }
 
@@ -479,13 +535,13 @@ export class KodaApp {
    *  woertlich nach — ein Zustand, zwei geschriebene Wege, die auseinanderlaufen koennen). */
   addContextActive(): void {
     const aktiv = readWorkspace(this.app, VIEW_TYPE_KODA).active;
-    if (aktiv !== null) this.addContextPaths([aktiv.path]);
+    if (aktiv !== null) this.addContextPaths([aktiv.path], true);
   }
 
   /** „+ Notiz…": Fuzzy-Picker, dann in die manuelle Liste — wie `addContextActive` ein Weg
    *  fuer Befehl und Knopf gemeinsam. */
   addContextNote(): void {
-    void pickNote(this.app, { strings: { placeholder: t("picker.note.placeholder") } }).then((f) => { if (f !== null) this.addContextPaths([f.path]); });
+    void pickNote(this.app, { strings: { placeholder: t("picker.note.placeholder") } }).then((f) => { if (f !== null) this.addContextPaths([f.path], true); });
   }
 
   /** „+ Ordner": die Markdown-Pfade des Ordners werden SOFORT einzeln eingetragen, nicht
@@ -517,8 +573,14 @@ export class KodaApp {
 
   toggleContextItem(source: ContextSource, path: string): void {
     const key = itemKey(source, path);
-    if (this.contextOff.has(key)) this.contextOff.delete(key);
-    else this.contextOff.add(key);
+    if (this.offNow().has(key)) {
+      this.contextOff = offWithout(this.contextOff, key, this.vaultFiles, this.choices());
+      if (!this.vaultFiles.exists(path)) this.picked.add(path);   // Die Zeile einer Base, deren Notiz fehlt: Ihr Name allein macht sie nicht wieder grau.
+    } else {
+      this.contextOff.add(key);
+      if (source !== "selection") this.picked.delete(path);
+    }
+    this.saveNow();
     for (const v of this.views()) v.syncContextPanel();
   }
 
@@ -527,26 +589,151 @@ export class KodaApp {
     return this.contextOff.size > 0 || this.contextManual.length > 0 || this.contextBases.length > 0;
   }
 
-  /** Sitzungszustand samt Abwahl, wie er in die Marke einer Frage und in den Entwurf geht. */
-  private sessionNow(): SessionState {
-    return { ...structuredClone(this.session), ...(this.contextOff.size > 0 ? { off: [...this.contextOff].sort() } : {}) };
+  /** Sitzungszustand samt Abwahl, wie er in die Marke einer Frage und in den Entwurf geht; mit `choices` der, der erst kommt. */
+  private sessionNow(choices?: Choices): SessionState {
+    const { manual, bases, off } = choices ?? this.choices();
+    return { ...structuredClone(this.session), ...(choices !== undefined ? { manual, bases } : {}), ...(off.length > 0 ? { off } : {}) };
   }
   private restoreSession(state: SessionState): void {
-    const { off, ...session } = state;
+    this.contextOff = new Set(readOff(state));
+    const { off: _off, ...session } = structuredClone(state);   // Die Marke im Gespräch behält ihre Pfade.
     this.session = session;
-    this.contextOff = new Set(off ?? []);
+  }
+  /** Was der Start aus dem Gespräch herstellt. Ohne „Kontextwahl behalten“ gehört die Auswahl dort zur gesendeten Frage, nicht zur nächsten. */
+  private stateInLog(): SessionState {
+    const last = latestSessionState(this.chatLog) ?? emptySessionState();
+    return this.settings.contextKeepChoices ? last : { ...last, manual: [], bases: [], off: [] };
+  }
+  /** Was von einer Auswahl den Neustart übersteht, auch ohne wartende Frage. Ohne „Kontextwahl behalten“ hängt Angeheftetes an seiner Frage; abgewählt bleibt abgewählt.
+   *  Eine eben gewählte Arbeit bringt ihre Notizen für die erste Frage mit: Solange keine mit ihr im Gespräch steht, bleiben sie. */
+  private lasting(state: SessionState): SessionState {
+    const fresh = state.arbeit !== null && state.arbeit !== latestSessionState(this.chatLog)?.arbeit;
+    return this.settings.contextKeepChoices || fresh ? state : { ...state, manual: [], bases: [] };
   }
 
-  /** Die Auswahl, die „Bearbeiten“ zuletzt mit einer Frage zurückgeholt hat. Steht sie noch unverändert da, gehört sie zu jener Frage und weicht der nächsten. */
-  private broughtBack: string | null = null;
-  private choices(): string { return JSON.stringify([this.contextManual, this.contextBases, [...this.contextOff].sort()]); }
+  /** Umbenannte Notizen, die in den Marken früherer Fragen noch unter ihrem alten Pfad stehen. */
+  private renamed: LaterRename[] = [];
+  /** Alles, was seit dem Start umbenannt wurde: Ein Chat, der erst später wieder aufgeht, kennt nur die alten Pfade. */
+  private readonly renames: (Rename & { at: string })[] = [];
+  /** Der Start hat Gespräch und Entwurf gelesen. Was vorher umbenannt wird, zieht danach nach. */
+  private started = false;
+  /** Die Auswahl, die mit der laufenden Frage ging; mit ihr räumt Koda sie ab. */
+  private sending: Choices | null = null;
+  /** Die Abwahl der Kontexte, an denen Koda gerade baut. Die Suche dauert, und danach stehen Treffer und Base-Zeilen unter dem Namen, den die Notiz dann hat. */
+  private readonly building = new Set<Set<SelectionKey>>();
+  /** Alle Auswahlen, die gerade unterwegs sind oder zurückkommen können. */
+  private statesInFlight(): (Choices | SessionState)[] {
+    return [...new Set([this.sending, this.broughtBack, ...this.slots().map((s) => s.emptied?.choices), this.coming?.next.state, this.coming?.choices, this.coming?.before, ...this.running.map((q) => q.state)])].filter((s) => s !== null && s !== undefined);
+  }
+  /** Jede Abwahl, die noch einmal gelten kann, auch aus früheren Fragen dieses Gesprächs. */
+  private everyOff(): SelectionKey[] {
+    return [...this.contextOff, ...this.statesInFlight().flatMap((s) => readOff(s)), ...this.chatLog.flatMap((e) => (isSessionStateRecord(e) ? readOff(e.state) : [])), ...this.renamed.map((r) => itemKey("manual", r.to))];
+  }
+  /** Der letzte Umzug. Nach einem Ordner meldet Obsidian jede Notiz darin noch einzeln, und dann ist mit ihm schon alles nachgezogen. */
+  private moving: Rename | null = null;
+  /** Obsidian hat eine Datei oder einen Ordner umbenannt oder verschoben: Auswahl und Abwahl hängen an der Notiz, nicht an ihrem alten Pfad.
+   *  War sie vorher von außen verschoben, kennt Koda sie nur am Namen, und der ist jetzt ein anderer. */
+  private onRenamed(from: string, to: string): void {
+    if (this.moving !== null && pathAfterRename(from, this.moving.from, this.moving.to) === to) return;
+    this.moving = { from, to };
+    this.renames.push({ from, to, at: new Date().toISOString() });
+    if (this.started) this.followAll(from, to);
+  }
+  private followAll(from: string, to: string): void {
+    for (const path of new Set(mentions({ manual: [], off: this.everyOff() }, { from: to }))) this.refilled(path);   // Dorthin kam eben etwas anderes.
+    if (!this.contextManual.includes(from)) for (const gone of goneLike(this.everyOff(), from, this.vaultFiles)) this.follow({ from: gone, to, guessed: true });
+    this.follow({ from, to });
+  }
+  /** Notizen, die dazukamen, während eine ihres Namens abgewählt war. */
+  private readonly arrived = new Set<string>();
+  /** Notizen, die Koda verschwinden sah, während eine ihres Namens abgewählt war. */
+  private readonly left = new Set<string>();
+  /** Eine Datei kommt dazu oder verschwindet: Davon hängt ab, welche gleichnamigen draußen bleiben. Was ankam und eine verschwundene abgewählte sein kann, bleibt es auch angeheftet; Obsidian meldet beides in jeder Reihenfolge. */
+  private onFile(path: string, created: boolean): void {
+    const off = this.everyOff(), alike = alikeOff(off, path, this.vaultFiles);
+    if (alike === null) return;
+    if (created) {
+      this.arrived.add(path);
+      for (const gone of goneLike(off, path, this.vaultFiles)) this.follow({ from: gone, to: path, guessed: true });
+      this.refilled(path);
+    } else {
+      this.left.add(path);
+      for (const to of alike) if (this.arrived.has(to)) this.follow({ from: path, to, guessed: true });
+    }
+    for (const v of this.views()) v.syncContextPanel();
+  }
+  /** Am Platz einer verschwundenen abgewählten liegt wieder eine Notiz. Sah Koda sie nicht verschwinden, kann jede gleichnamige sie sein, sonst nur, was seither ankam. */
+  private refilled(path: string): void {
+    if (this.left.has(path)) return;
+    for (const to of alikeOff(this.everyOff(), path, this.vaultFiles) ?? []) if (!this.contextManual.includes(to)) this.follow({ from: path, to, guessed: true });
+  }
+  private follow(rename: Rename): void {
+    for (const off of this.building) for (const key of offAfterRename(off, rename)) off.add(key);
+    const states = this.statesInFlight(), inLog = this.followInLog(rename, questionsIn(this.chatLog).length);
+    if (!inLog && ![this.choices(), ...states].some((s) => mentions(s, rename).length > 0)) return;
+    for (const s of [this.sessionState, ...states]) followRename(s, rename);
+    this.contextOff = new Set(offAfterRename(this.contextOff, rename));
+    this.saveNow();
+    for (const v of this.views()) v.syncContextPanel();
+  }
 
-  resetContextSelection(): void {
-    if (!this.hasContextChoices()) return;
+  /** Merkt eine Umbenennung für die Marken früherer Fragen vor, wenn sie dort etwas trifft. Zieht ein Ordner um, jede Notiz einzeln: Wird sie danach selbst umbenannt, ist sie hier wiederzufinden. */
+  private followInLog(rename: Rename, after: number): boolean {
+    const hit = new Set([...this.renamed.flatMap((r) => mentions({ manual: [r.to], off: [itemKey("manual", r.to)] }, rename)), ...this.chatLog.flatMap((e) => (isSessionStateRecord(e) ? mentions({ ...e.state, off: readOff(e.state) }, rename) : []))]);
+    for (const from of hit) this.renamed.push({ ...rename, from, to: pathAfterRename(from, rename.from, rename.to) ?? rename.to, after });
+    return hit.size > 0;
+  }
+  /** Ein Gespräch wurde geöffnet: Seine Marken tragen die Pfade von damals. Gilt für jede Frage, die vor der Umbenennung stand. */
+  private followOpened(): void {
+    this.renamed = [];
+    this.left.clear();   // Seine Abwahl kommt neu dazu.
+    for (const { from, to, at } of this.renames) {
+      const next = this.chatLog.findIndex((e) => isSessionStateRecord(e) && e.at > at), after = questionsIn(next === -1 ? this.chatLog : this.chatLog.slice(0, next)).length;
+      for (const gone of goneLike(this.everyOff(), from, this.vaultFiles)) this.followInLog({ from: gone, to, guessed: true }, after);
+      this.followInLog({ from, to }, after);
+    }
+  }
+
+  /** Die Auswahl, die zuletzt mit einer Frage in die Eingabe zurückkam („Bearbeiten“, nicht gesendet, Neustart). Steht sie noch unverändert da, gehört sie zu jener Frage und weicht der nächsten. Eine Abwahl, die noch keiner gesendeten Frage galt, steht nicht darin: Sie weicht nicht. */
+  private broughtBack: Choices | null = null;
+  private choices(): Choices { return { manual: this.contextManual, bases: this.contextBases, off: [...this.contextOff].sort() }; }
+  private onlyBroughtBack(): boolean { return JSON.stringify(this.choices()) === JSON.stringify(this.broughtBack); }
+  /** Was jemand gewählt hat, ohne dass es mit einer Frage zurückkam. */
+  private ownChoices(): Choices {
+    const { manual, bases, off } = this.choices(), back = this.broughtBack;
+    return back === null ? { manual, bases, off } : { manual: manual.filter((p) => !back.manual.includes(p)), bases: bases.filter((b) => !back.bases.includes(b)), off: off.filter((key) => !back.off.includes(key)) };
+  }
+  /** Jemand leert die Eingabe und verwirft die Frage darin. Räumt Koda die Auswahl nach jeder Frage ab, geht mit ihr, was sie an Notizen mitgebracht hat, sonst hinge es an der nächsten. Die Abwahl bleibt, sie gilt noch keiner gesendeten Frage. Was inzwischen dazukam, bleibt auch. Wartet noch eine andere Frage oder ist eine unterwegs, kann es ihre Auswahl sein. */
+  private dropBroughtBack(): Choices | null {
+    const back = this.broughtBack;
+    if (back === null || this.busy || this.settings.contextKeepChoices || this.slots().some((s) => s.waits)) return null;
+    const dropped = { manual: back.manual.filter((p) => this.contextManual.includes(p)), bases: back.bases.filter((b) => this.contextBases.includes(b)), off: [] };
+    this.resetContextSelection({ ...back, off: [] });
+    return dropped;
+  }
+  /** Die verworfene Frage steht wieder da („Rückgängig“): Ihre Auswahl kommt zu dem, was inzwischen gewählt ist. */
+  private bringBack(choices: Choices): void {
+    const alone = this.broughtBack === null ? !this.hasContextChoices() : this.onlyBroughtBack();
+    this.keepOff(choices.manual);
+    this.contextManual = addPaths(choices.manual, this.contextManual);
+    this.contextBases = [...choices.bases.filter((b) => !this.contextBases.some((x) => x.id === b.id)), ...this.contextBases];
+    this.broughtBack = alone ? this.choices() : choices;
+    for (const v of this.views()) v.syncContextPanel();
+  }
+
+  /** Ohne Angabe alles, auch was mit „Rückgängig“ noch käme; mit `sent` nur, was mit jener Frage ging. Was jemand währenddessen für die nächste angeheftet hat, bleibt. */
+  resetContextSelection(sent?: Choices): void {
+    if (sent === undefined) {
+      for (const s of this.slots()) if (s.emptied !== undefined) s.emptied.choices = null;
+    }
     this.broughtBack = null;
-    this.contextOff.clear();
-    this.contextManual = [];
-    if (this.contextBases.length > 0) this.contextBases = [];
+    if (this.hasContextChoices()) this.clearChoices(sent ?? this.choices());
+  }
+  private clearChoices(sent: Choices): void {
+    for (const p of [...sent.manual, ...sent.bases.flatMap((b) => b.rows.map((r) => r.path))]) this.picked.delete(p);
+    for (const key of sent.off) this.contextOff.delete(key);
+    this.contextManual = this.contextManual.filter((p) => !sent.manual.includes(p));
+    if (this.contextBases.length > 0) this.contextBases = this.contextBases.filter((b) => !sent.bases.includes(b));
     for (const v of this.views()) v.syncContextPanel();
   }
 
@@ -558,7 +745,7 @@ export class KodaApp {
     const modus = eff.mode === "off" ? "workspace" : eff.mode;
     const snap = readWorkspace(this.app, VIEW_TYPE_KODA);
     const hits = await this.semanticHits(modus, this.contextQuery, snap);
-    return buildPanelViewModel(modus, snap, this.contextOff, {
+    return buildPanelViewModel(modus, snap, this.offNow(), {
       lang: this.promptLang(),
       selectionMax: s.contextSelectionChars,
       tabsMax: s.contextTabsMax,
@@ -604,7 +791,19 @@ export class KodaApp {
    *
    *  `query` ist die Frage, die gerade gesendet wird; der Vault-Modus sucht mit ihr, nicht
    *  mit dem Entwurf. */
-  async currentContext(query?: string): Promise<ContextAttachment | null> {
+  async currentContext(query?: string, chosen: Choices = this.choices()): Promise<ContextAttachment | null> {
+    const off = new Set(this.offOf(chosen));   // vom Senden: Die Vault-Suche dauert, und was jemand währenddessen umschaltet, gilt der nächsten Frage
+    this.building.add(off);
+    try { return await this.contextWithout(off, chosen, query); } finally { this.building.delete(off); }
+  }
+  /** Die letzte Prüfung, unmittelbar bevor die Frage hinausgeht: Seit dem Senden hat Koda gesucht und gewartet. Steht doch eine abgewählte Notiz im Block, baut Koda ihn neu; steht sie dann immer noch darin, geht die Frage ohne ihn. */
+  private async checkedContext(ctx: ContextAttachment | null, question: string, chosen: Choices): Promise<ContextAttachment | null> {
+    const leaks = (c: ContextAttachment | null): boolean => { const off = this.offOf(chosen); return c !== null && c.items.some((i) => [...(i.kind === "table" ? [] : [i.path]), ...(i.rows ?? [])].some((path) => off.has(itemKey(i.source, path)))); };
+    if (!leaks(ctx)) return ctx;
+    const again = await this.currentContext(question, chosen);
+    return leaks(again) ? null : again;
+  }
+  private async contextWithout(off: ReadonlySet<SelectionKey>, { manual, bases }: Choices, query?: string): Promise<ContextAttachment | null> {
     const s = this.settings;
     const eff = this.effectiveContextNow();
     const snap = readWorkspace(this.app, VIEW_TYPE_KODA);
@@ -613,13 +812,13 @@ export class KodaApp {
         return null;
       case "workspace":
         return withBaseTables(
-          renderWorkspaceContext(applySelection(snap, this.contextOff), {
+          renderWorkspaceContext(applySelection(snap, off), {
             lang: this.promptLang(),
             selectionMax: s.contextSelectionChars,
             tabsMax: s.contextTabsMax,
             frontmatterMax: s.contextFrontmatterChars,
           }),
-          renderTables(this.contextBases, eff.budget, this.promptLang()),
+          renderTables(basesWithout(bases, off), eff.budget, this.promptLang()),
         );
       case "note":
       case "tabs":
@@ -629,12 +828,12 @@ export class KodaApp {
           snap,
           links: linkPort(this.app),
           content: contentPort(this.app),
-          manual: this.contextManual,
-          off: this.contextOff,
+          manual,
+          off,
           linkDepth: eff.depth,
           budget: eff.budget,
           lang: this.promptLang(),
-          bases: this.contextBases,
+          bases,
           // `query` fehlt nur beim GUI-Smoke und bei gui:ask ohne Frage — dann gilt der Entwurf.
           hits: await this.semanticHits(eff.mode, query ?? this.contextQuery, snap),
         });
@@ -644,6 +843,9 @@ export class KodaApp {
   /** Sidebar oeffnen, Modus mindestens Arbeitsplatz, Eingabefeld fokussieren — der Weg aus
    *  dem Editor-Kontextmenue und der Befehlspalette. */
   async askWithSelection(): Promise<void> {
+    // Wer nach der Markierung dieser Notiz fragt, wählt beide wieder.
+    const front = readWorkspace(this.app, VIEW_TYPE_KODA).active;
+    if (front !== null) for (const source of ["active", "selection"] as const) if (this.offNow().has(itemKey(source, front.path))) this.toggleContextItem(source, front.path);
     if (this.contextMode === "off") this.setContextMode("workspace");
     // activateView statt nur runInView: eine eingeklappte Seitenleiste hat eine View und
     // wuerde sonst nicht aufgeklappt — dieselbe Lehre wie 0.10.1 (Aktion ohne sichtbare Wirkung).
@@ -682,7 +884,7 @@ export class KodaApp {
 
   /** Waehlt eine Arbeit (oder `null` = keine): das Overlay wird geleert, die Arbeit frisch angewendet, ihre
    *  `kontext.notizen` jetzt zu Einzelpfaden aufgeloest (Spec § 4). Eine fehlende Arbeit bleibt gewaehlt und
-   *  meldet sich im Tab als „nicht gefunden“, statt still zu verschwinden. */
+   *  meldet sich im Tab als „nicht gefunden“, statt still zu verschwinden. Eine abgewählte Notiz bleibt abgewählt, auch wenn die Arbeit sie nennt: Gewählt wurde die Arbeit, nicht die Notiz. */
   chooseArbeit(name: string | null): void {
     const a = name === null ? null : (this.arbeiten.find((x) => x.name === name) ?? null);
     // Ordner (`/` am Ende) werden JETZT zu Einzelpfaden, ein Eintrag ohne Ziel landet in `missing` und im Tab (Spec § 4).
@@ -691,7 +893,7 @@ export class KodaApp {
     this.notizenMissing = exp.missing;
     this.baseHints = [];
     this.pendingBase = null;
-    this.contextOff.clear();
+    this.keepOff(exp.paths);
     this.session = { arbeit: name, overlay: emptyOverlay(), manual: exp.paths };
     this.syncAll();
     if (a !== null && a.base !== null) void this.openArbeitBase(a);
@@ -1135,7 +1337,10 @@ export class KodaApp {
     // Mit verworfenen Endpunkt-Zeilen nicht von sich aus speichern: sie bleiben so in data.json, bis der Nutzer selbst etwas aendert.
     if (loaded.changed && loaded.dropped.length === 0) await this.saveData(this.settings);
     // Deaktivieren oder Aktualisieren des Plugins: ein laufender Lauf endet, sonst fragte und schriebe die alte Instanz weiter.
-    this.register(() => { this.closed = true; this.stopRun(); });
+    // Was in einer Eingabe wartet, geht davor noch in seiner letzten Fassung auf die Platte.
+    // Beim Beenden entlädt Obsidian keine Plugins, wartet aber auf das, was hier vorgemerkt ist.
+    this.registerEvent(this.app.workspace.on("quit", (tasks) => { if (this.inputsLater.pending || this.inputWrites.failed || this.again.timer !== null || this.inputWrites.done !== this.inputWrites.last) tasks.addPromise(this.saveInputs()); }));
+    this.register(() => { if (this.inputsLater.pending || this.inputWrites.failed) void this.saveInputs(); this.closed = true; if (this.again.timer !== null) realClock.clearTimeout(this.again.timer); this.stopRun(); });
     // Der Manager kann jederzeit installiert, an- oder ausgeschaltet oder umkonfiguriert werden: dann neu aufloesen.
     this.register(onEndpointManagerChanged(this.app, () => {
       this.forgetEndpoint();
@@ -1148,7 +1353,8 @@ export class KodaApp {
     // Ein gespeicherter Default „vault" ohne vault-rag faellt dann auf Arbeitsplatz zurueck,
     // und die Dropdowns bekommen ihre Sperre (sie wurden womoeglich vor vault-rag gebaut).
     this.app.workspace.onLayoutReady(() => {
-      if (this.needsVaultRag(this.contextMode)) this.contextMode = "workspace";
+      // An der Vorgabe vorbei gesichert wird der Rückfall nicht: Ist vault-rag beim nächsten Start da, gilt sie wieder.
+      if (this.needsVaultRag(this.contextMode)) this.sessionState = { ...this.session, overlay: withOverlayKontext(this.session.overlay, "modus", "workspace", this.contextBase().mode) };
       // Erst jetzt steht der metadataCache: die Arbeiten lesen und mit ihnen das Gespraech wiederherstellen.
       this.refreshArbeiten();
       void this.readSkills();
@@ -1173,17 +1379,21 @@ export class KodaApp {
       enabled: () => this.chatArchive().enabled(), save: (input) => this.chatArchive().save(input),
       load: (name) => this.readArchived(name), list: () => this.chatArchive().list(),
     });
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => { this.onRenamed(oldPath, file.path); }));
     const stored = await this.store.load();
     this.chatLog = stored.entries;
     if (this.chatLog.length > 0) this.convo.resume();
     this.reportSkippedEntries(stored.skipped);
     // Arbeit und Overlay gehoeren zum Gespraech (Spec § 3): die juengste Sitzungs-Marke stellt sie her. Eine
     // Marke aus einer Sitzung vor den Arbeiten gibt es nicht — dann beginnt der Zustand leer.
-    const restored = latestSessionState(this.chatLog);
-    if (restored !== null) this.restoreSession(restored);
-    // Die Marke trägt auch die Auswahl der letzten Frage. Die war nach dem Senden abgeräumt und gehört nicht zur nächsten.
-    if (!this.settings.contextKeepChoices) this.resetContextSelection();
-    await this.takeStoredDraft();
+    if (latestSessionState(this.chatLog) !== null) this.restoreSession(this.stateInLog());
+    this.keepSaved = this.settings.contextKeepChoices;
+    await this.takeStoredInputs();
+    // Erst jetzt: Beim Laden meldet Obsidian jede vorhandene Datei als neu.
+    this.app.workspace.onLayoutReady(() => {
+      this.registerEvent(this.app.vault.on("create", (file) => { this.moving = null; this.onFile(file.path, true); }));
+      this.registerEvent(this.app.vault.on("delete", (file) => { this.onFile(file.path, false); }));
+    });
 
     this.registerView(VIEW_TYPE_KODA, (leaf) => new KodaView(leaf, this));
     const basesViews = registerKodaBasesView(this.plugin, { adopt: (snap, auto) => { this.adoptContextBase(snap, auto); }, pending: () => this.pendingBase });
@@ -1319,6 +1529,8 @@ export class KodaApp {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+    // Der Start liest das Gespräch nach dieser Einstellung: Mit der anderen käme eine andere Auswahl heraus als die, die gerade gilt.
+    if (this.keepSaved !== this.settings.contextKeepChoices) { this.keepSaved = this.settings.contextKeepChoices; this.saveNow(); }
     this.applyLanguage();
     // Eine geaenderte Liste macht den gemerkten Endpunkt zu einer Aussage ueber die alte.
     this.forgetEndpoint();
@@ -1329,6 +1541,7 @@ export class KodaApp {
     for (const v of this.views()) v.syncModelBar(endpointChanged ? { models: true } : {});
   }
 
+  private keepSaved: boolean | null = null;
   /** Schlüssel der Endpunkt-Wahl beim letzten Speichern (`saveSettings`): ändert er sich, lädt die Modellzeile ihre Liste neu. */
   private modelBarKey = "";
 
@@ -1514,54 +1727,238 @@ export class KodaApp {
     const prompt = t("review.revisePrompt", path, notes);
     this.pendingRevision = path;
     await this.activateView();
-    this.toInput(prompt);
+    this.toInput({ text: prompt, placed: [] });
   }
 
-  /** Text in die Eingabe legen, hinter einen vorhandenen Entwurf; ohne Ansicht in den Entwurf. */
-  private toInput(text: string): void {
-    const view = this.views()[0];
-    if (view !== undefined) view.appendInput(text);
-    else this.draft = this.draft === "" ? text : `${this.draft}\n\n${text}`;
+  /** Das erste Blatt, das ein Eingabefeld hat. Eines, das gerade erst aufgeht, nimmt sich `loose` gleich selbst. */
+  private openView(): KodaView | undefined { return this.views().find((v) => this.inputs.has(v)); }
+  /** Das Eingabefeld eines Blatts; ohne Angabe, und wenn es inzwischen geschlossen ist, das des ersten offenen. */
+  private slotOf(view?: KodaView): InputSlot {
+    const open = view !== undefined && this.inputs.has(view) ? view : this.openView();
+    return (open === undefined ? undefined : this.inputs.get(open)) ?? this.loose;
+  }
+  private slots(): InputSlot[] { return [...this.inputs.values(), this.loose]; }
+  /** Übergaben, die in einem anderen Feld stehen oder dort eben ausgeschnitten wurden: Ein Stück davon trägt ihre Herkunft auch hier. */
+  private elsewhere(slot?: InputSlot): Handoff[] { return this.slots().flatMap((s) => (s === slot ? [] : s.draft.placed.map((p) => p.handoff))); }
+
+  /** Eine Ansicht geht auf: Sie bekommt, was ohne Blatt dalag. */
+  takeInput(view: KodaView): string {
+    if (!this.inputs.has(view)) {
+      this.inputs.set(view, this.loose);
+      this.loose = { draft: EMPTY_DRAFT, waits: false };
+    }
+    return this.slotOf(view).draft.text;
+  }
+  /** Eine Ansicht schließt. Was in ihr stand, wartet auf die nächste. */
+  parkInput(view: KodaView, text: string): void {
+    if (!this.inputs.has(view)) return;
+    this.inputChanged(view, text);
+    const slot = this.slotOf(view), { loose } = this;
+    this.inputs.delete(view);
+    this.loose = loose.draft.text === "" ? { ...slot, draft: appendDraft(loose.draft, slot.draft) } : { draft: appendDraft(loose.draft, slot.draft), waits: loose.waits || slot.waits };
+  }
+  /** Jede Änderung im Eingabefeld: Tippen, Einfügen, Löschen. Wer es leert, verwirft damit auch die Frage, die dort wartete; kommt ihr Text zurück, wartet sie wieder. */
+  inputChanged(view: KodaView, text: string, kind = ""): void {
+    const slot = this.slotOf(view), line = this.handoffLine, before = slot.draft.text;
+    if (text === before) return;
+    slot.draft = editDraft(slot.draft, text, this.elsewhere(slot));
+    if (slot.waits) {
+      const longest = slot.longest ?? before;
+      if (text.trim() === "") {
+        slot.waits = false;
+        slot.emptied = { was: longest.trim(), rest: before.trim(), choices: this.dropBroughtBack() };
+        slot.longest = undefined;
+        void this.saveInputs();
+      } else slot.longest = text.length > longest.length ? text : longest;
+    } else {
+      // Ausgeschnitten wurde sie vielleicht in einem anderen Blatt.
+      const back = this.slots().filter((s) => s.emptied !== undefined && isBack(s.emptied, text));
+      for (const s of back) {
+        if (s.emptied?.choices && isUndone(s.emptied, before, text, kind)) this.bringBack(s.emptied.choices);
+        s.emptied = undefined;
+      }
+      slot.waits = back.length > 0;
+    }
+    this.saveSoon();
+    if (line !== this.handoffLine) this.renderNotices();
   }
 
-  /** Der Entwurf auf der Platte. Eine abgeschickte Frage steht dort, bis sie im Gespräch steht: Endet Koda unterwegs oder kam sie zurück, liegt sie nach dem Neustart wieder in der Eingabe. */
-  private storedDraft: { text: string; handoffs: readonly Handoff[] } | null = null;
-  private storeDraft(text: string, handoffs: readonly Handoff[]): void {
-    this.storedDraft = { text, handoffs };
-    void this.store.saveDraft({ text, handoffs: [...handoffs], state: this.sessionNow() });
-  }
-  private dropDraft(): void {
-    if (this.storedDraft === null) return;
-    this.storedDraft = null;
-    void this.store.saveDraft(null);
-  }
-  /** Nach einem Wechsel des Gesprächs: Die Frage wartet weiter in der Eingabe, Arbeit und Auswahl sind die des neuen. */
-  private redateDraft(): void { if (this.storedDraft !== null) this.storeDraft(this.storedDraft.text, this.storedDraft.handoffs); }
-  /** Die Person hat die Eingabe geleert. Im Lauf gehört der Entwurf der Frage, die unterwegs ist. */
-  forgetDraft(): void { if (!this.busy && !this.closed) this.dropDraft(); }
-  private async takeStoredDraft(): Promise<void> {
-    const stored = await this.store.loadDraft();
-    if (stored === null) return;
-    this.storedDraft = stored;
-    // Zuletzt noch ins Gespräch geschrieben, nur nicht mehr abgeräumt.
-    const last = this.chatLog.at(-1);
-    if (last !== undefined && isChatMessage(last) && last.role === "user" && last.content === stored.text) { this.dropDraft(); return; }
-    this.draft = stored.text;
-    this.handoffs = stored.handoffs;
-    this.waitingHandoffs = [...stored.handoffs];
-    if (stored.state !== undefined) this.restoreSession(stored.state);
+  /** Text in eine Eingabe legen, hinter einen vorhandenen Entwurf; ohne Ansicht wartet er auf die nächste. */
+  private toInput(more: InputDraft, to?: KodaView, waits = false): void {
+    const view = to !== undefined && this.inputs.has(to) ? to : this.openView() ?? this.views()[0];
+    const slot = this.slotOf(view);
+    slot.draft = appendDraft(slot.draft, more);
+    slot.waits ||= waits;
+    if (this.rewinding?.slot === slot) this.rewinding.arrived.push(more);
+    view?.appendInput(more.text, !waits);
+    this.saveSoon();
   }
 
-  /** Die Übergaben dieser Sitzung mit ihrem Text. Eine Frage gehört zu denen, von deren Text sie ein Stück trägt ({@link handoffsIn}), auch nach „Bearbeiten“ oder wenn jemand ihn später einfügt. */
+  /** Die Fragen, die abgeschickt sind und noch nicht im Gespräch auf der Platte stehen: die laufende und davor jede, deren Lauf sich nicht schreiben ließ. */
+  private running: StoredInput[] = [];
+  /** Eine Frage, wie sie auf die Platte geht. `choices`: die Auswahl, die erst mit ihr zurückkommt. */
+  private stored(draft: InputDraft, choices?: Choices, back: Choices | null = choices ?? this.broughtBack): StoredInput {
+    const whole = JSON.stringify(choices ?? this.choices()) === JSON.stringify(back);
+    return {
+      text: draft.text, after: questionsIn(this.chatLog).length, parts: draftParts(draft), state: this.sessionNow(choices),
+      ...(back === null ? {} : { broughtBack: whole || { manual: [...back.manual], bases: back.bases.map((b) => b.id), off: [...back.off] } }), ...(this.pendingRevision !== null ? { revising: this.pendingRevision } : {}),
+    };
+  }
+  private readonly inputsLater = debounced(() => { void this.saveInputs(); }, SAVE_INPUTS_MS, realClock);
+  /** Der Text hat sich geändert: Wartet irgendwo eine Frage, zieht ihr Entwurf nach. */
+  private saveSoon(): void { if (!this.closed && this.slots().some((s) => s.waits)) this.inputsLater.schedule(); }
+  /** Eine geänderte Auswahl wird sofort gesichert, damit sie auch gilt, wenn Obsidian kurz darauf endet. Erst nach dem laufenden Schritt, dann passen Auswahl und Abwahl zusammen;
+   *  wird das Plugin genau dann entladen, holt das Entladen die vorgemerkte Sicherung nach. */
+  private saveNow(): void {
+    if (this.closed || !this.started) return;
+    this.inputsLater.schedule();
+    void Promise.resolve().then(() => { if (this.inputsLater.pending) void this.saveInputs(); });
+  }
+  /** Koda kennt, was im Entwurf stand. Vorher überschreibt ihn nichts, eine wartende Frage stünde nur dort. */
+  private draftRead = false;
+  /** Der nächste Versuch, wenn die Platte den Entwurf nicht hergibt oder nicht nimmt, in wachsendem Abstand. */
+  private again: { wait: number; timer: ReturnType<typeof realClock.setTimeout> | null } = { wait: SAVE_INPUTS_MS, timer: null };
+  private tryAgain(): void {
+    if (this.closed || this.again.timer !== null) return;
+    this.again.timer = realClock.setTimeout(() => { this.again.timer = null; void this.saveInputs(); }, this.again.wait);
+    this.again.wait = Math.min(this.again.wait * 2, SAVE_AGAIN_MAX_MS);
+  }
+  /** Zählt die Schreibvorgänge am Entwurf. `failed`: Der letzte scheiterte. Beim Entladen wird er nachgeholt. */
+  private inputWrites = { last: 0, done: 0, failed: false };
+  /** „Bearbeiten“ läuft: Was währenddessen in seinem Feld ankommt, steht danach hinter der zurückgeholten Frage. */
+  private rewinding: { slot: InputSlot; arrived: InputDraft[] } | null = null;
+  /** „Bearbeiten“ ist unterwegs: `next` kommt gleich in `slot`. */
+  private coming: { slot: InputSlot | undefined; next: StoredInput; choices: Choices | undefined; before: Choices } | null = null;
+  /** Sichert alle Fragen, die unterwegs sind oder in einer Eingabe warten. Nach dem Senden, einem Neustart oder Absturz liegt jede damit genau einmal da: im Gespräch oder in der Eingabe. `false`: nicht gesichert. */
+  private async saveInputs(): Promise<boolean> {
+    this.inputsLater.cancel();
+    if (!this.draftRead) {
+      await this.readDraftLate();
+      if (!this.draftRead) { this.tryAgain(); return false; }
+    }
+    if (this.closed) return false;
+    const { coming } = this, slots = this.slots();
+    const waiting = slots.flatMap((s) => (s === coming?.slot ? [coming.next] : s.waits && s.draft.text.trim() !== "" ? [this.stored(s.draft)] : []));
+    if (coming !== null && (coming.slot === undefined || !slots.includes(coming.slot))) waiting.push(coming.next);
+    const inputs = [...this.running, ...waiting];
+    // Was der Start weder aus dem Gespräch noch aus der letzten dieser Fragen herstellen könnte. Holt „Bearbeiten“ gerade eine Frage zurück, gilt gleich ihre Auswahl.
+    const now = this.lasting(this.sessionNow()), known = this.lasting(inputs.at(-1)?.state ?? this.stateInLog());
+    const choices: StoredChoices = {
+      ...(coming === null && sameSessionState(now, known) ? {} : { now: { after: questionsIn(this.chatLog).length, state: now, ...(coming === null ? {} : { exact: true }) } }),
+      ...(this.opening && this.contextOff.size > 0 ? { off: [...this.contextOff].sort() } : {}),
+      ...(this.renamed.length === 0 ? {} : { renamed: this.renamed }),
+    };
+    const nth = ++this.inputWrites.last;
+    const ok = await this.store.saveInputs(inputs, choices);
+    if (nth !== this.inputWrites.last) return ok;
+    this.inputWrites.done = nth;
+    this.inputWrites.failed = !ok;
+    if (ok) this.again.wait = SAVE_INPUTS_MS; else this.tryAgain();
+    return ok;
+  }
+  /** Die Frage steht im Gespräch auf der Platte. Lässt sich ihr Entwurf nicht abräumen, erkennt der nächste Start sie dort wieder. */
+  private questionStored(stored: readonly StoredInput[] = this.running): void {
+    if (stored.length === 0) return;
+    this.running = this.running.filter((q) => !stored.includes(q));
+    void this.saveInputs();
+  }
+  /** In der Datei fehlt etwas, und an ihrem Ende steht vielleicht eine halbe Zeile, an der die nächste klebte: Der nächste Schreibvorgang schreibt das ganze Gespräch. */
+  private logBehind = false;
+  /** Schreibt das ganze Gespräch neu, mit ihm die Fragen, die bisher nur im Entwurf standen. */
+  private async rewriteLog(entries: LogEntry[] = this.chatLog): Promise<boolean> {
+    const held = [...this.running];
+    try { await this.replaceLog(entries); } catch (e) { console.warn("Koda: writing the conversation failed", e); return false; }
+    this.questionStored(held);
+    return true;
+  }
+  private async replaceLog(entries: LogEntry[]): Promise<void> {
+    await this.store.replace(entries);
+    this.logBehind = false;
+  }
+  private async appendLog(entries: LogEntry[], chain?: AppendChain): Promise<boolean> {
+    const ok = await this.store.appendMessages(entries, chain);
+    if (!ok) this.logBehind = true;
+    return ok;
+  }
+
+  /** Beim Start: Was abgeschickt war und nicht im Gespräch steht, liegt wieder in der Eingabe, samt Übergaben und Auswahl. */
+  private async takeStoredInputs(): Promise<void> {
+    // Abgleich oder Sicherung halten die Datei manchmal kurz fest.
+    let read = await this.store.loadDraft();
+    for (let left = 2; read === null && left > 0; left--) {
+      await new Promise<void>((resolve) => { realClock.setTimeout(resolve, READ_AGAIN_MS); });
+      read = await this.store.loadDraft();
+    }
+    this.draftRead = read !== null;
+    if (read !== null) this.takeDraft(read, false); else this.tryAgain();
+    this.started = true;
+    for (const { from, to } of this.renames) this.followAll(from, to);
+  }
+  /** War die Datei beim Start länger gesperrt: noch ein Blick, bevor die nächste Frage hinausgeht oder etwas sie überschreibt. */
+  private async readDraftLate(asking?: string): Promise<void> {
+    if (this.draftRead || this.closed) return;
+    const read = await this.store.loadDraft();
+    if (read === null || this.draftRead || this.closed) return;
+    this.draftRead = true;
+    this.takeDraft(read, true, asking);
+    for (const v of this.views()) v.syncContextPanel();
+  }
+  /** `late`: Koda läuft schon. Hat jemand inzwischen gewählt oder ist eine Frage unterwegs, kommt aus dem Entwurf nur die Abwahl dazu. `asking`: Diese Frage geht gerade hinaus und wartet deshalb nicht mehr. */
+  private takeDraft(read: StoredDraft, late: boolean, asking?: string): void {
+    const stored = read.inputs, asked = questionsIn(this.chatLog);
+    const open = stored.filter((i) => !asked.slice(i.after).includes(i.text.trim())), waiting = open.filter((i) => i.text.trim() !== asking);
+    // Die Auswahl einer Frage, die weiter wartet, gehört ihr und nicht der, die gerade hinausgeht.
+    const free = asking === undefined ? !this.busy : this.settings.contextKeepChoices || waiting.length === 0;
+    const untouched = !late || (free && sameSessionState(this.sessionNow(), this.stateInLog()));
+    if (waiting.length > 0) {
+      const draft = waiting.reduce((d, i) => appendDraft(d, draftWithParts(i.text, i.parts)), EMPTY_DRAFT);
+      this.handoffs.push(...draft.placed.map((p) => p.handoff));
+      this.pendingRevision ??= waiting.findLast((i) => i.revising !== undefined)?.revising ?? null;
+      if (late) this.toInput(draft, undefined, true); else this.loose = { draft, waits: true };
+    }
+    const today = (state: SessionState): SessionState => (late ? { ...state, ...choicesToday(state, this.renames) } : state);
+    // Sind es weniger Fragen als damals, ist das Gespräch ein anderes („Neu“, kurz bevor Obsidian endete), und dessen Auswahl gilt nicht mehr.
+    // Eine Frage, die auf eine ungeschriebene folgte, zählt jene mit.
+    const states = open.flatMap((i, n) => (i.state !== undefined && i.after <= asked.length + n ? [today(i.state)] : [])), keep = this.settings.contextKeepChoices;
+    const later = read.now !== undefined && (read.now.exact ? read.now.after === asked.length : read.now.after <= asked.length + open.length) ? { after: read.now.after, state: today(read.now.state) } : undefined;
+    // Kam danach noch eine Frage ins Gespräch, gilt deren Auswahl; was da schon abgewählt war, bleibt es.
+    const latest = later !== undefined && later.after >= asked.length ? later.state : undefined;
+    // Liegen mehrere Fragen in einer Eingabe, gehen die Notizen aller mit; was an einer abgewählt war, bleibt abgewählt.
+    // Behält Koda die Auswahl von Frage zu Frage, gilt nur die letzte: Was dort fehlt, hat jemand weggenommen.
+    const of = latest !== undefined && (keep || states.length === 0) ? [latest] : keep ? states.slice(-1) : states, last = of.at(-1);
+    if (last !== undefined && untouched) {
+      const bases = of.flatMap((s) => s.bases ?? []);
+      this.restoreSession({ ...(latest ?? last), manual: [...new Set(of.flatMap((s) => s.manual))], bases: bases.filter((b, i) => bases.findLastIndex((x) => x.id === b.id) === i), off: of.flatMap((s) => s.off ?? []) });
+      const back = waiting.map((i) => i.broughtBack);
+      if (states.length > 0 && back.some((b) => b !== undefined)) this.broughtBack = back.every((b) => b === true) ? this.choices() : this.broughtBackOf(waiting);
+    }
+    if (latest !== undefined || keep || !untouched) for (const key of [...(untouched ? [] : of.flatMap((s) => readOff(s))), ...readOff(later?.state)]) this.contextOff.add(key);
+    // Ohne „Kontextwahl behalten“: Steht die Frage, die damals unterwegs war, schon im Gespräch, ist ihre Abwahl verbraucht. Was darüber hinaus abgewählt war, galt der nächsten.
+    else if (later !== undefined) {
+      const used = new Set(this.chatLog.flatMap((e, i) => (isChatMessage(e) && e.role === "user" ? [readOff(latestSessionState(this.chatLog.slice(0, i)))] : [])).slice(later.after).flat());
+      for (const key of readOff(later.state)) if (!used.has(key)) this.contextOff.add(key);
+    }
+    for (const key of readOff(read)) this.contextOff.add(key);
+    this.renamed = [...(read.renamed ?? []).map((r) => ({ ...r, after: Math.min(r.after, asked.length) })), ...this.renamed];
+    if (open.length !== stored.length) void this.saveInputs();
+  }
+  /** Was von der jetzigen Auswahl mit diesen Fragen zurückgekommen war; der Rest ist selbst gewählt. */
+  private broughtBackOf(open: readonly StoredInput[]): Choices {
+    const { manual, bases, off } = this.choices();
+    const had = open.flatMap((i) => (i.broughtBack === undefined ? [] : i.broughtBack === true ? [{ manual: i.state?.manual ?? [], bases: (i.state?.bases ?? []).map((b) => b.id), off: readOff(i.state) }] : [i.broughtBack]));
+    return { manual: manual.filter((p) => had.some((h) => h.manual.includes(p))), bases: bases.filter((b) => had.some((h) => h.bases.includes(b.id))), off: off.filter((key) => had.some((h) => h.off.includes(key))) };
+  }
+
+  /** Alle Übergaben dieser Sitzung. Fügt jemand ihren Text später wieder ein, trägt die Frage ihre Herkunft ({@link withEarlier}). */
   private handoffs: Handoff[] = [];
-  /** Die davon, die im Eingabefeld auf das Senden warten. */
-  private waitingHandoffs: Handoff[] = [];
+  /** Die davon, deren Text gerade in einer Eingabe steht. Was ein geschlossenes Blatt zurückließ, zählt erst wieder, wenn eines es aufnimmt; sonst stünde die Zeile über einem Feld ohne ihren Text. */
+  private waitingHandoffs(): Handoff[] { return (this.openView() === undefined ? this.slots() : [...this.inputs.values()]).flatMap((s) => s.draft.placed.flatMap((p) => (p.at === null ? [] : [p.handoff]))); }
   /** Wohin die nächste Frage ginge, als Satz; leer, solange gesucht wird. */
   private handoffTarget = "";
 
-  /** Die Zeile einer wartenden Übergabe. Ein eigener Platz neben `lastNotice`: Sie steht, bis der Text gesendet ist, gleich welche Meldung dazukommt oder geht. */
+  /** Die Zeile einer wartenden Übergabe. Ein eigener Platz neben `lastNotice`: Sie steht, bis der Text gesendet oder gelöscht ist, gleich welche Meldung dazukommt oder geht. */
   get handoffLine(): string | null {
-    const from = [...new Set(this.waitingHandoffs.flatMap((h) => h.from ?? []))];
+    const from = [...new Set(this.waitingHandoffs().flatMap((h) => h.from ?? []))];
     return from.length === 0 ? null : `${t("handoff.from", from.join(", "))} ${this.handoffTarget}`.trim();
   }
 
@@ -1592,20 +1989,13 @@ export class KodaApp {
     this.resolver.resolve().catch(() => { this.endpointFound(null); });
   }
 
-  /** Von welchen Übergaben trägt eine Frage ein Stück? Beim Text, der gerade im Eingabefeld wartete (`sending`), reichen fünf Wörter hintereinander: Jemand kürzt ihn vor dem Senden. Für die übrigen
-   *  der Sitzung (weggelegt und später eingefügt) vierzig, sonst hinge an einer eigenen Frage die Herkunft eines Gesprächs, das nur dieselbe Wendung enthält.
-   *  Dieselbe Schnellfrage steht oft in mehreren Übergaben: Eine, von der nichts dasteht, was nicht auch eine andere mit mehr erklärt, ist nicht gemeint. */
-  private handoffsIn(question: string, sending: readonly Handoff[]): Handoff[] {
-    const older = this.handoffs.filter((h) => !sending.includes(h) && sharedPassages(question, h.text, 40).size > 0);
-    const found = [...sending, ...older].map((handoff) => ({ handoff, runs: sharedPassages(question, handoff.text, 5) })).filter((f) => f.runs.size > 0);
-    return found.filter((f) => !found.some((g) => g.runs.size > f.runs.size && [...f.runs].every((r) => g.runs.has(r)))).map((f) => f.handoff);
-  }
-
-  /** Legt eine nicht gesendete Frage zurück in die Eingabe, samt den Übergaben, die mit ihr gegangen wären. */
-  private giveBack(question: string, sending: readonly Handoff[], reason: string): void {
+  /** Legt eine nicht gesendete Frage zurück in die Eingabe, aus der sie kam, samt den Übergaben und der Auswahl, die mit ihr gegangen wären. */
+  private giveBack(question: InputDraft, sent: StoredInput, view: KodaView | undefined, reason: string): void {
     this.lastNotice = { text: t("error.notSent", reason), kind: "error" };
-    this.waitingHandoffs = [...sending, ...this.waitingHandoffs];
-    this.toInput(question);
+    this.broughtBack = { ...(this.sending ?? this.choices()), off: [] };   // Was jemand währenddessen für die nächste Frage gewählt hat, gehört nicht zu ihr.
+    this.running = this.running.filter((q) => q !== sent);
+    this.toInput(question, view, true);
+    void this.saveInputs();
   }
 
   /** Plugin-API „In Koda weiterreden“: der Text steht danach im Eingabefeld, gesendet wird nichts. Die Zeile darüber nennt Modell und Endpunkt. */
@@ -1617,10 +2007,11 @@ export class KodaApp {
     if (this.closed) return { ok: false, reason: "unavailable" };   // inzwischen entladen: der Text käme nirgends an
     this.setHandoffTarget(resolved);
     const handoff: Handoff = { text, from: input.from, paths: Array.isArray(input.paths) ? input.paths.filter((p): p is string => typeof p === "string") : null };
-    this.handoffs.push(handoff);
-    this.waitingHandoffs = [...this.waitingHandoffs, handoff];
+    const arrived = handoffDraft(t("handoff.intro", input.from), handoff);
+    this.handoffs.push(...arrived.placed.map((p) => p.handoff));
     await this.activateView();
-    this.toInput(`${t("handoff.intro", input.from)}\n\n${text}`);
+    if (this.closed) return { ok: false, reason: "unavailable" };
+    this.toInput(arrived);
     this.renderNotices();
     return { ok: true };
   }
@@ -1723,8 +2114,9 @@ export class KodaApp {
       // wirkt damit ab dem naechsten Werkzeug-Aufruf, nicht erst im naechsten Gespraech.
       allowed: () => new Set(this.currentToolNames()),
       workspace: {
-        snapshot: () => readWorkspace(this.app, VIEW_TYPE_KODA),
-        linesAround: (r) => linesAround(this.app, r),
+        // Auch auf Nachfrage des Modells: Abgewähltes nennt Koda nicht, und die Umgebung des Cursors ist Text der vorderen Notiz.
+        snapshot: () => applySelection(readWorkspace(this.app, VIEW_TYPE_KODA), this.offForModel()),
+        linesAround: (r) => { const front = readWorkspace(this.app, VIEW_TYPE_KODA).active; const off = this.offForModel(); return front !== null && (off.has(itemKey("active", front.path)) || (front.selection !== "" && off.has(itemKey("selection", front.path)))) ? null : linesAround(this.app, r); },
       },
       editor: { ...editorPort(this.app), secure: (p) => secureEditorWrite(this.app, this.manifest.id, p, () => this.settings.kodaFolder) },
       openNote: async (linktext) => {
@@ -1902,6 +2294,8 @@ export class KodaApp {
     });
   }
 
+  /** Gleich steht ein anderes Gespräch auf der Platte. */
+  private opening = false;
   private async loadArchived(record: ChatRecord, entry: ChatArchiveEntry): Promise<void> {
     if (this.busy) return;
     const opened = await this.switching(async (): Promise<boolean> => {
@@ -1911,11 +2305,13 @@ export class KodaApp {
       const current = (await this.chatArchive().load(entry.name)) ?? record;
       const log = current.payloadType === KODA_LOG_PAYLOAD ? fromPayload(current.payload) : null;
       if (log === null || this.closed) return false;
-      try { await this.store.replace(log); } catch (e) { console.warn("Koda: opening a past chat failed", e); return false; }
+      this.opening = true;
+      await this.saveInputs();
+      try { await this.replaceLog(log); } catch (e) { console.warn("Koda: opening a past chat failed", e); return false; } finally { this.opening = false; }
       this.showArchived(current, entry, log);
       return true;
     });
-    if (!opened && !this.closed) new Notice(t("view.archive.openFailed"));
+    if (!opened && !this.closed) { new Notice(t("view.archive.openFailed")); this.saveNow(); }
     if (opened) for (const v of this.views()) v.focusInput();
   }
 
@@ -1928,9 +2324,15 @@ export class KodaApp {
     this.lastNotice = null;
     this.skillNotice = null;
     // Arbeit und Overlay gehören zum Gespräch (Spec § 3): die jüngste Sitzungs-Marke stellt sie her, wie beim Start.
-    this.restoreSession(latestSessionState(log) ?? sessionForNewChat(this.session));
+    // Angeheftetes bringt er nicht mit. Abgewählt bleibt, was jetzt abgewählt ist, und behält Koda die Auswahl, auch das aus dem alten Chat.
+    this.followOpened();
+    const restored = latestSessionState(log), asked = questionsIn(log).length;
+    const off = [...this.contextOff, ...(this.settings.contextKeepChoices ? choicesToday(restored, this.renamed.filter((r) => r.after >= asked)).off : [])];
+    this.restoreSession(restored ?? sessionForNewChat(this.session));
     this.resetContextSelection();
-    this.redateDraft();
+    this.contextOff = new Set(off);
+    this.running = [];        // Was sich vom alten Gespräch nicht schreiben ließ, geht mit ihm.
+    void this.saveInputs();   // Die Frage wartet weiter in der Eingabe, Arbeit und Auswahl sind die des neuen Gesprächs.
   }
 
   /** Einträge eines Gesprächs, die sich nicht lesen ließen, werden gesagt statt still verworfen. */
@@ -1947,6 +2349,7 @@ export class KodaApp {
   private async clearChat(): Promise<boolean> {
     try {
       await this.store.startNew();
+      this.logBehind = false;
     } catch (e) {
       new Notice(t("err.generic", e instanceof Error ? e.message : "unknown error"));
       return false;
@@ -1961,13 +2364,15 @@ export class KodaApp {
     // wie heute der Modus (Spec § 3).
     this.session = sessionForNewChat(this.session);
     this.resetContextSelection();
+    this.renamed = [];
     if (this.session.arbeit !== null) {
       // `chooseArbeit` setzt die Sitzung neu; die Rollenwahl gehört zum Nutzer und bleibt über ein neues Gespräch.
       const role = this.session.role;
       this.chooseArbeit(this.session.arbeit);
       if (role !== undefined) this.session = { ...this.session, role };
     }
-    this.redateDraft();
+    this.running = [];        // Was sich vom alten Gespräch nicht schreiben ließ, geht mit ihm.
+    void this.saveInputs();   // Die Frage wartet weiter in der Eingabe, Arbeit und Auswahl sind die des neuen Gesprächs.
     return true;
   }
 
@@ -2060,45 +2465,87 @@ export class KodaApp {
   /** Eine eigene Nachricht zurueck in die Eingabe: das Gespraech endet vor ihr, die Antworten danach gehen aus ihm heraus.
    *  Bei eingeschaltetem Verlauf wird der alte Stand zuerst abgelegt und das gekuerzte Gespraech bekommt eine neue Datei (so bleibt
    *  beides lesbar); scheitert das Ablegen, bleibt alles stehen. Liefert den Text der Nachricht, sonst `null`. */
-  async rewindChat(entry: LogEntry): Promise<string | null> {
+  async rewindChat(entry: LogEntry, view?: KodaView): Promise<string | null> {
     // Was weggeschnitten wird, hat das Modell nicht mehr: ein Ersetzen liest vorher neu.
     for (const path of this.seenNotes.keys()) this.seenNotes.set(path, "\u0000");
-    if (this.busy) return null;
+    if (this.busy || this.rewinding !== null) return null;
+    this.rewinding = { slot: this.slotOf(view), arrived: [] };
+    try { return await this.rewind(entry, view, this.rewinding.arrived); } finally { this.rewinding = null; }
+  }
+
+  private async rewind(entry: LogEntry, view: KodaView | undefined, arrived: readonly InputDraft[]): Promise<string | null> {
     if (this.archiveOn() && !(await this.persistConvo(true))) { new Notice(t("view.edit.archiveFailed")); return null; }
+    // Ließ sich ein früherer Lauf nicht schreiben, kommt er zuerst nach. Sonst läge seine Frage zweimal im Entwurf.
+    if (this.running.length > 0 && !this.busy && !this.closed && !(await this.rewriteLog())) {
+      if (!this.closed) new Notice(t("view.edit.draftFailed"));
+      return null;
+    }
     // Nach dem Warten neu lesen: ein Lauf aus einer anderen Ansicht darf nicht unter dem Kuerzen weiterlaufen, und nach dem Entladen gehoert die Datei der neuen Instanz.
     if (this.busy || this.closed) return null;
     const rewound = rewindBefore(this.chatLog, entry);
     if (rewound === null) return null;
+    // Der Text der Frage ersetzt, was im Eingabefeld stand: Dort wartet keine andere Übergabe mehr. Ihre eigene Herkunft geht mit zurück, ohne Zeile.
+    // Ist das Blatt inzwischen zu, kommt sie hinter das, was im offenen steht.
+    const slot = view === undefined || this.inputs.has(view) ? this.slotOf(view) : undefined;
+    const draft = draftWithParts(rewound.text, isChatMessage(entry) ? partsOf(entry) : []);
+    // Nach dem Senden abgeräumt (`contextKeepChoices` aus), gehören angeheftete Notizen und Bases zu genau dieser Frage: Sie kommen mit ihr zurück, samt der Abwahl.
+    // Was mit einer Frage davor zurückkam, gehört zu jener und weicht.
+    const nth = questionsIn(rewound.head).length, asked = choicesToday(latestSessionState(rewound.head), this.renamed.filter((r) => r.after > nth)), keep = this.settings.contextKeepChoices;
+    // Hat jemand inzwischen selbst etwas ausgewählt, bleibt das und nur das; was für die Frage abgewählt war, geht trotzdem nicht mit ihr, außer die Person hat genau diese Notiz seither gewählt.
+    const again = new Set(this.contextManual.filter((p) => this.picked.has(p)).map((p) => itemKey("manual", p)));
+    const own = this.ownChoices(), mixed = own.manual.length > 0 || own.bases.length > 0 || own.off.length > 0;
+    const choices: Choices | undefined = keep ? undefined : mixed ? { ...own, off: [...new Set([...this.contextOff, ...asked.off.filter((key) => !again.has(key)), ...this.offByName(asked, own.manual)])].sort() } : asked;
     this.busy = true;
     try {
-      await this.store.replace(rewound.head);
+      // Erst der Entwurf, dann das Gespräch: Endet Obsidian dazwischen, steht die Frage noch dort, und der Start räumt den Entwurf ab. Umgekehrt stünde sie nirgends.
+      this.coming = { slot, next: { ...this.stored(draft, choices, mixed ? null : choices), after: nth }, choices, before: structuredClone(this.choices()) };
+      if (!(await this.saveInputs())) {
+        if (!this.closed) new Notice(t("view.edit.draftFailed"));
+        this.coming = null;
+        return null;
+      }
+      if (this.closed) return null;
+      await this.replaceLog(rewound.head);
     } catch (e) {
       new Notice(t("err.generic", e instanceof Error ? e.message : "unknown error"));
+      this.coming = null;
+      void this.saveInputs();
       return null;
     } finally {
       this.busy = false;
     }
-    // Der Text der Frage ersetzt, was im Eingabefeld stand: Dort wartet keine andere Übergabe mehr. Ihre eigene Herkunft geht mit zurück, ohne Zeile. Nach einem Neustart kennt sie nur noch der Verlauf,
-    // dann steht die ganze Frage ohne ihre Kopfzeile (`handoff.intro`) für den übergebenen Text.
-    const mark = handoffOf(entry), known = this.handoffsIn(rewound.text, []);
-    if (mark !== undefined && JSON.stringify(markOf(known)) !== JSON.stringify(mark)) { known.length = 0; known.push({ text: rewound.text.replace(/^[^\n]*:\n\n(?=\S)/, ""), paths: mark.paths }); this.handoffs.push(...known); }
-    this.waitingHandoffs = mark === undefined ? [] : known.map((h) => ({ text: h.text, paths: h.paths }));
     this.convo.resume();   // Kürzt jemand zweimal hintereinander, steht der gekürzte Stand schon am Anfang der alten Datei: Das nächste Ablegen findet sie, statt ein Doppel anzulegen.
+    const { before } = this.coming;
     this.chatLog = rewound.head;
-    // Nach dem Senden abgeräumt (`contextKeepChoices` aus), gehören angeheftete Notizen und Bases zu genau dieser Frage: Sie kommen mit ihr zurück, samt der Abwahl.
-    // Was ein „Bearbeiten“ davor zurückgeholt hat, gehört zu jener Frage und weicht.
-    if (!this.settings.contextKeepChoices && (!this.hasContextChoices() || this.choices() === this.broughtBack)) {
-      const asked = latestSessionState(rewound.head);
-      this.contextManual = asked?.manual ?? [];
-      this.contextBases = asked?.bases ?? [];
-      this.contextOff = new Set(asked?.off ?? []);
-      this.broughtBack = this.choices();
+    this.renamed = this.renamed.map((r) => ({ ...r, after: Math.min(r.after, nth) }));   // Die nächste Frage trägt die neuen Namen selbst.
+    this.coming = null;
+    this.handoffs.push(...draft.placed.map((p) => p.handoff));   // auch gekürzt später wieder eingefügt, trägt der Text seine Herkunft
+    let text = draft.text;
+    if (slot !== undefined && this.slots().includes(slot)) {
+      const full = arrived.reduce(appendDraft, replaceDraft(slot.draft, draft));
+      text = full.text;
+      Object.assign(slot, { draft: full, waits: true, longest: undefined, emptied: undefined } satisfies InputSlot);
+      for (const [v, s] of this.inputs) if (s === slot && v !== view) v.showInput(text);
+    } else this.toInput(draft, undefined, true);
+    if (choices !== undefined) {
+      // Wer an der Auswahl dreht, während Koda schreibt, hat danach recht.
+      const { manual, bases, off } = mergeRecords(before, this.choices(), choices, CHOICE_LISTS) as Choices;
+      this.contextManual = manual;
+      this.contextBases = bases;
+      this.contextOff = new Set([...off, ...this.offByName(asked, manual)]);
+      this.broughtBack = mixed ? null : { manual: choices.manual.filter((p) => manual.includes(p)), bases: choices.bases.filter((b) => bases.some((x) => x.id === b.id)), off: choices.off.filter((key) => off.includes(key)) };
     }
-    this.storeDraft(rewound.text, this.waitingHandoffs);   // aus dem Gespräch ist sie heraus, also stünde sie sonst nur in der Eingabe
     this.lastNotice = null;
+    this.saveSoon();
     this.syncAll();
     for (const v of this.views()) v.renderLog();
-    return rewound.text;
+    return text;
+  }
+
+  /** `keepOff`, wenn die Abwahl erst nach dem Anheften gilt: was davon nur seines Namens wegen draußen bleibt. Was schon an der Frage hing oder die Person einzeln wählte, ist nicht gemeint. */
+  private offByName(asked: Choices, manual: readonly string[]): SelectionKey[] {
+    const off = offInVault(new Set(asked.off), this.vaultFiles);
+    return manual.filter((p) => !asked.manual.includes(p) && !this.picked.has(p)).map((p) => itemKey("manual", p)).filter((key) => off.has(key));
   }
 
   /** Die Runden des Gesprächs für den Kontext-Tab (Größe, Zustand). */
@@ -2122,7 +2569,7 @@ export class KodaApp {
     if (records.length === 0) return false;
     this.busy = true;
     try {
-      if ((await this.store.appendMessages(records)) === false) { new Notice(t("history.saveFailed")); return false; }
+      if (!(await (this.logBehind ? this.rewriteLog([...this.chatLog, ...records]) : this.appendLog(records)))) { new Notice(t("history.saveFailed")); return false; }
       this.chatLog.push(...records);
     } finally {
       this.busy = false;
@@ -2141,15 +2588,27 @@ export class KodaApp {
     return null;
   }
 
-  async ask(question: string): Promise<void> {
+  /** `view`: das Blatt, aus dem die Frage kommt. Geht sie nicht hinaus, steht sie dort wieder. */
+  async ask(question: string, view?: KodaView): Promise<void> {
     if (this.busy || this.closed) return;
     this.busy = true;
     this.liveText = ""; this.liveReasoning = "";
     this.lastNotice = null;
-    // Was jetzt im Eingabefeld wartete, geht mit dieser Frage. Kommt danach noch eine Übergabe an, wartet sie auf die nächste.
-    const sending = this.waitingHandoffs, revision = this.pendingRevision;
-    this.waitingHandoffs = [];
-    this.storeDraft(question, sending);
+    // Was in diesem Eingabefeld stand, geht mit dieser Frage. Kommt danach noch eine Übergabe an, wartet sie auf die nächste.
+    const slot = this.slotOf(view), revision = this.pendingRevision;
+    // Eine Frage ohne Blatt (Programmaufruf), die mit dem Text im Feld nichts zu tun hat, lässt ihn dort stehen.
+    const strange = view === undefined && slot.draft.text.trim() !== "" && slot.draft.text.trim() !== question ? editDraft(EMPTY_DRAFT, question, this.elsewhere()) : null;
+    const field = strange !== null && draftParts(strange).length === 0 ? strange : editDraft(trimDraft(slot.draft), question, this.elsewhere(slot));
+    if (field !== strange) Object.assign(slot, { draft: sentDraft(field), waits: false, longest: undefined, emptied: undefined } satisfies InputSlot);
+    const asked = withEarlier(field, this.handoffs, this.elsewhere(slot));
+    if (!this.draftRead) await this.readDraftLate(question.trim());   // Was dort abgewählt ist, muss vor dieser Frage bekannt sein.
+    // Auswahl und Arbeit vom Senden: Was jemand danach anheftet, während Koda noch sucht, gehört zur nächsten Frage.
+    const choices = this.choices(), state = this.sessionNow();
+    this.sending = choices;
+    const sent: StoredInput = { ...this.stored(asked, undefined, { ...choices, off: [] }), state };
+    const behind = this.logBehind;   // von einem früheren Lauf fehlt etwas auf der Platte
+    this.running.push(sent);
+    void this.saveInputs();
     this.renderNotices();
     let kept = false;   // steht die Frage schon im Verlauf?
     this.abort = new AbortController();
@@ -2183,29 +2642,29 @@ export class KodaApp {
       // Innerhalb des try: currentContext() kann werfen (z. B. ein Workspace-Adapter-Fehler),
       // und ausserhalb des try bliebe busy dann haengen — derselbe Fehler wie ein Wurf im Loop.
       // Vor der Suche nach dem Endpunkt: Sie kann dauern, und zur Frage gehört, was beim Senden offen und gewählt war.
-      const ctx = await this.currentContext(question);
+      const built = await this.currentContext(question, choices);
       // Hat der Manager keinen Endpunkt für Koda (der gewählte ist ausgefallen), geht nichts hinaus: Die Frage kommt zurück in die Eingabe statt in den Verlauf, samt allem, was an ihr hängt.
       // Nur bei einem gewählten: Er steht ohne Probe fest. „Automatisch“ sucht erst im Lauf, je stummem Server bis zu fünf Sekunden, und so lange muss die Frage schon im Gespräch und auf der Platte stehen.
       if (this.chosenEndpoint() !== null && (await this.resolver.resolve()) === null) {
         if (this.closed) return;
-        this.giveBack(question, sending, this.noEndpointText());
+        this.giveBack(asked, sent, view, this.noEndpointText());
         this.notSent = this.lastNotice;
         return;
       }
+      const ctx = await this.checkedContext(built, question, choices);
       // Nur die Frage, die den überarbeiteten Pfad nennt, darf dessen offene Marken ersetzen; jede andere verwirft die Vormerkung. Eine, die erst nach dem Senden kam, wartet weiter.
       this.revising = revision !== null && question.includes(revision) ? revision : null;
       if (this.pendingRevision === revision) this.pendingRevision = null;
       const userMsg: ChatMessage = { role: "user", content: question };
       if (ctx !== null) userMsg.context = ctx;
-      const handoff = markOf(this.handoffsIn(question, sending));
-      if (handoff !== null) (userMsg as ChatMessage & { handoff?: HandoffMark }).handoff = handoff;
+      const handoffParts = draftParts(asked).map(({ from, to, paths }): HandoffPart => ({ from, to, paths })), handoff = markOf(handoffParts);
+      if (handoff !== null) Object.assign(userMsg, { handoff, handoffParts });
       if (this.closed) return;
       // Der Sitzungszustand geht mit der Frage in den Verlauf, wenn er sich geaendert hat — nie ans Modell,
       // aber ein Neustart stellt Arbeit und Overlay daraus wieder her (Spec § 3).
       const toAppend: LogEntry[] = [];
-      const state = this.sessionNow();
       if (needsSessionRecord(this.chatLog, state)) {
-        const rec: SessionStateRecord = { kind: "session", at: new Date().toISOString(), state };
+        const rec: SessionStateRecord = { kind: "session", at: new Date().toISOString(), state: structuredClone(state) };
         toAppend.push(rec);
       }
       touched.push(...contextNotes(userMsg.context), ...(handoff?.paths ?? []));
@@ -2218,13 +2677,13 @@ export class KodaApp {
       const chain: AppendChain = { broken: false };
       const journal: Promise<void>[] = [];
       let queued = 0;      // vorgemerkte Zeilen
-      let journaled = 0;   // davon geschrieben
       const record = (...entries: LogEntry[]): void => {
         if (this.closed || chain.broken || entries.length === 0) return;
         queued += entries.length;
-        journal.push(this.store.appendMessages(entries, chain).then((ok) => {
+        // Die erste Zeile dieses Laufs holt nach, was vom vorigen fehlt.
+        journal.push((behind && queued === entries.length ? this.rewriteLog() : this.appendLog(entries, chain)).then((ok) => {
           if (ok === false) chain.broken = true;
-          else { journaled += entries.length; this.dropDraft(); }
+          else this.questionStored();
         }));
       };
       record(...toAppend);
@@ -2234,7 +2693,7 @@ export class KodaApp {
       // `contextKeepChoices` aus: die Abwahl galt nur für diese eine Nachricht. Nach dem
       // Senden zurück auf den vollen Kontext — sonst wirkt eine einmalige Abwahl unbemerkt
       // weiter (Spec § E6, Default ist das Gegenteil: behalten).
-      if (!this.settings.contextKeepChoices) this.resetContextSelection();
+      if (!this.settings.contextKeepChoices) this.resetContextSelection(choices);
 
       const s = this.settings;
       const { text: memory, path: memoryPath } = await this.readMemory();
@@ -2486,18 +2945,19 @@ export class KodaApp {
       const lines = [...toAppend, ...toStore];
       record(...lines.slice(queued));
       // Nach dem Bild-Rückfall trägt ein schon geschriebener Eintrag noch das Bild: die Datei bekommt den Stand aus dem Speicher.
-      await Promise.all([...journal, ...(degraded ? [this.store.replace(this.chatLog)] : [])]);
-      // Scheiterte eine Zeile, stehen sie und alles danach noch aus: hinterher, in der Reihenfolge des Laufs (das Ersetzen hat sie schon). Nicht nach dem Entladen, dann führt die neue Instanz die Datei.
-      const late = chain.broken && !degraded && !this.closed ? await this.store.appendMessages(lines.slice(journaled)) : degraded;
-      if (late) this.dropDraft();
+      await Promise.all([...journal, ...(degraded ? [this.replaceLog(this.chatLog)] : [])]);
+      // Scheiterte eine Zeile, stehen sie und alles danach noch aus: Das ganze Gespräch wird neu geschrieben (nach dem Bild-Rückfall ist es das schon). Nicht nach dem Entladen, dann führt die neue Instanz die Datei.
+      const late = chain.broken && !degraded && !this.closed ? await this.rewriteLog() : degraded;
+      if (late) this.questionStored();
     } catch (e) {
       const message = e instanceof Error ? e.message : "unknown error";
       // Vor dem Verlauf gescheitert: Die Eingabe ist schon leer, die Frage stünde sonst nirgends mehr.
-      if (!this.closed && !kept) this.giveBack(question, sending, t("err.generic", message));
+      if (!this.closed && !kept) this.giveBack(asked, sent, view, t("err.generic", message));
       else if (!this.closed) await this.recordFailure(t("err.generic", message));
     } finally {
       flushLab();
       this.busy = false;
+      this.sending = null;
       this.liveText = ""; this.liveReasoning = "";
       this.abort = null;
       for (const v of this.views()) { v.activity({ kind: "done" }); v.renderLog(); v.syncContextPanel(); }
@@ -2523,7 +2983,7 @@ export class KodaApp {
   private async recordFailure(text: string): Promise<void> {
     const rec = errorEntry(text);
     this.chatLog.push(rec);
-    await this.store.appendMessages([rec]);
+    await (this.logBehind ? this.rewriteLog() : this.appendLog([rec]));
   }
 
   /** Elternordner eines Pfades samt aller Ebenen (code-kit `ensureDir`: von oben, ein gewonnenes Rennen ist kein Fehler). Ein Fehler beim Anlegen geht an den

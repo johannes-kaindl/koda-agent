@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/abilities/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/abilities/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { KODA_WORKS_SUBFOLDER } from "../../../../kit/koda-protected";
 /* Fähigkeiten und Arbeiten (Spec Vault-Cockpit `_SDD/2026-10-17-koda-faehigkeiten-und-arbeiten-design.md`).
  * Drei Ebenen: Grundeinstellung (Frontmatter der Skills, Einstellungen), Arbeit (Notiz unter
@@ -61,7 +61,7 @@ export interface SessionState {
   manual: string[];
   /** Uebernommene Bases-Schnappschuesse (Plan 2). Optional: eine Marke aus der Zeit davor bleibt gueltig. */
   bases?: BaseSnapshot[];
-  /** Abgewählte Einträge (`itemKey`). Nur in der Marke einer Frage und im Entwurf, im laufenden Zustand steht die Abwahl daneben: Sie gilt je Nachricht und geht nicht in die Arbeit. */
+  /** Abgewählte Notizen und Markierungen (`itemKey`; gelesen wird mit `readOff`, ältere Marken tragen andere Schlüssel). Nur in der Marke einer Frage und im Entwurf, im laufenden Zustand steht die Abwahl daneben: Sie gilt je Nachricht und geht nicht in die Arbeit. */
   off?: string[];
 }
 

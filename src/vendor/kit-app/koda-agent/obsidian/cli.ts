@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`koda-agent:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface or the agent makes and the result into an answer; the work stays in
 // the plugin. No action here writes to the vault: what Koda asks about before writing is not offered at the CLI. The answers are
@@ -164,8 +164,8 @@ function contextAdd(plugin: KodaApp, call: CliCall, apply: boolean): CliOutcome 
   const sends = MODES_WITH_NOTE_TEXT.includes(mode);
   const data = { note: file.path, notes_in_list: planned.length, context_mode: mode, mode_sends_note_text: sends };
   const details = sends ? [] : [`The context mode is ${mode}: the text of added notes goes along in the modes ${MODES_WITH_NOTE_TEXT.join(", ")}.`];
-  if (planned === before) return { summary: `${file.path} is already in the context list of this conversation.`, details, effect: "unchanged", data };
-  if (apply) plugin.addContextPaths([file.path]);
+  if (planned === before && !plugin.isLeftOut(file.path)) return { summary: `${file.path} is already in the context list of this conversation.`, details, effect: "unchanged", data };
+  if (apply) plugin.addContextPaths([file.path], true);
   return { summary: `${apply ? "Added" : "Would add"} ${file.path} to the context list of this conversation.`, details, effect: "changed", data };
 }
 

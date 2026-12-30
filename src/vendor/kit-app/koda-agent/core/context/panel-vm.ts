@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/context/panel-vm.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Was der Kontext-Tab zeigt — als reine Funktion des Zustands (UI-STANDARD §4).
  * Der Renderer im Panel baut daraus DOM und trifft keine eigene Entscheidung.
  *
@@ -10,7 +10,7 @@ import { baseName } from "../../../../kit/rel-path";
 import type { ContentPort, LinkPort, WorkspaceSnapshot } from "./ports";
 import { isLinkedSource, type Candidate } from "./select";
 import type { ContextMode, ContextSource } from "./types";
-import { applySelection, itemKey, type SelectionKey } from "./selection";
+import { applySelection, basesWithout, itemKey, type SelectionKey } from "./selection";
 import { dedupeTabs, renderWorkspaceContext } from "./workspace-line";
 import { collectCandidates } from "./candidates";
 import { buildFullContext } from "./build";
@@ -27,6 +27,8 @@ export interface PanelChip {
   /** Das Kreuz ENTFERNT statt abzuwaehlen — nur bei manuellen Eintraegen. Ein abgewaehlter
    *  manueller Eintrag bliebe sonst fuer immer als Chip ohne Zweck stehen. */
   removable: boolean;
+  /** Nur bei manuellen Eintraegen: Die Notiz waere auch ohne ihn dabei (vorn, Tab, Verweis, Treffer, Base). */
+  elsewhere?: boolean;
   /** Was ein Klick auf den Namen oeffnet; fehlt es, gilt `path`. Base-Chips tragen als `path` die Schnappschuss-ID — die ist keine Datei. */
   openPath?: string;
 }
@@ -165,10 +167,8 @@ function workspaceSection(
   }
   // Entdoppelt wie der Block selbst: zwei Chips fuer dieselbe Notiz UNTER DERSELBEN Quelle
   // waeren zwei Schalter fuer einen Zustand — der zweite Klick saehe wirkungslos aus.
-  // Die aktive Notiz bleibt trotzdem in der Tab-Liste (wie `renderWorkspaceContext` sie
-  // behaelt): der Tab-Eintrag ist ueber `itemKey("tab", path)` unabhaengig vom
-  // `active`-Toggle abwaehlbar, und ohne eigenen Chip waere er im Kontext-Tab unsichtbar,
-  // aber weiterhin im gesendeten Block — genau der Anteil, den dieser Tab abschaffen soll.
+  // Die aktive Notiz bleibt trotzdem in der Tab-Liste (wie `renderWorkspaceContext` sie behaelt): ohne eigenen Chip waere
+  // der Tab-Eintrag im gesendeten Block, aber im Kontext-Tab unsichtbar. Beide Chips schalten dieselbe Notiz (`itemKey`).
   for (const x of dedupeTabs(snap.tabs)) {
     const isActive = a !== null && x.path === a.path;
     chips.push({
@@ -233,19 +233,15 @@ function manualSection(
   kandidatenByPath: ReadonlyMap<string, Candidate>,
   off: ReadonlySet<SelectionKey>,
   groessen: ReadonlyMap<string, { chars: number }>,
+  elsewhere: ReadonlySet<string>,
   enabled: boolean,
   t: (typeof T)[keyof typeof T],
 ): PanelSection {
   const chips: PanelChip[] = manual.map((path) => {
     const kandidat = kandidatenByPath.get(path);
-    // Der Schluessel eines Chips ist der Schluessel SEINES KANDIDATEN, nicht "manual:pfad"
-    // (Ruling 2026-09-05): sonst laese `off` fuer diesen Pfad einen anderen Schluessel, als
-    // `build.ts` beim Filtern schreibt (`itemKey(c.source, c.path)`) — der Chip zeigte dann
-    // dauerhaft "an", egal was tatsaechlich gesendet wird. Ist der Pfad ein Kandidat
-    // geworden (jeder Fall ausser Arbeitsplatz, wo `collectCandidates` gar nicht laeuft),
-    // uebernimmt der Chip dessen Quelle UND Groesse; nur ohne Kandidat bleibt es beim
-    // Schluessel "manual:pfad" und dem Hinweis, dass er hier nicht wirkt — den liest dann
-    // ohnehin niemand.
+    // Ist der Pfad ein Kandidat geworden (jeder Fall ausser Arbeitsplatz, wo `collectCandidates` gar nicht laeuft),
+    // uebernimmt der Chip dessen Quelle UND Groesse: `build.ts` fuehrt die Groesse unter der Quelle des Kandidaten
+    // (Ruling 2026-09-05). Ohne Kandidat bleibt der Hinweis, dass er hier nicht wirkt.
     if (kandidat !== undefined) {
       const chipOff = off.has(itemKey(kandidat.source, path));
       const groesse = groessen.get(`${kandidat.source}:${path}`);
@@ -259,7 +255,7 @@ function manualSection(
       if (kandidat.depth !== undefined) teile.push(t.level(kandidat.depth));
       return {
         source: kandidat.source, path, label: chipLabel(path),
-        hint: teile.join(", "), off: chipOff, removable: true,
+        hint: teile.join(", "), off: chipOff, removable: true, elsewhere: elsewhere.has(path),
       };
     }
     return {
@@ -274,7 +270,7 @@ function manualSection(
 
 /** Die uebernommenen Bases — immer da: der Empty-State erklaert, wie man eine Base uebernimmt. Der Chip oeffnet die Base-Datei und
  *  entfernt den Schnappschuss (kein Abwaehlen, wie beim manuellen Eintrag: ein abgewaehlter bliebe als Chip ohne Zweck stehen). */
-function basesSection(bases: readonly BaseSnapshot[], fullMode: boolean, t: (typeof T)[keyof typeof T]): PanelSection {
+function basesSection(bases: readonly BaseSnapshot[], leftOut: readonly string[], fullMode: boolean, t: (typeof T)[keyof typeof T]): PanelSection {
   const chips: PanelChip[] = bases.map((b) => {
     const teile = [t.rows(b.rows.length), b.takenAt.slice(11)];
     if (b.form === "notes" && !fullMode) teile.push(t.baseNotesOff);
@@ -284,6 +280,8 @@ function basesSection(bases: readonly BaseSnapshot[], fullMode: boolean, t: (typ
       hint: teile.join(", "), off: false, removable: true,
     };
   });
+  // Abgewählte Zeilen fehlen in der Tabelle. Hier stehen sie, sonst gäbe es keinen Weg zurück.
+  chips.push(...leftOut.map((path) => ({ source: "base" as const, path, label: chipLabel(path), hint: "", off: true, removable: false })));
   return { id: "bases", title: t.bases, chips, empty: chips.length === 0 ? t.emptyBases : "", note: "" };
 }
 
@@ -310,11 +308,12 @@ export async function buildPanelViewModel(
   const bases = opts.bases ?? [];
   let kandidatenByPath: ReadonlyMap<string, Candidate> = new Map();
   let groessen: ReadonlyMap<string, { chars: number }> = new Map();
+  let elsewhere: ReadonlySet<string> = new Set();
 
   let text: string;
   if (mode === "workspace") {
     sections.push(workspaceSection(snap, off, opts, t));
-    text = withBaseTables(renderWorkspaceContext(applySelection(snap, off), opts), renderTables(bases, opts.budget, opts.lang)).text;
+    text = withBaseTables(renderWorkspaceContext(applySelection(snap, off), opts), renderTables(basesWithout(bases, off), opts.budget, opts.lang)).text;
   } else {
     // Chips kommen aus der UNGEFILTERTEN Kandidatenliste: ein abgewaehlter Eintrag muss
     // sichtbar bleiben, sonst gaebe es keinen Weg zurueck. Die GROESSEN kommen dagegen aus
@@ -326,17 +325,17 @@ export async function buildPanelViewModel(
       manual: opts.manual, off, linkDepth: opts.linkDepth, budget: opts.budget, lang: opts.lang, hits, bases,
     });
     groessen = new Map(ctx.items.map((i) => [`${i.source}:${i.path}`, i]));
-    const kandidaten = collectCandidates({
-      mode, snap, links: opts.links, linkDepth: opts.linkDepth, manual: opts.manual,
-      semantic: hits.kind === "ok" ? hits.paths : [],
-      basePaths: basePaths(bases),
-    });
+    const sources = { mode, snap, links: opts.links, linkDepth: opts.linkDepth, semantic: hits.kind === "ok" ? hits.paths : [], basePaths: basePaths(bases) };
+    const kandidaten = collectCandidates({ ...sources, manual: opts.manual });
+    if (opts.manual.length > 0) elsewhere = new Set(collectCandidates({ ...sources, manual: [] }).map((c) => c.path));
     kandidatenByPath = new Map(kandidaten.map((c) => [c.path, c]));
     sections.push(sourceSection(mode, kandidaten, manualSet, off, groessen, t, mode === "vault" ? vaultNote(hits, opts.query ?? "", opts.lang, t) : ""));
     text = ctx.text;
   }
-  sections.push(manualSection(opts.manual, kandidatenByPath, off, groessen, manualEnabled, t));
-  sections.push(basesSection(bases, mode !== "workspace", t));
+  sections.push(manualSection(opts.manual, kandidatenByPath, off, groessen, elsewhere, manualEnabled, t));
+  const shown = new Set(sections.flatMap((s) => s.chips.map((c) => c.path)));
+  const leftOut = [...new Set(bases.flatMap((b) => b.rows.map((r) => r.path)))].filter((p) => off.has(itemKey("base", p)) && !shown.has(p));
+  sections.push(basesSection(basesWithout(bases, off), leftOut, mode !== "workspace", t));
 
   const pct = Math.min(100, Math.round((text.length / CHARS_PER_TOKEN.optimistic / Math.max(1, opts.windowTokens)) * 100));
   return {

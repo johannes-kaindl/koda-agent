@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die einzige Stelle, an der ein Volltext-Block entsteht. Pure — alles Aeussere kommt
  * ueber Ports herein.
  *
@@ -11,7 +11,7 @@ import { collectCandidates } from "./candidates";
 import { allocateBudget, isLinkedSource, MAX_LINKED_NOTES, type LoadedCandidate } from "./select";
 import { renderFullContext, headerLine, cutMessage, moreLinkedMessage, type RenderExtras } from "./render";
 import { basePaths, renderTables, type BaseSnapshot } from "./bases";
-import { itemKey, type SelectionKey } from "./selection";
+import { basesWithout, itemKey, type SelectionKey } from "./selection";
 import { NO_HITS, semanticNotice, type SemanticHits } from "./semantic";
 
 export interface BuildOptions {
@@ -50,7 +50,7 @@ function overheadFor(c: LoadedCandidate, lang: BuildOptions["lang"]): number {
 
 export async function buildFullContext(opts: BuildOptions): Promise<ContextAttachment> {
   const hits = opts.hits ?? NO_HITS;
-  const bases = opts.bases ?? [];
+  const bases = basesWithout(opts.bases ?? [], opts.off);
   // Tabellen zuerst ans Budget: sie sind klein und die Form, die Bases besonders macht (Spec E7).
   // Was sie verbrauchen, fehlt den Notizen — ein Budget, nicht zwei.
   const tabellen = renderTables(bases, opts.budget, opts.lang);

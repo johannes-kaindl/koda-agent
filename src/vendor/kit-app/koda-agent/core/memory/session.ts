@@ -1,10 +1,13 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/core/memory/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../../kit/is-record";
 import { appendJsonl, parseJsonl, serializeJsonlLine, type JsonlParseResult } from "../../../../kit/jsonl";
 import { isSessionState } from "../abilities/session";
+import { isBaseSnapshot } from "../context/bases";
 import type { SessionState } from "../abilities/types";
 import { isTurnEditRecord, type LogEntry } from "../agent/types";
+import type { Rename } from "../context/selection";
 import { isContextAttachment } from "../context/types";
+import { readParts, type HandoffPart } from "../chat/input-draft";
 
 /** Anhänge, die zusammengehören (die Zeilen eines Laufs): nach dem ersten gescheiterten schreibt keiner mehr, sonst stünde im Verlauf eine spätere Zeile ohne die frühere. */
 export interface AppendChain { broken: boolean }
@@ -16,20 +19,68 @@ export interface SessionSink {
   append(path: string, data: string, chain?: AppendChain): Promise<void>;
 }
 
-/** Eine abgeschickte Frage, die (noch) nicht im Gespräch steht: unterwegs, nicht gesendet oder mit „Bearbeiten“ zurückgeholt. Mit den Übergaben, aus denen sie stammt, und der Auswahl, die zu ihr gehört. */
-export interface StoredDraft { text: string; handoffs: { text: string; from?: string; paths: string[] | null }[]; state?: SessionState }
+/** Eine Frage, die abgeschickt oder mit „Bearbeiten“ zurückgeholt war und (noch) nicht im Gespräch steht: unterwegs oder in einer Eingabe wartend. */
+export interface StoredInput {
+  text: string;
+  /** So viele Fragen standen im Gespräch, als sie gesichert wurde. Steht dahinter eine mit demselben Text, ist sie gesendet; „Bearbeiten“ sichert sie, bevor es sie aus dem Gespräch nimmt. */
+  after: number;
+  /** Was davon aus einem anderen Plugin übergeben wurde. */
+  parts: HandoffPart[];
+  /** Die Auswahl, die zu ihr gehört. `broughtBack`: Sie kam mit der Frage zurück und weicht mit ihr, ganz (`true`) oder nur, was hier steht. */
+  state?: SessionState;
+  broughtBack?: true | BroughtBack;
+  /** Die Notiz, deren offene Marken die Frage ersetzen darf („In der Notiz prüfen“, überarbeiten). */
+  revising?: string;
+}
 
-/** `null`, wenn der Text keiner ist. Eine Übergabe oder Auswahl, die sich nicht lesen lässt, kostet nur sich selbst. */
+/** Was von einer Auswahl mit der Frage zurückkam; Bases mit ihrer `id`. */
+export interface BroughtBack { manual: string[]; bases: string[]; off: string[] }
+
+/** Was neben den wartenden Fragen gesichert wird, weil es nicht im Gespräch steht. */
+export interface StoredChoices {
+  /** Arbeit, Einstellungen und Auswahl, seit sie sich nach der letzten Frage geändert haben. `after`: So viele Fragen standen da im Gespräch. `exact`: gilt nur, wenn es noch genau so viele sind („Bearbeiten“ kürzt es gleich). */
+  now?: { after: number; state: SessionState; exact?: true };
+  /** Die Abwahl, während Koda das Gespräch auf der Platte gegen ein anderes tauscht: Sie gilt, welches von beiden der Start auch vorfindet. */
+  off?: string[];
+  /** Umbenannte Notizen, die in der Auswahl früherer Fragen noch unter ihrem alten Pfad stehen, die älteste Umbenennung zuerst. */
+  renamed?: LaterRename[];
+}
+/** `after`: So viele Fragen standen im Gespräch, als Obsidian die Umbenennung meldete. Sie gilt für die Auswahl dieser Fragen, nicht für die der späteren. */
+export interface LaterRename extends Rename { after: number }
+export interface StoredDraft extends StoredChoices { inputs: StoredInput[] }
+
+function readState(v: unknown): SessionState | undefined {
+  return isSessionState(v) ? { ...v, ...(v.bases !== undefined ? { bases: v.bases.filter(isBaseSnapshot) } : {}) } : undefined;
+}
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const readBack = (v: unknown): true | BroughtBack | undefined => (v === true ? true : isRecord(v) ? { manual: texts(v.manual), bases: texts(v.bases), off: texts(v.off) } : undefined);
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+function parseChoices(v: Record<string, unknown>): StoredChoices {
+  const state = isRecord(v.now) ? readState(v.now.state) : undefined, after = isRecord(v.now) ? v.now.after : undefined;
+  const renamed = Array.isArray(v.renamed) ? v.renamed.filter((r): r is LaterRename => isRecord(r) && typeof r.from === "string" && typeof r.to === "string" && isCount(r.after)) : [];
+  return { ...(state !== undefined && isCount(after) ? { now: { after, state, ...(isRecord(v.now) && v.now.exact === true ? { exact: true as const } : {}) } } : {}), ...(texts(v.off).length > 0 ? { off: texts(v.off) } : {}), ...(renamed.length > 0 ? { renamed } : {}) };
+}
+
+/** Eine leere Datei gilt als abgebrochenes Schreiben, und die Fassung davor käme zurück (`session-sink`). Was absichtlich leer ist, hat deshalb einen Inhalt. */
+const EMPTY_DRAFT = JSON.stringify({ inputs: [] }), EMPTY_LOG = "\n";
+
+/** `null`, wenn die Datei keine Entwürfe enthält. Ein Abschnitt oder eine Auswahl, die sich nicht lesen lässt, kostet nie die Frage. */
 function parseDraft(json: string): StoredDraft | null {
   let v: unknown;
   try { v = JSON.parse(json); } catch { return null; }
-  if (!isRecord(v) || typeof v.text !== "string" || v.text.trim() === "") return null;
-  const handoffs = (Array.isArray(v.handoffs) ? v.handoffs : []).filter(isRecord).flatMap((h) => {
-    if (typeof h.text !== "string") return [];
-    const paths = Array.isArray(h.paths) ? h.paths.filter((p): p is string => typeof p === "string") : null;
-    return [{ text: h.text, ...(typeof h.from === "string" ? { from: h.from } : {}), paths }];
+  if (!isRecord(v) || !Array.isArray(v.inputs)) return null;
+  const inputs = v.inputs.filter(isRecord).flatMap((i): StoredInput[] => {
+    const { text, after } = i;
+    if (typeof text !== "string" || text.trim() === "") return [];
+    const state = readState(i.state), broughtBack = readBack(i.broughtBack);
+    return [{
+      text, after: isCount(after) ? after : 0, parts: readParts(i.parts, text) ?? [],
+      ...(state !== undefined ? { state } : {}), ...(broughtBack !== undefined ? { broughtBack } : {}), ...(typeof i.revising === "string" ? { revising: i.revising } : {}),
+    }];
   });
-  return { text: v.text, handoffs, ...(isSessionState(v.state) ? { state: v.state } : {}) };
+  const choices = parseChoices(v);
+  return inputs.length === 0 && Object.keys(choices).length === 0 ? null : { inputs, ...choices };
 }
 
 export function serializeLine(m: LogEntry): string {
@@ -79,22 +130,31 @@ export class SessionStore {
   private get current(): string { return `${this.dir}/current.jsonl`; }
   private get draft(): string { return `${this.dir}/draft.json`; }
 
-  /** Den Entwurf auf die Platte legen, `null` räumt ihn ab. Scheitert es, geht die Frage trotzdem hinaus. */
-  async saveDraft(draft: StoredDraft | null): Promise<void> {
-    try { await this.sink.write(this.draft, draft === null ? "" : JSON.stringify(draft)); } catch (e) { console.warn("Koda: saving the draft failed", e); }
+  /** Was zuletzt in den Entwurf ging oder dort stand: Derselbe Inhalt geht nicht noch einmal auf die Platte. */
+  private lastDraft: { text: string; done: Promise<boolean> } | null = null;
+
+  /** Die wartenden Fragen auf die Platte legen und was sonst nicht im Gespräch steht; ohne beides steht dort `EMPTY_DRAFT`. `false`: Die Platte hat abgelehnt, die Datei steht wie zuvor. */
+  saveInputs(inputs: readonly StoredInput[], choices: StoredChoices = {}): Promise<boolean> {
+    const text = inputs.length === 0 && Object.keys(choices).length === 0 ? EMPTY_DRAFT : JSON.stringify({ inputs, ...choices });
+    if (this.lastDraft?.text === text) return this.lastDraft.done;
+    const mine = { text, done: this.writeDraft(text).then((ok) => { if (!ok && this.lastDraft === mine) this.lastDraft = null; return ok; }) };
+    this.lastDraft = mine;
+    return mine.done;
+  }
+  private async writeDraft(text: string): Promise<boolean> {
+    try { await this.sink.write(this.draft, text); return true; } catch (e) { console.warn("Koda: saving the draft failed", e); return false; }
   }
 
+  /** `null`: Die Datei ist da und ließ sich gerade nicht lesen (ein anderes Programm hält sie fest). */
   async loadDraft(): Promise<StoredDraft | null> {
-    try {
-      const text = await this.sink.read(this.draft);
-      if (text === null || text === "") return null;
-      const draft = parseDraft(text);
-      if (draft === null) console.warn("Koda: the saved draft is not readable");
-      return draft;
-    } catch (e) {
-      console.warn("Koda: loading the draft failed", e);
-      return null;
-    }
+    let text: string | null;
+    try { text = await this.sink.read(this.draft); } catch (e) { console.warn("Koda: loading the draft failed", e); return null; }
+    text ||= EMPTY_DRAFT;
+    this.lastDraft = { text, done: Promise.resolve(true) };
+    if (text === EMPTY_DRAFT) return { inputs: [] };
+    const draft = parseDraft(text.replace(/^\uFEFF/, ""));
+    if (draft === null) console.warn("Koda: the saved draft is not readable");
+    return draft ?? { inputs: [] };
   }
 
   /** Das laufende Gespraech. `skipped` zaehlt die Zeilen, die kein Eintrag wurden; der Aufrufer meldet sie dem Nutzer. Die Konsole bekommt Zeilennummer und Art, nie den Inhalt. */
@@ -129,11 +189,11 @@ export class SessionStore {
 
   /** Leert das laufende Gespräch. Abgelegt wird es vorher vom Verlauf (`ConvoArchive`, Kit-Speicher im Vault); eine `archive.jsonl` aus Versionen vor dem Verlauf bleibt unangetastet liegen und wird nicht mehr beschrieben. */
   async startNew(): Promise<void> {
-    await this.sink.write(this.current, "");
+    await this.sink.write(this.current, EMPTY_LOG);
   }
 
   /** Ersetzt das laufende Gespräch (ein aus dem Verlauf geöffneter Chat), damit ein Neustart ihn wiederfindet. */
   async replace(msgs: LogEntry[]): Promise<void> {
-    await this.sink.write(this.current, msgs.map(serializeLine).join(""));
+    await this.sink.write(this.current, msgs.map(serializeLine).join("") || EMPTY_LOG);
   }
 }

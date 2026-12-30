@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -28,6 +28,7 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "view.edit.confirm.draft": "The text now in the input is replaced.",
   "view.edit.confirm.ok": "Edit",
   "view.edit.archiveFailed": "The chat could not be saved to past chats, so nothing was changed.",
+  "view.edit.draftFailed": "Your question could not be saved as a draft, so nothing was changed.",
   "cmd.editLast": "Edit the last message",
   "settings.saveThinking": "Keep the thinking with the conversation",
   "settings.saveThinking.desc": "The thinking of a reply stays available as a collapsed block under the reply and is saved with the conversation. It never goes to the model and is left out when you share or export. Off: the block disappears when the reply ends.",
@@ -478,6 +479,7 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "view.edit.confirm.draft": "Der Text, der gerade in der Eingabe steht, wird ersetzt.",
   "view.edit.confirm.ok": "Bearbeiten",
   "view.edit.archiveFailed": "Der Chat ließ sich nicht unter den vergangenen Chats ablegen, deshalb wurde nichts geändert.",
+  "view.edit.draftFailed": "Deine Frage ließ sich nicht als Entwurf sichern, deshalb wurde nichts geändert.",
   "cmd.editLast": "Letzte Nachricht bearbeiten",
   "settings.saveThinking": "Das Denken mit dem Gespräch aufbewahren",
   "settings.saveThinking.desc": "Das Denken einer Antwort bleibt als zugeklappter Block unter der Antwort verfügbar und wird mit dem Gespräch gespeichert. Es geht nie ans Modell und wird beim Teilen und Exportieren weggelassen. Aus: Der Block verschwindet mit dem Ende der Antwort.",
