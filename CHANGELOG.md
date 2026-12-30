@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Past chats are now kept by default: Koda keeps the last 50 conversations in `Koda/Chats`. The files hold your questions and the answers, so the content of conversations is written to your vault. A setting already stored on your vault stays as it is, also 0; a value that cannot be read still means off. **Chats to keep** (0 turns it off) is under **Settings → Koda → Storage → Past chats**.
+- Your context choices now hold across more situations, until you change them yourself.
+- If a left-out file is moved outside Obsidian, a note with the same name that appears since stays out until you put it back. A note you pinned yourself stays in.
+- Pinned notes and the rows of a base follow when a note or folder is renamed or moved in Obsidian.
+- A left-out row of a base is shown greyed out in the **Context** tab, so you can put it back. **Ask about the selection** puts the note in front and its selection back in. Adding a single note by hand puts it back in, adding a folder leaves your choices as they are. **Reset selection** and **New chat** reset them.
+- With **Keep context choices** off, clearing the input also drops the notes that came back with that question; undo brings them back.
+- The origin of a handed-over text follows the passage while you shorten it, rearrange its lines or write around it, also after **Edit** and a restart. A cut across two handed-over texts carries the notes of both.
+- Waiting questions are stored with their text and context choices and come back after a restart, each pane with its own. **Edit** saves the question as a draft before taking it out of the conversation, and text handed over meanwhile stands behind it. A question that could not be sent returns to its pane.
+- If a run cannot be written to disk, Koda writes the whole conversation again with the next question. After an interrupted write of the draft or the conversation, Koda takes the version before.
+
 ## [0.50.0] — 2026-12-30
 
 ### Added

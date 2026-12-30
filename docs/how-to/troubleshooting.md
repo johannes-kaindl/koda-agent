@@ -167,6 +167,12 @@ When **Settings → Koda → Connection** opens, every endpoint row is checked: 
 
 **Fix:** Repair the cause, then edit again. Nothing was removed.
 
+### "Your question could not be saved as a draft, so nothing was changed."
+
+**Cause:** You used **Edit and send again**, and Koda could not write the draft of your question to disk (disk full, folder not writable). The conversation is left as it was.
+
+**Fix:** Free up space or check the permissions of the vault, then edit again.
+
 ### "That chat could not be opened"
 
 **Cause:** The file in the chat folder is damaged, or the conversation that is open could not be filed first. A damaged file is counted as *N files not readable* in the list and never deleted.

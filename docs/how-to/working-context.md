@@ -42,7 +42,14 @@ Open the **Context** tab at the top of the sidebar (or run **Koda: Show Context 
 - Click a chip's name to open the note.
 - **Reset selection** (also the command **Koda: Reset the context selection**) brings back everything you left out and clears what you added by hand. Starting a **New chat** does the same.
 
-Whether a deselection lasts beyond the next message is the setting **Keep context choices** (default on). Off means every message starts from the full context again.
+Whether a deselection lasts beyond the next message is the setting **Keep context choices** (default on). Off means every message starts from the full context again, and clearing the input also drops the notes that came back with that question (undo brings them back).
+
+With the setting on, your choices hold until you change them yourself:
+
+- Pinned notes and the rows of a base follow when a note or folder is renamed or moved in Obsidian.
+- If a left-out file is moved outside Obsidian, a note with the same name that appears afterwards stays out until you put it back. A note you pinned yourself stays in.
+- A left-out row of a base is shown greyed out, so you can put it back. **Ask about the selection** puts the note in front and its selection back in.
+- Adding a single note by hand puts it back in; adding a folder leaves your choices as they are. **Reset selection** and **New chat** reset them.
 
 In the **Vault** mode, the tab previews the matching notes while you type, so you see what will go along before you send.
 

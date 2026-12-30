@@ -87,12 +87,12 @@ Long conversations are compacted before they overflow the model. Compaction chan
 
 ### Past chats
 
-Koda can file finished conversations in the vault and open them again ([how-to](../how-to/past-chats.md)).
+Koda files finished conversations in the vault, so you can open them again ([how-to](../how-to/past-chats.md)). The files hold your questions and the answers. A value already stored in `data.json` stays, and one that cannot be read counts as 0.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | Folder for past chats | `Koda/Chats` | any folder in the vault | Where the conversations go, one `.json` file each. Empty means the default. An invalid folder (absolute, with `..`, hidden, the Obsidian config folder) is not saved and the row says so. |
-| Chats to keep | 0 | 0–500 | How many conversations are kept. **0 turns the history off:** *New chat* then asks first and the discarded conversation is gone. Lowering the number deletes the surplus at the next save, without asking. |
+| Chats to keep | 50 | 0–500 | How many conversations are kept. **0 turns the history off:** *New chat* then asks first and the discarded conversation is gone. Chats already saved stay where they are. Lowering the number deletes the surplus at the next save, without asking. |
 
 ## Appearance
 
