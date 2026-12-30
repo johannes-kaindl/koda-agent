@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- New tool `write_notes` creates or appends to up to 50 notes with one approval. The list shows path and content of every note, and each one can be deselected.
+- The approval for a new or appended note can allow its folder for the current conversation. The tab “Abilities” lists the allowed folders and revokes them there. Subfolders, the vault root and files that steer Koda are never covered; replacing, moving and deleting still ask.
+- In the tab “Abilities” you can switch all skills, all tools, all plugins or everything at once for the current conversation, and take it back with “Undo”.
+- A long `list_notes` result names the `offset` for the next page. The command line action `list` takes `offset=`.
+
+### Changed
+
+- Replacing a note that changed since Koda read it stops and asks Koda to read it again. Until now text added in between could be lost.
+
+### Fixed
+
+- A note cut in the middle of an emoji no longer makes the request fail with HTTP 400.
+- Tools without required fields, such as the date and time, also run when the model server sends no arguments at all.
+- A note with many links puts at most five linked notes with their text into the working context and names how many others there are.
+
 ## [0.49.1] — 2026-12-25
 
 ### Fixed
