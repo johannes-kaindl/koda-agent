@@ -815,3 +815,14 @@ Belegter Lauf 2026-12-05 (Obsidian 1.15.1, Zweitinstanz): 146 grün · 0 rot · 
 Gegenprobe (Stand `7bf79c4`, obsidian-kit 0.169.0, dieselben Punkte): 156 grün · 5 rot (158, 159, 160, 162, 163) · 2 übersprungen, von 163. Punkt 161 war auch dort grün und ist nur Regressionsschutz. Punkt 54 misst seit diesem Lauf, dass ein kleineres geladenes Fenster von selbst gilt (kein „Übernehmen“-Knopf mehr); die neue Fassung hat keine eigene Gegenprobe.
 
 Offen: In einem Lauf am selben Tag (Stand `80f2a20`) brach die gemeinsame Vorbereitung von 158 bis 161 einmal mit `Promise was collected` ab, die Punkte blieben ungemessen. Nicht nachgestellt: vier spätere Läufe liefen durch, drei davon mit derselben in einem Aufruf zusammengefassten Vorbereitung (vorübergehende Diagnose: alle Schritte fertig, `busy` false, keine offene Schreib-Spur). Ob Treiber, Obsidian oder Kit die Ursache war, ist damit nicht belegt. Seit `dcda897` läuft jeder Schritt in einem eigenen Aufruf und wird bei einem Abbruch benannt.
+
+## Prüfpunkte 164–167 — Abgewähltes bleibt draußen, vergangene Chats ab Werk (Welle 50, e1-wunsch)
+
+164 bis 166 messen an jeder Anfrage, die beim Stub ankommt; die abgewählte Notiz trägt einen eigenen Markertext, und vor dem Abwählen steht er nachweislich im Kontext. Abgewählt wird mit dem sichtbaren Häkchen im Tab „Kontext“.
+
+- **164** offene Notiz abgewählt, gefragt, die Notiz umbenannt, die Frage über „Bearbeiten“ erneut gesendet.
+- **165** Modus „Alle Tabs“, Notiz abgewählt, gefragt, eine andere Notiz aktiv, die Frage über „Bearbeiten“ erneut gesendet.
+- **166** wie 165, statt „Bearbeiten“ die nächste Frage.
+- **167** `data.json` ohne `chatKeep`: 50, „Open past chats…“ verfügbar; gespeicherte 0: bleibt 0, Befehl nicht verfügbar.
+
+Gegenprobe (2026-12-30, Stand `d19a6d5` = Release 0.50.0 mit obsidian-kit 0.172.0, Obsidian 1.16.2, Zweitinstanz Port 9491): 164 bis 167 alle rot. Der Treiber war für diesen Lauf auf die Vorbereitung und die vier Punkte gekürzt. Der grüne Lauf steht noch aus.

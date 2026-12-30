@@ -79,8 +79,8 @@
  * ein `obsidian://`-Aufruf an die regulaere Instanz ist unter Obsidian 1.14 wirkungslos.
  *
  * ⚠️ Der Lauf leert das laufende Koda-Gespraech im Zielvault (Punkt 5 braucht ein frisches).
- * Das Gespraech ist danach weg: `newChat()` leert `sessions/current.jsonl`, und der Verlauf vergangener Chats ist als Vorgabe aus
- * (Aufbewahrung 0), legt es also nirgends ab. Wer gerade an einem Gespraech misst, faehrt den Smoke davor oder danach.
+ * Das Gespraech ist danach weg: `newChat()` leert `sessions/current.jsonl`, ohne es unter den vergangenen Chats abzulegen
+ * (abgelegt wird ueber die Ansicht). Wer gerade an einem Gespraech misst, faehrt den Smoke davor oder danach.
  *
  * Der Treiber startet keine Instanz und kennt kein `--launch`: er haengt sich an die laufende auf `--port`. Start, Profil, `.asar`, fremdes `HOME` und Beenden der eigenen PID
  * macht `tools/obsidian-cdp/messlauf.sh` (README dort § Messlauf in einem Aufruf, an diesem Treiber erprobt 2026-11-01); `--setup` ruft das Skript selbst. Aus dem Plugin-Ordner:
@@ -389,6 +389,10 @@ const PUNKTE = [
   "161. Der Antworttext in der Seitenleiste ist markierbar (user-select „text“)",
   "162. Modellprofil: „Kontextfenster“ nennt Wert und Profil, mit dem Koda rechnet; ohne profileFor steht nur die feste Beschreibung",
   "163. Die Zeile „Ins Modellprofil übernehmen“ gibt es nur mit adoptProfile und eigenem Wert; der Knopf übergibt Modell und Wert",
+  "164. Abgewählte offene Notiz: nach dem Umbenennen, „Bearbeiten“ und erneutem Senden steht ihr Text in keiner Anfrage ans Modell",
+  "165. Im Modus „Alle Tabs“ abgewählte Notiz: nach dem Wechsel zu einer anderen Notiz, „Bearbeiten“ und Senden steht ihr Text in keiner Anfrage ans Modell",
+  "166. Im Modus „Alle Tabs“ abgewählte Notiz: nach dem Wechsel zu einer anderen Notiz und der nächsten Frage steht ihr Text in keiner Anfrage ans Modell",
+  "167. Vergangene Chats sind ab Werk an: ohne gespeicherten Wert bleiben 50 erhalten und „Open past chats…“ ist verfügbar, eine gespeicherte 0 bleibt 0",
 ] as const;
 const bilanz = createBilanz({ punkte: PUNKTE });
 const { skipped, unmeasured, abschluss } = bilanz;
@@ -6840,6 +6844,176 @@ async function main(): Promise<void> {
         }
       }
 
+      // --- 164-166. Welle 50, eine abgewählte Notiz bleibt draußen: gemessen an jeder Anfrage, die beim Stub ankommt. ---
+      {
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const [P164, P165, P166] = [164, 165, 166].map((i) => PUNKTE.find((n) => n.startsWith(`${i}. `))!) as [(typeof PUNKTE)[number], (typeof PUNKTE)[number], (typeof PUNKTE)[number]];
+        const ORDNER = "Smoke164";
+        const ABGEWAEHLT = `${ORDNER}/Abgewaehlt.md`;
+        const UMBENANNT = `${ORDNER}/Umbenannt.md`;
+        const DANEBEN = `${ORDNER}/Daneben.md`;
+        const stubAbwahl = await startScriptedEndpoint(() => ({ content: "Ok." }));
+        const vorher = await cdp.evaluate<{ endpoints: Settings["endpoints"]; modus: string; behalten: boolean; abschnitte: unknown }>(`
+          const s = ${PL}.settings;
+          return { endpoints: s.endpoints, modus: s.contextModeDefault, behalten: s.contextKeepChoices, abschnitte: s.contextSections };`);
+        const ordnerWeg = `{ const o = app.vault.getAbstractFileByPath(${JSON.stringify(ORDNER)}); if (o) await app.vault.delete(o, true); }`;
+        const tab = (name: "chat" | "context"): Promise<unknown> => cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(PLUGIN_ID)} + ":tab-${name}"); return true;`);
+        /** Frische Lage: zwei neue Notizen mit je eigenem Marker, im Hauptbereich nur sie, die abzuwählende aktiv. */
+        const aufbau = async (modus: "note" | "tabs", marke: string, daneben: string): Promise<void> => {
+          await cdp.evaluate(`
+            const p = ${PL};
+            if (p.views().length === 0) await p.activateView();
+            p.settings.endpoints = [{ url: ${JSON.stringify(stubAbwahl.url)} }]; p.settings.contextModeDefault = ${JSON.stringify(modus)};
+            p.settings.contextKeepChoices = true; p.settings.contextSections = {}; await p.saveSettings();
+            await p.newChat(); p.chooseArbeit(null); p.resetOverlay(); p.resetContextSelection();
+            ${ordnerWeg}
+            await app.vault.createFolder(${JSON.stringify(ORDNER)});
+            const a = await app.vault.create(${JSON.stringify(ABGEWAEHLT)}, ${JSON.stringify(`Inhalt ${marke}\n`)});
+            const b = await app.vault.create(${JSON.stringify(DANEBEN)}, ${JSON.stringify(`Inhalt ${daneben}\n`)});
+            const haupt = []; app.workspace.iterateRootLeaves((l) => haupt.push(l));
+            for (const l of haupt.slice(1)) l.detach();
+            const erste = haupt[0] ?? app.workspace.getLeaf(true);
+            await erste.openFile(a);
+            if (${JSON.stringify(modus)} === "tabs") await app.workspace.getLeaf("tab").openFile(b);
+            app.workspace.setActiveLeaf(erste, { focus: true });
+            await new Promise((r) => setTimeout(r, 800));
+            return true;`);
+        };
+        /** Die Häkchen, die der Kontext-Tab für diese Notiz sichtbar zeigt, einzeln anklicken; vorher muss ihr Text im Kontext stehen. */
+        const abwaehlen = async (marke: string): Promise<{ vorherDrin: boolean; chips: number; ab: boolean; danachDrin: boolean }> => {
+          const imKontext = (): Promise<boolean> => cdp.evaluate<boolean>(`return ((await ${PL}.currentContext("W50"))?.text ?? "").includes(${JSON.stringify(marke)});`);
+          const vorherDrin = await imKontext();
+          await tab("context");
+          const CHIPS = `[...document.querySelectorAll('.koda-root .koda-ctx-chip[title=${JSON.stringify(ABGEWAEHLT)}]')].filter((e) => e.getBoundingClientRect().height > 0)`;
+          const chips = (await pollUntil<number>(cdp, `const c = ${CHIPS}; return c.length > 0 ? c.length : null;`, 10_000, 300)) ?? 0;
+          for (let i = 0; i < chips; i++) {
+            const offen = await cdp.evaluate<boolean>(`const c = ${CHIPS}.find((e) => !e.classList.contains("is-off")); c?.querySelector(".koda-ctx-chip-x")?.click(); return !!c;`);
+            if (!offen) break;
+            await new Promise((r) => setTimeout(r, 600));
+          }
+          const ab = (await pollUntil<boolean>(cdp, `const c = ${CHIPS}; return c.length > 0 && c.every((e) => e.classList.contains("is-off")) ? true : null;`, 8000, 300)) === true;
+          return { vorherDrin, chips, ab, danachDrin: await imKontext() };
+        };
+        /** Über Eingabefeld und Senden-Knopf; ohne `frage` geht, was im Feld steht. Wahr, sobald die Anfrage mit diesem Text beim Stub liegt. */
+        const sende = async (frage: string, tippen: boolean): Promise<boolean> => {
+          const davor = stubAbwahl.bodies.length;
+          await tab("chat");
+          const geklickt = await cdp.evaluate<boolean>(`
+            const i = document.querySelector(".koda-root textarea.koda-input"); const b = document.querySelector(".koda-root .koda-input-bar > button.koda-send");
+            if (!i || !b) return false;
+            if (${tippen}) { i.value = ${JSON.stringify(frage)}; i.dispatchEvent(new Event("input", { bubbles: true })); }
+            b.click(); return true;`);
+          if (!geklickt) return false;
+          const bis = Date.now() + 20_000;
+          while (Date.now() < bis && stubAbwahl.bodies.length === davor) await new Promise((r) => setTimeout(r, 200));
+          await pollUntil<boolean>(cdp, `return ${PL}.busy ? null : true;`, 20_000, 200);
+          return stubAbwahl.bodies.slice(davor).some((body) => JSON.stringify([...body.messages].reverse().find((m) => m.role === "user")?.content ?? "").includes(frage));
+        };
+        /** „Bearbeiten“ unter der eigenen Frage, Rückfrage bestätigen; wahr, wenn die Frage wieder in der Eingabe steht. */
+        const bearbeiten = async (frage: string): Promise<boolean> => {
+          await tab("chat");
+          const geklickt = await cdp.evaluate<boolean>(`const b = document.querySelector(".koda-root .koda-question-actions .koda-edit"); b?.click(); return !!b;`);
+          if (!geklickt) return false;
+          await pollUntil<boolean>(cdp, `
+            const b = [...document.querySelectorAll(".modal-container button")].find((x) => ["Edit", "Bearbeiten"].includes(x.textContent.trim()));
+            b?.click(); return b ? true : null;`, 8000, 200);
+          return (await pollUntil<boolean>(cdp, `return document.querySelector(".koda-root textarea.koda-input")?.value === ${JSON.stringify(frage)} ? true : null;`, 8000, 200)) === true;
+        };
+        const andereOeffnen = (): Promise<boolean> => cdp.evaluate<boolean>(`
+          const blaetter = []; app.workspace.iterateRootLeaves((l) => blaetter.push(l));
+          let l = blaetter.find((x) => x.getViewState().state?.file === ${JSON.stringify(DANEBEN)});
+          if (!l) { l = app.workspace.getLeaf("tab"); await l.openFile(app.vault.getFileByPath(${JSON.stringify(DANEBEN)})); }
+          await app.workspace.revealLeaf(l); app.workspace.setActiveLeaf(l, { focus: true });
+          await new Promise((r) => setTimeout(r, 800));
+          return app.workspace.getActiveFile()?.path === ${JSON.stringify(DANEBEN)};`);
+        const umbenennen = (): Promise<boolean> => cdp.evaluate<boolean>(`
+          await app.fileManager.renameFile(app.vault.getFileByPath(${JSON.stringify(ABGEWAEHLT)}), ${JSON.stringify(UMBENANNT)});
+          await new Promise((r) => setTimeout(r, 800));
+          return app.workspace.getActiveFile()?.path === ${JSON.stringify(UMBENANNT)};`);
+
+        type Fall = { punkt: (typeof PUNKTE)[number]; nr: number; modus: "note" | "tabs"; wechsel: () => Promise<boolean>; neuSenden: boolean };
+        const faelle: Fall[] = [
+          { punkt: P164, nr: 164, modus: "note", wechsel: umbenennen, neuSenden: true },
+          { punkt: P165, nr: 165, modus: "tabs", wechsel: andereOeffnen, neuSenden: true },
+          { punkt: P166, nr: 166, modus: "tabs", wechsel: andereOeffnen, neuSenden: false },
+        ];
+        try {
+          for (const fall of faelle) {
+            const marke = `W50-ABGEWAEHLT-${fall.nr}`;
+            const daneben = `W50-DANEBEN-${fall.nr}`;
+            try {
+              await aufbau(fall.modus, marke, daneben);
+              const wahl = await abwaehlen(marke);
+              if (!wahl.vorherDrin || !wahl.ab) throw new Error(`Vorbedingung: vorher im Kontext ${wahl.vorherDrin}, Häkchen ${wahl.chips}, abgewählt ${wahl.ab}`);
+              const start = stubAbwahl.bodies.length;
+              const erste = `W50-Frage-${fall.nr}-eins`;
+              const zweite = fall.neuSenden ? erste : `W50-Frage-${fall.nr}-zwei`;
+              const ankam1 = await sende(erste, true);
+              const gewechselt = await fall.wechsel();
+              const geholt = fall.neuSenden ? await bearbeiten(erste) : true;
+              const ankam2 = geholt && (await sende(zweite, !fall.neuSenden));
+              if (!ankam1 || !gewechselt || !geholt) throw new Error(`Ablauf: erste Anfrage ${ankam1}, Wechsel ${gewechselt}, Frage zurück in der Eingabe ${geholt}`);
+              const anfragen = stubAbwahl.bodies.slice(start).map((body) => JSON.stringify(body.messages));
+              const mitText = anfragen.flatMap((text, i) => (text.includes(marke) ? [i + 1] : []));
+              const nachbarDrin = fall.modus === "note" ? true : anfragen.at(-1)?.includes(daneben) === true;
+              record(fall.punkt, ankam2 && mitText.length === 0 && nachbarDrin,
+                `vorher im Kontext, ${wahl.chips} Häkchen abgewählt (Kontext danach ${wahl.danachDrin ? "MIT" : "ohne"} Text) · zweite Anfrage angekommen ${ankam2} · ${anfragen.length} Anfragen, mit dem abgewählten Text: ${mitText.length === 0 ? "keine" : `Nr. ${mitText.join(", ")}`}${fall.modus === "tabs" ? ` · Nachbar-Notiz in der letzten Anfrage ${nachbarDrin}` : ""}`);
+            } catch (error) { unmeasured(fall.punkt, `Abbruch: ${errorMessage(error)}`); }
+          }
+        } finally {
+          await schliesseDialog(cdp).catch(() => undefined);
+          await cdp.evaluate(`
+            const p = ${PL}; p.settings.endpoints = ${JSON.stringify(vorher.endpoints)}; p.settings.contextModeDefault = ${JSON.stringify(vorher.modus)};
+            p.settings.contextKeepChoices = ${JSON.stringify(vorher.behalten)}; p.settings.contextSections = ${JSON.stringify(vorher.abschnitte)};
+            await p.saveSettings(); await p.newChat(); p.resetContextSelection();
+            const haupt = []; app.workspace.iterateRootLeaves((l) => haupt.push(l)); for (const l of haupt.slice(1)) l.detach();
+            ${ordnerWeg}
+            return true;`).catch(() => undefined);
+          await tab("chat").catch(() => undefined);
+          await stubAbwahl.close();
+        }
+      }
+
+      // --- 167. Welle 50, Vergangene Chats ab Werk: data.json ohne `chatKeep` und mit gespeicherter 0, je nach einem Neuladen des Plugins. ---
+      {
+        const P167 = PUNKTE.find((n) => n.startsWith("167. "))!;
+        const PL = `app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]`;
+        const ID = JSON.stringify(PLUGIN_ID);
+        const datei = await cdp.evaluate<string>(`return ${PL}.manifest.dir + "/data.json";`);
+        const sicherung = await cdp.evaluate<string>(`return await app.vault.adapter.read(${JSON.stringify(datei)});`);
+        /** Plugin aus, data.json schreiben, Plugin an, Sidebar öffnen (der Befehl gilt nur bei offener Sidebar). */
+        const neuGeladen = async (aendern: string): Promise<{ keep: number; befehl: boolean; inDatei: unknown }> => {
+          await cdp.evaluate(`
+            await app.plugins.disablePlugin(${ID});
+            const d = JSON.parse(await app.vault.adapter.read(${JSON.stringify(datei)})); ${aendern}
+            await app.vault.adapter.write(${JSON.stringify(datei)}, JSON.stringify(d, null, 2));
+            await app.plugins.enablePlugin(${ID});
+            await ${PL}.activateView();
+            await new Promise((r) => setTimeout(r, 1000));
+            return true;`);
+          return cdp.evaluate(`
+            const p = ${PL};
+            const befehl = app.commands.commands[${ID} + ":open-past-chats"]?.checkCallback?.(true) === true;
+            await p.saveSettings();
+            return { keep: p.settings.chatKeep, befehl, inDatei: JSON.parse(await app.vault.adapter.read(${JSON.stringify(datei)})).chatKeep };`);
+        };
+        try {
+          const ohne = await neuGeladen("delete d.chatKeep;");
+          const null0 = await neuGeladen("d.chatKeep = 0;");
+          record(P167, ohne.keep === 50 && ohne.befehl && ohne.inDatei === 50 && null0.keep === 0 && !null0.befehl && null0.inDatei === 0,
+            `ohne gespeicherten Wert: ${ohne.keep} (soll 50), Befehl verfügbar ${ohne.befehl}, gespeichert ${String(ohne.inDatei)} · gespeicherte 0: ${null0.keep}, Befehl verfügbar ${null0.befehl} (soll nein), gespeichert ${String(null0.inDatei)}`);
+        } catch (error) {
+          unmeasured(P167, `Abbruch: ${errorMessage(error)}`);
+        } finally {
+          await cdp.evaluate(`
+            await app.plugins.disablePlugin(${ID});
+            await app.vault.adapter.write(${JSON.stringify(datei)}, ${JSON.stringify(sicherung)});
+            await app.plugins.enablePlugin(${ID});
+            await ${PL}.activateView();
+            return true;`).catch(() => undefined);
+        }
+      }
+
   } finally {
     // Aufräumen darf nie am Ergebnis hängen: auch ein abgebrochener Lauf gibt die
     // EINSTELLUNGEN so zurück, wie er sie vorgefunden hat — sonst bleiben tote Endpunkte
@@ -6848,9 +7022,8 @@ async function main(): Promise<void> {
     // Was hier NICHT wiederhergestellt wird, und das ist Absicht: das laufende Gespräch.
     // Punkt 5 braucht ein frisches (`newChat()` vor dem Failover-Versuch), und der Aufruf
     // hier räumt dessen Fehlermeldung wieder weg. Der vorherige Verlauf ist damit aus der
-    // Sidebar verschwunden: `SessionStore.startNew()` leert `current.jsonl`, und der Verlauf vergangener Chats ist als Vorgabe aus
-    // (seit der Chat-Zeile 0.34.0 gibt es keine `archive.jsonl` mehr, die den Rest aufnimmt). Wer also mitten in einem Gespräch
-    // den Smoke fährt, findet danach ein leeres. Gemessen am 2026-08-24: ein Smoke zwischen
+    // Sidebar verschwunden: `newChat()` leert `current.jsonl`, ohne das Gespräch unter den
+    // vergangenen Chats abzulegen. Gemessen am 2026-08-24: ein Smoke zwischen
     // zwei Messungen kostete den Verlauf, an dem gerade gemessen wurde.
     // Ein echtes Zurückschreiben wäre mehr Mechanik, als der Fall wert ist — die Warnung
     // im Kopfkommentar ist der billigere Weg.
