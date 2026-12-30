@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.52.0] — 2026-12-30
+
 ### Changed
 
 - **Write and allow folder** now covers more: the folder with its subfolders, and also replacing, moving, inserting into the note you are in and generating images there, not only creating and appending. Deleting, files that steer Koda and new web addresses still ask.
