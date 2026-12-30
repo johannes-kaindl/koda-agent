@@ -296,7 +296,7 @@ const PUNKTE = [
   "51. Datum und Uhrzeit: ## Now im Prompt und get_datetime nennen den Kalendertag der Renderer-Uhr",
   "52. Skills laden zweistufig: pinned voll, der Rest nur als Beschreibung, load_skill holt den Body und hält den Pfad-Guard",
   "53. Byte-Token-Guard: <0xF0><0x9F><0x97><0x82> landet als 🗂 in der Datei, eine abgeschnittene Folge wird abgelehnt",
-  "54. Kontextfenster-Hinweis: Notice mit Übernehmen-Knopf, Einstellung bleibt bis zum Klick, zweiter Aufruf schweigt",
+  "54. Kontextfenster-Hinweis: kleineres geladenes Fenster gilt von selbst, Notice ohne Knopf, Einstellung bleibt, zweiter Aufruf schweigt",
   "55. Vision: read_image bringt das Bild als image_url-Part im Tool-Ergebnis, der Verlauf traegt nur den Pfad",
   "56. OCR: read_image liefert dem Text-Modell den erkannten Text, ohne Anbieter fehlt das Werkzeug",
   "57. generate_image: im Koda-Ordner frei, sonst Rueckfrage VOR der Erzeugung, Ablehnung erzeugt nichts",
@@ -4242,10 +4242,8 @@ async function main(): Promise<void> {
         await p.checkContextWindow(ep, "smoke53", "smoke53-ctx64k");
         return { vorBesitz: 260000, nachWarnung, text, knopf, nachKlick, bestaetigung, nochmal: sichtbar().length - vorAnzahl };
       `);
-      ok53 = r53.text.includes("65536") && r53.text.includes("260000") && r53.nachWarnung === 260000
-        && r53.knopf.includes("65536") && r53.nachKlick === 65536 && r53.bestaetigung && r53.nochmal === 0;
-      detail53 = `Notice „${r53.text.slice(0, 80)}…“ · Knopf „${r53.knopf}“ · Einstellung vor Klick ${r53.nachWarnung} (unverändert: ${r53.nachWarnung === 260000}), nach Klick ${r53.nachKlick} · `
-        + `Bestätigung ${r53.bestaetigung} · zweiter Aufruf ${r53.nochmal === 0 ? "schweigt" : `MELDET ERNEUT (${r53.nochmal})`}`;
+      ok53 = r53.text.includes("65536") && r53.text.includes("260000") && r53.nachWarnung === 260000 && r53.knopf === "" && r53.nochmal === 0;
+      detail53 = `Notice „${r53.text.slice(0, 80)}…“ · Knopf „${r53.knopf}“ (soll keiner) · Einstellung danach ${r53.nachWarnung} (soll 260000) · zweiter Aufruf ${r53.nochmal === 0 ? "schweigt" : `MELDET ERNEUT (${r53.nochmal})`}`;
     } catch (error) {
       detail53 = `Abbruch: ${errorMessage(error)}`;
     } finally {
@@ -4258,7 +4256,7 @@ async function main(): Promise<void> {
       `).catch(() => undefined);
       await clearNotices(cdp).catch(() => undefined);
     }
-    record("54. Kontextfenster-Hinweis: Notice mit Übernehmen-Knopf, Einstellung bleibt bis zum Klick, zweiter Aufruf schweigt", ok53, detail53);
+    record("54. Kontextfenster-Hinweis: kleineres geladenes Fenster gilt von selbst, Notice ohne Knopf, Einstellung bleibt, zweiter Aufruf schweigt", ok53, detail53);
 
     // --- 55–58. Bilder ansehen und erzeugen (Welle 14) ---------------------------------------
     // Gemessen wird die Naht zum Host: Bild aus dem Vault lesen, als Data-URL in den Request
@@ -6634,11 +6632,15 @@ async function main(): Promise<void> {
         const tabChat = (): Promise<unknown> => cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:tab-chat`)}); return true;`);
         const ordnerWeg = `for (const f of ${JSON.stringify(ORDNER)}) { const a = app.vault.getAbstractFileByPath(f); if (a) await app.vault.delete(a, true); }`;
         try {
-          await cdp.evaluate(`
-            ${ordnerWeg}
-            for (const f of ${JSON.stringify(ORDNER)}) if (!(await app.vault.adapter.exists(f))) await app.vault.createFolder(f);
-            const p = ${PL}; p.settings.endpoints = [{ url: ${JSON.stringify(stubW50.url)} }]; await p.saveSettings(); await p.newChat();
-            p.chooseArbeit(null); p.resetOverlay(); return true;`);
+          const schritte: [string, string][] = [
+            ["Ordner anlegen", `${ordnerWeg} for (const f of ${JSON.stringify(ORDNER)}) if (!(await app.vault.adapter.exists(f))) await app.vault.createFolder(f);`],
+            ["saveSettings", `const p = ${PL}; p.settings.endpoints = [{ url: ${JSON.stringify(stubW50.url)} }]; await p.saveSettings();`],
+            ["newChat", `await ${PL}.newChat();`],
+            ["Arbeit und Overlay leeren", `${PL}.chooseArbeit(null); ${PL}.resetOverlay();`],
+          ];
+          for (const [name, code] of schritte) {
+            await cdp.evaluate(`${code} return true;`).catch((error: unknown) => { throw new Error(`Vorbereitung „${name}“: ${errorMessage(error)}`); });
+          }
 
           // 158. Gruppen-Schalter und „Rueckgaengig“. Vorher ist EIN Werkzeug von Hand aus: „Rueckgaengig“ muss genau diesen Stand wiederbringen,
           // nicht die Vorgabe (das taete auch der Knopf „reset“).
