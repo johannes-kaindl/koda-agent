@@ -45,6 +45,17 @@ Vorbereitung: `npm run build`, `npm run smoke:gui -- --setup` (baut den Staging-
 
 20. Fenster auf 4096 setzen, Auftrag „lies die fünf längsten Notizen in `<Ordner>` und fasse jede zusammen" → Marke „Verlauf verdichtet" erscheint während des Laufs; Antwort konsistent (Praxistest `gui:ask --full`).
 
+## Belegter Lauf: 2026-12-30 — Schreibfreigaben (Punkte 173–176)
+
+Vault `koda-agent` (Staging, Zweitinstanz Port 9486, `messlauf.sh`), Branch `feat/schreibfreigaben`, obsidian-kit 0.175.0. **174 grün · 0 rot · 2 übersprungen · 0 nichts gemessen, von 176.**
+
+- **173:** Das Anlege-Fenster zeigt vier Knöpfe innerhalb des Dialogs; nach „Ganzen Vault“ laufen Anlegen, Ersetzen und Verschieben in anderen Ordnern ohne Fenster.
+- **174:** `delete_note` zeigt trotz freigegebenem Vault das Fenster.
+- **175:** Ein neues Gespräch beginnt ohne die Freigabe.
+- **176:** Ein Ordner aus den Einstellungen überlebt das Neuladen des Plugins; daneben fragt Koda.
+
+**Gegenprobe** an der vendorten App: (A) keine Freigabe deckt etwas → 160, 173, 176 rot; (B) `clear()` behält die Vault-Freigabe und Löschen fragt mit Freigabe nicht → 174, 175, 176 rot.
+
 ## Automatisierter Teil: `npm run smoke:gui`
 
 ⚠️ **Zuerst prüfen, wer sonst an Obsidian hängt.** Obsidian ist Single-Instance — ein `quit` trifft die Instanz, an der möglicherweise eine andere Session arbeitet, und zerstört deren Zustand. Der eigene Lauf ist danach sauber grün; der Schaden entsteht woanders und fällt nicht auf.
