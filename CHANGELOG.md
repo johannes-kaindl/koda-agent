@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.51.0] — 2026-12-30
+
 ### Changed
 
 - Past chats are now kept by default: Koda keeps the last 50 conversations in `Koda/Chats`. The files hold your questions and the answers, so the content of conversations is written to your vault. A setting already stored on your vault stays as it is, also 0; a value that cannot be read still means off. **Chats to keep** (0 turns it off) is under **Settings → Koda → Storage → Past chats**.
