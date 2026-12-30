@@ -197,6 +197,24 @@ When **Settings → Koda → Connection** opens, every endpoint row is checked: 
 
 **Fix:** Compare the changes in the dialog. Cancel if something is missing, and ask Koda to change a smaller part, or edit the file yourself.
 
+### "Koda has not read this file in this conversation."
+
+**Cause:** Koda wants to replace a `.base` or `.canvas` file as a whole without having read it, so it may drop content it never saw.
+
+**Fix:** Cancel unless you want the file rewritten from scratch, and ask Koda to read it first.
+
+### "The base loads images from: …"
+
+**Cause:** A view of the base newly shows images taken from a property or formula. Opening the base can load whatever address stands there, so Koda asks.
+
+**Fix:** Check the property in the notes of that view. Approve only if you want those images to load.
+
+### "Koda takes context from this base (view “Koda context”)."
+
+**Cause:** The base has a view of the type **Koda context**. A task can take over its rows, so a change to the base changes what Koda reads later.
+
+**Fix:** Check the filters in the preview before you approve.
+
 ### "change marks only work in notes"
 
 **Cause:** You chose to review a `.base` or `.canvas` file as marks in the note. Marks would break the file.

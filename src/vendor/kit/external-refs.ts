@@ -4,8 +4,9 @@
 // that draws HTML). Compare the result for the old and the new content; a new entry is a reason to ask.
 //
 // It answers "what could leave the machine", not "what will a renderer load": it errs towards listing. Entities, tabs and
-// backslashes are read as a browser reads them (`decodeEntities` "html"). Not seen: an address put together from parts outside a
-// Bases loading call, and a line break in the middle of `://`.
+// backslashes are read as a browser reads them (`decodeEntities` "html"), line breaks are dropped inside a quoted attribute
+// value, and the web schemes count without `//` (Obsidian 1.16.2 loaded `http:host/x` from a canvas card, measured
+// 2026-12-30). Not seen: an address put together from parts outside a Bases loading call.
 import { decodeEntities } from "./decode-entities";
 
 /** No lookbehind (iOS before 16.4 cannot compile it): the boundary is its own group. Every run of scheme characters is entered
@@ -14,6 +15,11 @@ import { decodeEntities } from "./decode-entities";
 const WITH_SCHEME = /(^|[^a-z0-9+.-])([a-z0-9+.-]*:\/\/[^\s"<>`]+)/gi;
 /** `//host.tld…` without a scheme. Not behind a word, `:` or `/`: that is a path or the rest of an address above. */
 const PROTOCOL_RELATIVE = /(^|[^\p{L}\p{N}_:/])(\/\/(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+[^\s"<>`]*)/gu;
+/** The web schemes need no `//`: a browser reads `https:host` and `https:/host` as the same address. Prose such as "https: and"
+ *  has a blank behind the colon. `file:` is left out, it is a common word in front of a colon. */
+const WEB_SCHEME = /(^|[^a-z0-9+.-])((?:https?|wss?|ftp):\/*[^\s"'<>`/][^\s"<>`]*)/gi;
+/** A quoted attribute value: a browser drops the line breaks in it before it reads an address. */
+const ATTRIBUTE = /=\s*(?:"[^"]*"|'[^']*')/g;
 /** Sentence and Markdown punctuation behind an address is not part of it. */
 const TRAILING = new Set([")", "]", "}", "'", ".", ",", ";", ":", "!", "?"]);
 /** Bases functions that load what their argument names; the argument may be put together at runtime. */
@@ -33,10 +39,12 @@ function trimTail(address: string): string {
 
 function collect(text: string, calls: boolean, found: Set<string>): void {
   if (calls && LOADING_CALL.test(text)) found.add(text);
-  const read = decodeEntities(text, "html").replace(/\t/g, "").replace(/\\/g, "/");
-  for (const match of read.matchAll(WITH_SCHEME)) {
-    const address = trimTail((match[2] ?? "").replace(/^[^a-z]+/i, ""));
-    if (address !== "") found.add(address);
+  const read = decodeEntities(text, "html").replace(/\t/g, "").replace(ATTRIBUTE, (value) => value.replace(/[\r\n]/g, "")).replace(/\\/g, "/");
+  for (const scheme of [WITH_SCHEME, WEB_SCHEME]) {
+    for (const match of read.matchAll(scheme)) {
+      const address = trimTail((match[2] ?? "").replace(/^[^a-z]+/i, ""));
+      if (address !== "") found.add(address);
+    }
   }
   for (const match of read.matchAll(PROTOCOL_RELATIVE)) found.add(trimTail(match[2] ?? ""));
 }

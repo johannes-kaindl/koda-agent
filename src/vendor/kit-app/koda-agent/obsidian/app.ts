@@ -899,8 +899,8 @@ export class KodaApp {
     if (a !== null && a.base !== null) void this.openArbeitBase(a);
   }
 
-  /** `base:` einer Arbeit (Plan 2): die Ansicht muss in der .base schon vom Typ „Koda-Kontext“ sein — Koda schreibt nie in eine .base
-   *  des Nutzers. Stimmt alles, wird die Base geoeffnet und die Ansicht uebernimmt, sobald Obsidian Zeilen liefert (`pendingBase`);
+  /** `base:` einer Arbeit (Plan 2): die Ansicht muss in der .base schon vom Typ „Koda-Kontext“ sein. Schreibt Koda eine solche Base,
+   *  fragt `write_note` immer. Stimmt alles, wird die Base geoeffnet und die Ansicht uebernimmt, sobald Obsidian Zeilen liefert (`pendingBase`);
    *  sonst steht der Grund als Hinweis im Tab und nichts wird geoeffnet. */
   private async openArbeitBase(a: Arbeit): Promise<void> {
     const gewaehlt = (): boolean => this.session.arbeit === a.name;

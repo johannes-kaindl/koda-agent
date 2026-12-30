@@ -4,15 +4,22 @@
 // as codes: the wording is the caller's.
 //
 // Not checked on purpose: whether a filter or formula expression works, unknown keys and unknown view types (views of other
-// plugins). A key without a value (`filters:`, YAML `null`) reads as not there.
+// plugins), `sort`, `limit` and `columnSize` of a view (Obsidian opens any value). Every rule about views, formulas and
+// properties was measured against Obsidian 1.16.2 (2026-12-30): a top key without a value (`filters:`, YAML `null`) reads as
+// not there, but `views:` and the keys inside a view do not.
 import { isRecord } from "./is-record";
 
-export type BaseProblemCode = "not-map" | "not-list" | "not-entry" | "view-type" | "filter" | "section";
-/** `at`: `""`, `"views"`, `"views[1]"`, `"filters"`, `"views[1].filters"` or the name of the section. */
+export type BaseProblemCode = "not-map" | "not-list" | "not-entry" | "view-type" | "view-name" | "filter" | "section" | "group" | "not-text";
+/** `at`: `""`, a path such as `"views[1].order[0]"`, `"filters"`, `"formulas.f"`, `"properties.note.x"` or the name of the section. */
 export interface BaseProblem { code: BaseProblemCode; at: string }
 
 const MAX_PROBLEMS = 10;
-const SECTIONS = ["formulas", "properties", "summaries"] as const;
+/** The top sections and what each of their entries must be: an expression is a text, a property is empty or a map. */
+const SECTIONS = [
+  { key: "formulas", code: "not-text", fits: (entry: unknown) => typeof entry === "string" },
+  { key: "properties", code: "section", fits: (entry: unknown) => entry === null || isRecord(entry) },
+  { key: "summaries", code: "not-text", fits: (entry: unknown) => typeof entry === "string" },
+] as const;
 const OPERATORS: ReadonlySet<string> = new Set(["and", "or", "not"]);
 
 const absent = (v: unknown): boolean => v === undefined || v === null;
@@ -45,18 +52,29 @@ export function checkBase(value: unknown): BaseProblem[] {
     if (problems.length < MAX_PROBLEMS) problems.push({ code, at });
   };
 
+  const checkView = (view: unknown, at: string): void => {
+    if (!isRecord(view)) return add("not-entry", at);
+    if (typeof view.type !== "string" || view.type === "") add("view-type", at);
+    if (typeof view.name !== "string" || view.name === "") add("view-name", at);
+    if (view.filters !== undefined && !isFilter(view.filters)) add("filter", `${at}.filters`);
+    const { order, groupBy, summaries } = view;
+    if (order !== undefined) {
+      if (!Array.isArray(order)) add("not-list", `${at}.order`);
+      else order.forEach((column, i) => { if (typeof column !== "string") add("not-text", `${at}.order[${i}]`); });
+    }
+    if (groupBy !== undefined && !(isRecord(groupBy) && typeof groupBy.property === "string")) add("group", `${at}.groupBy`);
+    if (summaries !== undefined && !isRecord(summaries)) add("section", `${at}.summaries`);
+  };
+
   if (!absent(value.filters) && !isFilter(value.filters)) add("filter", "filters");
   const views = value.views;
-  if (Array.isArray(views)) {
-    views.forEach((view, i) => {
-      const at = `views[${i}]`;
-      if (!isRecord(view)) return add("not-entry", at);
-      if (typeof view.type !== "string" || view.type === "") add("view-type", at);
-      if (!absent(view.filters) && !isFilter(view.filters)) add("filter", `${at}.filters`);
-    });
-  } else if (!absent(views)) add("not-list", "views");
-  for (const key of SECTIONS) {
-    if (!absent(value[key]) && !isRecord(value[key])) add("section", key);
+  if (Array.isArray(views)) views.forEach((view, i) => checkView(view, `views[${i}]`));
+  else if (views !== undefined) add("not-list", "views");
+  for (const { key, code, fits } of SECTIONS) {
+    const section = value[key];
+    if (absent(section)) continue;
+    if (!isRecord(section)) add("section", key);
+    else for (const [name, entry] of Object.entries(section)) if (!fits(entry)) add(code, `${key}.${name}`);
   }
   return problems;
 }

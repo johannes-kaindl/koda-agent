@@ -186,12 +186,21 @@ interface Structured {
   newRefs: string[];
   /** Die Datei, die ersetzt wird, ist länger, als `read_note` liefert: das Modell kennt sie nicht ganz. */
   truncated: boolean;
+  /** Die Datei, die ersetzt wird, hat Koda in diesem Gespräch nie gelesen. */
+  unread: boolean;
+  /** Quellen, aus denen die Base neu Bilder lädt. */
+  newImages: string[];
+  /** Die Base liefert Koda Kontext (Ansicht „Koda-Kontext“). */
+  steers: boolean;
   /** Hinweise für das Ergebnis. */
   notes: string[];
 }
 
 /** Diese Schreibvorgänge bestätigt immer der Nutzer, auch im Koda-Ordner und in freigegebenen Ordnern. */
-const alwaysAsk = (p: Prepared): boolean => p.structured !== undefined && (p.structured.newRefs.length > 0 || p.structured.truncated);
+const alwaysAsk = (p: Prepared): boolean => {
+  const s = p.structured;
+  return s !== undefined && (s.newRefs.length > 0 || s.newImages.length > 0 || s.steers || s.truncated || s.unread);
+};
 
 /** Der Frontmatter-Block am Anfang, gekürzt; ohne Block leer. */
 function headerOf(text: string): string {
@@ -680,9 +689,10 @@ export class VaultTools implements ToolRunner {
     const r = await prepareStructured(kind, content, stood, this.structuredDeps());
     if (!r.ok) return { error: r.error };
     const truncated = at.mode === "replace" && kappeLesen(stood, this.opts.rahmen ?? RAHMEN_STANDARD) !== stood;
+    const unread = at.mode === "replace" && at.exists && this.opts.seen !== undefined && !this.opts.seen.has(at.norm);
     return {
       ...at, plain: r.quieted ? content : r.text, effective: r.text, toMemory: this.memoryAfterReading(at.norm), asText: (text) => text,
-      structured: { kind, newRefs: r.newRefs, notes: r.notes, truncated },
+      structured: { kind, newRefs: r.newRefs, newImages: r.newImages, steers: r.steers, notes: r.notes, truncated, unread },
     };
   }
 
@@ -692,7 +702,10 @@ export class VaultTools implements ToolRunner {
     return [
       ...(p.toMemory ? [t("confirm.memory.afterReading")] : []),
       ...(s !== undefined && s.newRefs.length > 0 ? [t("confirm.newRefs", s.newRefs.map(markedPath).join(", "))] : []),
+      ...(s !== undefined && s.newImages.length > 0 ? [t("confirm.baseImages", s.newImages.map(markedPath).join(", "))] : []),
+      ...(s?.steers === true ? [t("confirm.baseSteers")] : []),
       ...(s?.truncated === true ? [t("confirm.truncated")] : []),
+      ...(s?.unread === true ? [t("confirm.unread")] : []),
     ].join(" ");
   }
 

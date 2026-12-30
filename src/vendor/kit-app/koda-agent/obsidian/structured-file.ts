@@ -11,6 +11,7 @@ import { externalRefs } from "../../../kit/external-refs";
 import { isRecord } from "../../../kit/is-record";
 import { unwrapAnswer } from "../../../kit/llm-answer";
 import { quietMarkdown } from "../../../kit/quiet-code";
+import { KODA_BASES_VIEW_TYPE } from "../core/abilities/base-ref";
 
 export type StructuredKind = "base" | "canvas";
 
@@ -20,8 +21,11 @@ export interface StructuredDeps {
   exists(path: string): boolean | Promise<boolean>;
 }
 
-/** `quieted`: in einer Textkarte wurde eine Abfrage stillgelegt, `text` ist neu geschrieben. */
-export type StructuredResult = { ok: true; text: string; quieted: boolean; newRefs: string[]; notes: string[] } | { ok: false; error: string };
+/** `quieted`: in einer Textkarte wurde eine Abfrage stillgelegt, `text` ist neu geschrieben. `newImages`: Quellen, aus denen eine
+ *  Base neu Bilder lädt. `steers`: die Base trägt (oder trug) eine Ansicht, aus der Koda Kontext übernimmt. */
+export type StructuredResult =
+  | { ok: true; text: string; quieted: boolean; newRefs: string[]; newImages: string[]; steers: boolean; notes: string[] }
+  | { ok: false; error: string };
 
 const MAX_NOTES = 10;
 
@@ -59,6 +63,9 @@ function baseSentence(p: BaseProblem): string {
     case "not-list": return `\`${p.at}\` ist keine Liste`;
     case "not-entry": return `${where(p.at)}ist keine Zuordnung`;
     case "view-type": return `${where(p.at)}der type fehlt`;
+    case "view-name": return `${where(p.at)}der name fehlt`;
+    case "group": return `${where(p.at)}braucht property (Name der Spalte) und direction`;
+    case "not-text": return `${where(p.at)}ist kein Text`;
     case "filter": return `\`${p.at}\` ist weder ein Text noch and/or/not mit einer Liste`;
     case "section": return `\`${p.at}\` ist keine Zuordnung`;
   }
@@ -111,6 +118,30 @@ function previous(kind: StructuredKind, before: string, deps: StructuredDeps): u
 
 const nodesOf = (value: unknown): Record<string, unknown>[] => (isRecord(value) && Array.isArray(value.nodes) ? value.nodes.filter(isRecord) : []);
 
+/** Jede `url` einer Link-Karte zählt, auch ohne Netzschema (`data:`): die Karte lädt sie beim Öffnen. */
+const linkUrls = (value: unknown): string[] => nodesOf(value).flatMap((n) => (n.type === "link" && typeof n.url === "string" && n.url !== "" ? [n.url] : []));
+
+const viewsOf = (value: unknown): Record<string, unknown>[] => (isRecord(value) && Array.isArray(value.views) ? value.views.filter(isRecord) : []);
+
+/** Was eine Ansicht lädt, ohne dass die Adresse in der Datei steht: die Eigenschaft unter `image` (Karten-Ansicht, gemessen an
+ *  Obsidian 1.16.2), bei einer Formel samt ihrem Ausdruck, damit auch dessen Änderung zählt. */
+function imageSources(value: unknown): string[] {
+  const formulas = isRecord(value) && isRecord(value.formulas) ? value.formulas : {};
+  return viewsOf(value).flatMap((view) => {
+    if (typeof view.image !== "string" || view.image === "") return [];
+    const expression = view.image.startsWith("formula.") ? formulas[view.image.slice("formula.".length)] : undefined;
+    return [typeof expression === "string" ? `${view.image} = ${expression}` : view.image];
+  });
+}
+
+const steersKodaContext = (value: unknown): boolean => viewsOf(value).some((view) => view.type === KODA_BASES_VIEW_TYPE);
+
+/** Was in `next` steht und in `before` nicht, ohne Doppelte. */
+const added = (next: string[], before: string[]): string[] => {
+  const known = new Set(before);
+  return [...new Set(next.filter((entry) => !known.has(entry)))];
+};
+
 /** Legt Abfragen in Textkarten still; was auf der Karte mit derselben id schon stand, bleibt. `true`, wenn sich eine Karte geändert hat. */
 function quietCards(value: Record<string, unknown>, before: unknown): boolean {
   const old = new Map(nodesOf(before).flatMap((n) => (typeof n.id === "string" && typeof n.text === "string" ? [[n.id, n.text] as const] : [])));
@@ -146,8 +177,9 @@ export async function prepareStructured(kind: StructuredKind, content: string, b
   const quieted = kind === "canvas" && quietCards(value, old);
   if (quieted) text = JSON.stringify(value, null, "\t");
   const calls = { calls: kind === "base" };
-  const known = new Set(externalRefs(old, calls));
-  const newRefs = externalRefs(value, calls).filter((ref) => !known.has(ref));
+  const newRefs = added([...externalRefs(value, calls), ...linkUrls(value)], [...externalRefs(old, calls), ...linkUrls(old)]);
+  const newImages = added(imageSources(value), imageSources(old));
+  const steers = steersKodaContext(value) || steersKodaContext(old);
   const notes = kind === "canvas" ? await missingTargets(value, deps) : ["Filter- und Formelausdrücke wurden nicht geprüft."];
-  return { ok: true, text, quieted, newRefs, notes };
+  return { ok: true, text, quieted, newRefs, newImages, steers, notes };
 }
