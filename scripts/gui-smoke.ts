@@ -6580,6 +6580,13 @@ async function main(): Promise<void> {
         }
       }
 
+      /** Bild fuer die Sichtpruefung der neuen Oberflaechen, nur mit `--bilder`. */
+      const bildW50 = async (name: string, ziel: Cdp = cdp): Promise<void> => {
+        if (bilderOrdner === "") return;
+        mkdirSync(bilderOrdner, { recursive: true });
+        writeFileSync(`${bilderOrdner}/${name}.png`, await capture(ziel));
+      };
+
       // --- 158-161. Welle 50 (e1-wunsch): Gruppen-Schalter mit „Rueckgaengig“, write_notes mit einer Freigabe, Ordnerfreigabe, Antworttext markierbar.
       // Fehlt das Feature, sind die Punkte rot, nicht uebersprungen: fehlende Knoepfe und Dialoge gehen als false in die Aufzeichnung. ---
       {
@@ -6656,6 +6663,7 @@ async function main(): Promise<void> {
               const namen = ${JSON.stringify(eigene)};
               const s = await (async () => { ${STAND} })();
               return namen.every((n) => !s.aktiv.includes(n)) && s.schalter.filter(([n]) => namen.includes(n)).every(([, an]) => an === "false") ? true : null;`, 8000, 300)) === true;
+            await bildW50("w50-158-gruppe-aus");
             const zurueckgenommen = geschaltet && await cdp.evaluate<boolean>(`
               const b = [...document.querySelectorAll(".koda-ab-body button.koda-ab-reset")].find((x) => ["Undo", "Rückgängig"].includes(x.textContent.trim()));
               b?.click(); return !!b;`);
@@ -6674,6 +6682,7 @@ async function main(): Promise<void> {
             const haken = await cdp.evaluate<{ alle: number; an: number }>(`
               const h = [...document.querySelectorAll('.modal-container .koda-batch-item input[type="checkbox"]')];
               return { alle: h.length, an: h.filter((x) => x.checked).length };`);
+            await bildW50("w50-159-liste");
             const davor = await vorhanden(LISTE);
             const abgewaehlt = await cdp.evaluate<boolean>(`
               const zeile = [...document.querySelectorAll(".modal-container .koda-batch-item")].find((i) => i.querySelector(".koda-batch-head")?.textContent.includes("smoke159-zwei"));
@@ -6691,6 +6700,7 @@ async function main(): Promise<void> {
             await ruhe();
             await cdp.evaluate(`await ${PL}.newChat(); return true;`);
             const erste = await frage("W50-erste anlegen");
+            await bildW50("w50-160-dialog");
             const freigegeben = erste === "dialog" && await knopf(["Write and allow folder", "Schreiben und Ordner freigeben"]);
             if (!freigegeben) {
               record(P160, false, `erster create: Lage ${erste}, Knopf „Schreiben und Ordner freigeben“ fehlt`);
@@ -6702,6 +6712,7 @@ async function main(): Promise<void> {
               await ruhe();
               const offen = await tabFaehigkeiten();
               const gelistet = (await pollUntil<boolean>(cdp, `return [...document.querySelectorAll(".koda-ab-body .koda-ab-grant .koda-ab-name")].some((n) => n.textContent === "Smoke160a") ? true : null;`, 8000, 300)) === true;
+              await bildW50("w50-160-freigaben");
               const widerrufen = await cdp.evaluate<boolean>(`
                 const zeile = [...document.querySelectorAll(".koda-ab-body .koda-ab-grant")].find((r) => r.querySelector(".koda-ab-name")?.textContent === "Smoke160a");
                 const b = zeile?.querySelector(".koda-ab-revoke");
@@ -6766,6 +6777,10 @@ async function main(): Promise<void> {
               const ueber = zeile(["Copy into model profile", "Ins Modellprofil übernehmen"]);
               if (${druecken}) ueber?.querySelector("button")?.click();
               return { fenster: fenster?.querySelector(".setting-item-description")?.textContent ?? "", uebernehmen: ueber ? ueber.querySelector(".setting-item-description")?.textContent ?? "" : null };`);
+            if (z.fenster.includes("Smoke-Profil")) {
+              await seite.evaluate(`[...document.querySelectorAll(".setting-item-name")].find((e) => /^(Context window|Kontextfenster)/.test(e.textContent ?? ""))?.scrollIntoView({ block: "start" }); return true;`);
+              await bildW50(z.uebernehmen === null ? "w50-162-fenster" : "w50-163-uebernehmen", seite);
+            }
             if (druecken) await new Promise((r) => setTimeout(r, 800));
             return z;
           } finally {
