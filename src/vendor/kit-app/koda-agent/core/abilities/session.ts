@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/core/abilities/session.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Sitzungs-Marke im Verlauf (Spec § 3 „Gespräch, neues Gespräch, Neustart“): Arbeit und Overlay gehören
  * zum Gespräch und werden mit ihm im JSONL gespeichert. Pure. */
 import { isContextMode } from "../context/types";
@@ -56,7 +56,7 @@ export function sessionForNewChat(s: SessionState): SessionState {
 }
 
 const WORDS = {
-  de: { task: "Arbeit", role: "Rolle", byDefault: "wie Grundeinstellung", none: "keine", reset: "zurückgesetzt", aus: "aus", beschreibung: "Beschreibung", ganz: "ganz", an: "an" },
+  de: { task: "Arbeitsprofil", role: "Rolle", byDefault: "wie Grundeinstellung", none: "keine", reset: "zurückgesetzt", aus: "aus", beschreibung: "Beschreibung", ganz: "ganz", an: "an" },
   en: { task: "Task", role: "Role", byDefault: "as default", none: "none", reset: "reset", aus: "off", beschreibung: "description", ganz: "full", an: "on" },
 } as const;
 

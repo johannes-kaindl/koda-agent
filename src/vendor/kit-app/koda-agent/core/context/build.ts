@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die einzige Stelle, an der ein Volltext-Block entsteht. Pure — alles Aeussere kommt
  * ueber Ports herein.
  *
@@ -26,6 +26,8 @@ export interface BuildOptions {
   lang: "de" | "en";
   /** vault-rag-Ergebnis (`fetchSemanticHits`). Fehlt es, verhaelt sich der Bau wie in Etappe 2. */
   hits?: SemanticHits;
+  /** Gesperrte Notizen: nicht gelesen, nicht genannt. */
+  withheld?: (path: string) => boolean;
   /** Uebernommene Bases (Etappe 3b). */
   bases?: readonly BaseSnapshot[];
 }
@@ -48,6 +50,17 @@ function overheadFor(c: LoadedCandidate, lang: BuildOptions["lang"]): number {
     + meldung.length + 1 /* Zeilenumbruch vor der Meldung, falls gekuerzt wird */;
 }
 
+const TEXT_FILES = /\.(md|markdown|txt|canvas|base|csv|tsv|json|ya?ml|xml|tex|org|log|css|[cm]?[jt]sx?|py|sh)$/i;
+/** Was `read_image` annimmt. */
+const READABLE_IMAGES = /\.(png|jpe?g|gif|webp)$/i;
+
+/** Was statt des Inhalts in den Block geht, wenn die Datei kein lesbarer Text ist (Bild, PDF, HTML …): nur der Hinweis unter ihrem Pfad. */
+function instead(path: string, lang: BuildOptions["lang"]): string | null {
+  if (TEXT_FILES.test(path)) return null;
+  if (READABLE_IMAGES.test(path)) return lang === "de" ? "(Bild, nicht mitgeschickt. Lesen mit read_image.)" : "(Image, not included. Read it with read_image.)";
+  return lang === "de" ? "(Kein Textinhalt mitgeschickt, nur der Pfad.)" : "(No text content included, only the path.)";
+}
+
 export async function buildFullContext(opts: BuildOptions): Promise<ContextAttachment> {
   const hits = opts.hits ?? NO_HITS;
   const bases = basesWithout(opts.bases ?? [], opts.off);
@@ -59,7 +72,7 @@ export async function buildFullContext(opts: BuildOptions): Promise<ContextAttac
     linkDepth: opts.linkDepth, manual: opts.manual,
     semantic: hits.kind === "ok" ? hits.paths : [],
     basePaths: basePaths(bases),
-  }).filter((c) => !opts.off.has(itemKey(c.source, c.path)));
+  }).filter((c) => !opts.off.has(itemKey(c.source, c.path)) && opts.withheld?.(c.path) !== true);
   // Nur der Vault-Modus meldet einen Fehlschlag: dort IST die Suche der Modus. Im Modus Notiz
   // sind die Nachbarn eine Zugabe und fehlen still (Etappe-3-Zuschnitt Punkt 4).
   const notice = opts.mode === "vault" && hits.kind === "failed" ? semanticNotice(hits.reason, opts.lang) : undefined;
@@ -70,8 +83,12 @@ export async function buildFullContext(opts: BuildOptions): Promise<ContextAttac
   for (const c of kandidaten) {
     const linked = isLinkedSource(c.source);
     if (linked && verlinkt >= MAX_LINKED_NOTES) { weitere++; continue; }
-    const text = await opts.content.read(c.path);
-    if (text === null) continue;
+    const hint = instead(c.path, opts.lang);
+    // Ein verlinktes Bild hätte nichts zu zeigen und belegt keinen der Plätze.
+    if (linked && hint !== null) { weitere++; continue; }
+    const read = await opts.content.read(c.path);
+    if (read === null) continue;
+    const text = hint ?? read;
     if (linked) {
       // Eine leere Notiz belegt keinen der Plätze: sie hätte nichts zu zeigen.
       if (text.trim() === "") { weitere++; continue; }

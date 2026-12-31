@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, WorkspaceLeaf, normalizePath, Notice, parseYaml, type App, type Editor, type Menu, type Plugin, type PluginManifest } from "obsidian";
 import { contextWindowFor, type ContextWindowSource } from "../../../kit/model-profiles";
 import { profileThinking, type ModelProfile } from "../../../kit/sampling-profiles";
@@ -116,6 +116,8 @@ import { AVAILABLE_MODES, type ContextAttachment, type ContextMode } from "../co
 import { modeLabel } from "../core/context/labels";
 import { renderWorkspaceContext } from "../core/context/workspace-line";
 import { buildFullContext } from "../core/context/build";
+import { sendableLog, withoutWithheld, withoutWithheldBases } from "../core/context/local-only";
+import { isOwnNetwork, isWithheld, movedFolders, namesFolder } from "../../../kit/withheld-folders";
 import { fetchSemanticHits, type SemanticHits } from "../core/context/semantic";
 import type { WorkspaceSnapshot } from "../core/context/ports";
 import { contentPort, linkPort } from "./links";
@@ -189,6 +191,8 @@ function notesTouchedBy(name: string, argsJson: string, kodaFolder: string): str
 const storedList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((p): p is string => typeof p === "string") : []);
 /** Die Trefferpfade, die ein gespeichertes Werkzeug-Ergebnis trägt (nur eigene Werkzeuge mit vollständiger Trefferliste). */
 const storedPaths = (entry: LogEntry): string[] => storedList((entry as { paths?: unknown }).paths);
+/** Ein Werkzeug-Aufruf, den Koda wegen eines gesperrten Ordners abgelehnt hat. */
+const isRefused = (entry: object): boolean => (entry as { refused?: unknown }).refused === true;
 /** Die Notizen, deren Text im System-Prompt stand, als diese Antwort entstand (am ersten Eintrag eines Laufs): Sie kann ihn zitieren, auch wenn Rolle oder Skill längst abgewählt sind. */
 const storedPromptPaths = (entry: LogEntry): string[] => storedList((entry as { promptPaths?: unknown }).promptPaths);
 /** Die Notizen hinter einem Kontext-Block: die Einträge selbst und bei einer Base als Tabelle die ihrer gezeigten Zeilen. */
@@ -213,6 +217,8 @@ const markOf = (parts: readonly HandoffPart[]): HandoffMark | null =>
 const questionsIn = (log: readonly LogEntry[]): string[] => log.flatMap((e) => (isChatMessage(e) && e.role === "user" ? [e.content.trim()] : []));
 /** So lange ruht Text oder Auswahl, bis der Entwurf einer wartenden Frage nachzieht. */
 const SAVE_INPUTS_MS = 300;
+/** So viele Umbenennungen bleiben über Neustarts erhalten. */
+const RENAMES_KEPT = 500;
 const READ_AGAIN_MS = 200;
 const SAVE_AGAIN_MAX_MS = 60_000;
 
@@ -238,10 +244,18 @@ function notesInHistory(log: readonly LogEntry[], kodaFolder: string, pathsIn: (
   const known = new Set<string>();
   // `load_skill` nennt im Ergebnis die Datei, die es gelesen hat: dann wird nicht geraten.
   const located = new Set(log.flatMap((e) => ("role" in e && e.role === "tool" && storedPaths(e).length > 0 && e.toolCallId !== undefined ? [e.toolCallId] : [])));
-  for (const e of log) {
-    if (!("role" in e)) continue;
-    out.push(...storedPaths(e), ...(handoffOf(e)?.paths ?? []));
+  // Ein abgelehnter Aufruf hat nichts gelesen: Seine Argumente zählen nicht.
+  // Kennungen wiederholen sich über Runden: Eine Absage gilt nur dem Aufruf, auf dessen Runde sie folgt.
+  const messages = log.filter((e): e is ChatMessage => "role" in e);
+  let refused = new Set<string>();
+  for (const [at, e] of messages.entries()) {
+    if (e.toolCalls !== undefined) {
+      refused = new Set();
+      for (let i = at + 1; messages[i]?.role === "tool"; i++) if (isRefused(messages[i]!)) refused.add(messages[i]!.toolCallId ?? "");
+    }
+    out.push(...storedPaths(e), ...storedList((e as { dataPaths?: unknown }).dataPaths), ...(handoffOf(e)?.paths ?? []));
     for (const call of e.toolCalls ?? []) {
+      if (refused.has(call.id)) continue;
       if (call.name === "load_skill" && located.has(call.id)) { known.add(call.id); continue; }
       const paths = notesTouchedBy(call.name, call.arguments, kodaFolder);
       if (paths !== null) { out.push(...paths); known.add(call.id); }
@@ -618,6 +632,27 @@ export class KodaApp {
   private renamed: LaterRename[] = [];
   /** Alles, was seit dem Start umbenannt wurde: Ein Chat, der erst später wieder aufgeht, kennt nur die alten Pfade. */
   private readonly renames: (Rename & { at: string })[] = [];
+  /** Umbenennungen früherer Sitzungen (gedeckelt gespeichert): Abgelegte Gespräche tragen die Pfade von damals. */
+  private earlierRenames: (Rename & { at: string })[] = [];
+  private renamesRead: Promise<unknown> = Promise.resolve();
+  private renamesWritten: Promise<unknown> = Promise.resolve();
+  private renamesQueued = false;
+  private renamesFile(): string { return normalizePath(`${pluginDir(this.plugin)}/renames.json`); }
+  private async readRenames(): Promise<void> {
+    try {
+      const raw: unknown = JSON.parse(await this.app.vault.adapter.read(this.renamesFile()));
+      const text = (v: unknown): boolean => typeof v === "string";
+      if (Array.isArray(raw)) this.earlierRenames = (raw as (Rename & { at: string })[]).filter((r) => text(r?.from) && text(r?.to) && text(r?.at)).slice(-RENAMES_KEPT);
+    } catch { /* noch keine Datei, oder unlesbar */ }
+  }
+  private storeRenames(): void {
+    if (this.renamesQueued) return;
+    this.renamesQueued = true;
+    this.renamesWritten = Promise.all([this.renamesRead, this.renamesWritten]).then(() => {
+      this.renamesQueued = false;
+      return this.app.vault.adapter.write(this.renamesFile(), JSON.stringify([...this.earlierRenames, ...this.renames].slice(-RENAMES_KEPT)));
+    }).catch((e: unknown) => { this.renamesQueued = false; console.warn("Koda: saving renames failed", e); });
+  }
   /** Der Start hat Gespräch und Entwurf gelesen. Was vorher umbenannt wird, zieht danach nach. */
   private started = false;
   /** Die Auswahl, die mit der laufenden Frage ging; mit ihr räumt Koda sie ab. */
@@ -639,7 +674,11 @@ export class KodaApp {
   private onRenamed(from: string, to: string): void {
     if (this.moving !== null && pathAfterRename(from, this.moving.from, this.moving.to) === to) return;
     this.moving = { from, to };
+    // Ein gesperrter Ordner nimmt die Sperre mit. Der alte Eintrag bleibt: Unter dem Namen kann wieder etwas liegen.
+    const moved = movedFolders(this.settings.localOnlyFolders, from, to);
+    if (moved.length > 0) { this.settings.localOnlyFolders = [...this.settings.localOnlyFolders, ...moved]; void this.saveData(this.settings); }
     this.renames.push({ from, to, at: new Date().toISOString() });
+    this.storeRenames();
     if (this.started) this.followAll(from, to);
   }
   private followAll(from: string, to: string): void {
@@ -690,7 +729,7 @@ export class KodaApp {
   private followOpened(): void {
     this.renamed = [];
     this.left.clear();   // Seine Abwahl kommt neu dazu.
-    for (const { from, to, at } of this.renames) {
+    for (const { from, to, at } of [...this.earlierRenames, ...this.renames]) {
       const next = this.chatLog.findIndex((e) => isSessionStateRecord(e) && e.at > at), after = questionsIn(next === -1 ? this.chatLog : this.chatLog.slice(0, next)).length;
       for (const gone of goneLike(this.everyOff(), from, this.vaultFiles)) this.followInLog({ from: gone, to, guessed: true }, after);
       this.followInLog({ from, to }, after);
@@ -794,10 +833,10 @@ export class KodaApp {
    *
    *  `query` ist die Frage, die gerade gesendet wird; der Vault-Modus sucht mit ihr, nicht
    *  mit dem Entwurf. */
-  async currentContext(query?: string, chosen: Choices = this.choices()): Promise<ContextAttachment | null> {
+  async currentContext(query?: string, chosen: Choices = this.choices(), withheld?: (path: string) => boolean): Promise<ContextAttachment | null> {
     const off = new Set(this.offOf(chosen));   // vom Senden: Die Vault-Suche dauert, und was jemand währenddessen umschaltet, gilt der nächsten Frage
     this.building.add(off);
-    try { return await this.contextWithout(off, chosen, query); } finally { this.building.delete(off); }
+    try { return await this.contextWithout(off, chosen, query, withheld); } finally { this.building.delete(off); }
   }
   /** Die letzte Prüfung, unmittelbar bevor die Frage hinausgeht: Seit dem Senden hat Koda gesucht und gewartet. Steht doch eine abgewählte Notiz im Block, baut Koda ihn neu; steht sie dann immer noch darin, geht die Frage ohne ihn. */
   private async checkedContext(ctx: ContextAttachment | null, question: string, chosen: Choices): Promise<ContextAttachment | null> {
@@ -806,10 +845,12 @@ export class KodaApp {
     const again = await this.currentContext(question, chosen);
     return leaks(again) ? null : again;
   }
-  private async contextWithout(off: ReadonlySet<SelectionKey>, { manual, bases }: Choices, query?: string): Promise<ContextAttachment | null> {
+  private async contextWithout(off: ReadonlySet<SelectionKey>, { manual, bases: chosenBases }: Choices, query?: string, withheld?: (path: string) => boolean): Promise<ContextAttachment | null> {
     const s = this.settings;
     const eff = this.effectiveContextNow();
-    const snap = readWorkspace(this.app, VIEW_TYPE_KODA);
+    const open = readWorkspace(this.app, VIEW_TYPE_KODA);
+    const snap = withheld === undefined ? open : withoutWithheld(open, withheld);
+    const bases = withheld === undefined ? chosenBases : withoutWithheldBases(chosenBases, withheld);
     switch (eff.mode) {
       case "off":
         return null;
@@ -833,6 +874,7 @@ export class KodaApp {
           content: contentPort(this.app),
           manual,
           off,
+          ...(withheld === undefined ? {} : { withheld }),
           linkDepth: eff.depth,
           budget: eff.budget,
           lang: this.promptLang(),
@@ -880,10 +922,20 @@ export class KodaApp {
    *  neuen Inhalt ab der naechsten Frage; ihre Notizen-Liste wird erst beim erneuten Waehlen neu aufgeloest. */
   refreshArbeiten(): void {
     const { arbeiten } = readArbeiten(this.app, this.settings.kodaFolder);
-    this.arbeiten = arbeiten.map((a) => a.arbeit);
+    // Eben von Koda angelegt: Bis der metadataCache die Datei kennt, gilt der geschriebene Stand, sonst hieße sie „nicht gefunden“.
+    const pending = this.arbeiten.filter((a) => {
+      const path = `${arbeitenDir(this.settings.kodaFolder)}/${a.name}.md`, file = this.unread.has(a.name) ? this.app.vault.getFileByPath(path) : null;
+      const waits = file !== null && this.app.metadataCache.getFileCache(file)?.frontmatter === undefined;
+      if (!waits) this.unread.delete(a.name);
+      return waits && !arbeiten.some((r) => r.arbeit.name === a.name);
+    });
+    this.arbeiten = [...arbeiten.map((a) => a.arbeit), ...pending].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     this.arbeitParseInvalid = new Map(arbeiten.map((a) => [a.arbeit.name, a.invalid]));
     this.syncAll();
   }
+
+  /** Von Koda angelegte Arbeiten, deren Frontmatter der metadataCache noch nicht zeigt. */
+  private readonly unread = new Set<string>();
 
   /** Waehlt eine Arbeit (oder `null` = keine): das Overlay wird geleert, die Arbeit frisch angewendet, ihre
    *  `kontext.notizen` jetzt zu Einzelpfaden aufgeloest (Spec § 4). Eine fehlende Arbeit bleibt gewaehlt und
@@ -1122,11 +1174,14 @@ export class KodaApp {
     const r = await createNote(this.app, { folder: arbeitenDir(this.settings.kodaFolder), name, content: "", caller: this.manifest.id, ifExists: "reject" });
     if (!r.ok) return false;
     const file = r.file;
+    // Die Arbeit heißt wie die Datei: Die Namensregeln dürfen aus dem eingegebenen Namen einen anderen machen.
+    const saved = file.basename;
     const fm = arbeitFrontmatter(await this.saveInput(this.currentArbeit()));
+    this.unread.add(saved);
     await writeArbeitFrontmatter(this.app, file, fm);
-    this.adoptArbeit(name, fm);
+    this.adoptArbeit(saved, fm);
     const { role: _role, ...rest } = this.session;
-    this.session = { ...rest, arbeit: name, overlay: emptyOverlay() };
+    this.session = { ...rest, arbeit: saved, overlay: emptyOverlay() };
     this.syncAll();
     return true;
   }
@@ -1392,7 +1447,9 @@ export class KodaApp {
       enabled: () => this.chatArchive().enabled(), save: (input) => this.chatArchive().save(input),
       load: (name) => this.readArchived(name), list: () => this.chatArchive().list(),
     });
+    this.renamesRead = this.readRenames();
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => { this.onRenamed(oldPath, file.path); }));
+    await this.renamesRead;
     const stored = await this.store.load();
     this.chatLog = stored.entries;
     if (this.chatLog.length > 0) this.convo.resume();
@@ -1675,15 +1732,20 @@ export class KodaApp {
     const lost = (detail: string): LlmResult => ({ ok: false, kind: "network", detail, partial: "" });
     // Wer wirklich gefragt wurde: Bis die Antwort ausbleibt, kann jemand einen anderen wählen.
     const calls: { id: string | undefined; name: string | null; asked: Asked }[] = [];
-    let keyBlocked = false;
+    let keyBlocked = false, heldBack = false;
     const noted = async (asked: Asked): Promise<LlmResult> => {
       const { url, apiKey, allowInsecureHttp } = asked.config;
       keyBlocked = (apiKey?.trim() ?? "") !== "" && !mayCarryCredentials(url, allowInsecureHttp);
       if (keyBlocked) return lost(this.keyBlockedText());
+      this.askedForeign = !isOwnNetwork(url);
+      // Seit dem Lesen kann eine Notiz in einen gesperrten Ordner gezogen oder die Liste gewachsen sein.
+      if (this.askedForeign && !this.runDraws) this.runDraws = this.runCarries?.() === true;
+      heldBack = this.askedForeign && this.runDraws;
+      if (heldBack) return lost(t("blocked.stop"));
       calls.push({ id: this.endpointSource().choice.endpointId, name: this.chosenEndpoint(), asked });
       return run(asked);
     };
-    const failed = (r: LlmResult): boolean => silent(r) && !keyBlocked;
+    const failed = (r: LlmResult): boolean => silent(r) && !keyBlocked && !heldBack;
     const r = await withEndpointRetry<LlmResult>(this.resolver, noted, failed, () => lost(this.noEndpointText()), () => lost(this.blockedText()));
     const last = calls.at(-1);
     if (!failed(r) || last === undefined || last.name === null) return r;
@@ -1706,6 +1768,28 @@ export class KodaApp {
     }
     return chooseImageMode(vision === "yes" ? "likely" : "no", readOcrApi(this.app) !== null || readDescribeApi(this.app) !== null);
   }
+
+  /** Liegt die Notiz in einem gesperrten Ordner (auch nach Umbenennungen)? */
+  private readonly withheld = (path: string): boolean => this.settings.localOnlyFolders.length > 0 && isWithheld(path, this.settings.localOnlyFolders, [...this.earlierRenames, ...this.renames]);
+  /** Schöpft dieser Teil des Verlaufs aus einer gesperrten Notiz? Eine Übergabe ohne genannte Notizen zählt mit, ein abgelehnter Aufruf nicht. */
+  private drawsOnWithheld(entries: readonly LogEntry[]): boolean {
+    const folders = this.settings.localOnlyFolders;
+    if (folders.length === 0) return false;
+    return notesInHistory(entries, this.settings.kodaFolder, (text) => this.vaultPathsIn(text)).some(this.withheld)
+      || entries.some((e) => "role" in e && (handoffOf(e)?.paths === null || storedPromptPaths(e).some(this.withheld)
+        || (e.role === "tool" && !isRefused(e) && !("paths" in e) && namesFolder(e.content, folders))));
+  }
+  /** Liegt der Endpunkt, den die nächste Anfrage nimmt, außerhalb des eigenen Netzes? */
+  private async foreignTarget(): Promise<boolean> {
+    const resolved = await this.resolver.resolve().catch(() => null);
+    return resolved !== null && !isOwnNetwork(resolved.config.url);
+  }
+  /** Ging die letzte Anfrage nach draußen? Danach richtet sich, was die Werkzeuge lesen. */
+  private askedForeign = false;
+  /** Der laufende Lauf trägt Inhalt aus einer gesperrten Notiz: Er geht nicht mehr nach draußen. */
+  private runDraws = false;
+  /** Schöpft, was der laufende Lauf bisher trägt, nach heutigem Stand aus einer gesperrten Notiz? `null` außerhalb eines Laufs. */
+  private runCarries: (() => boolean) | null = null;
 
   /** Die Freigabe jedes Schreibens, einmal gebaut (die Prüfung merkt sich die Entscheidungen zum selben Vorschlag). */
   private confirmCache: ConfirmWritePort | null = null;
@@ -2044,17 +2128,21 @@ export class KodaApp {
   /** Die Werkzeuge, wie `ask()` sie baut. Oeffentlich, weil der GUI-Smoke `edit_active_note`
    *  ueber DENSELBEN Weg ruft (Pruefpunkt 23) — ein zweiter Aufbau waere eine zweite Wahrheit. */
   buildTools(opts: { outsideChat?: boolean } = {}): VaultTools {
+    // Nur im Gespräch: Ging die Anfrage nach draußen, sehen die Werkzeuge gesperrte Ordner nicht.
+    const gate = (path: string): boolean => opts.outsideChat !== true && this.askedForeign && this.withheld(path);
+    const open = (path: string): void => { if (gate(path)) throw new Error(`gesperrt: ${path}`); };
     const vaultPort: VaultPort = {
-      listMarkdownPaths: () => this.app.vault.getMarkdownFiles().map((f) => f.path),
-      listFolderPaths: () => this.app.vault.getAllFolders().map((f) => f.path),
-      listOtherReadablePaths: () => this.app.vault.getFiles().filter((f) => f.extension === "base" || f.extension === "canvas").map((f) => f.path),
+      listMarkdownPaths: () => this.app.vault.getMarkdownFiles().map((f) => f.path).filter((p) => !gate(p)),
+      listFolderPaths: () => this.app.vault.getAllFolders().map((f) => f.path).filter((p) => !gate(p)),
+      listOtherReadablePaths: () => this.app.vault.getFiles().filter((f) => f.extension === "base" || f.extension === "canvas").map((f) => f.path).filter((p) => !gate(p)),
       read: async (p) => {
+        open(p);
         const f = this.app.vault.getFileByPath(p);
         if (f === null) throw new Error(`nicht gefunden: ${p}`);
         return this.app.vault.cachedRead(f);
       },
       // Der Stand, den die Prüfung zeigt und über den geschrieben wird: im Quell-Editor offen gilt der Editorstand (Kit `readNoteText`, dieselbe Quelle wie `swapNote`).
-      readCurrent: (p) => readNoteText(obsidianWritePorts(this.app), p),
+      readCurrent: async (p) => { open(p); return readNoteText(obsidianWritePorts(this.app), p); },
       exists: async (p) => this.app.vault.getFileByPath(p) !== null,
       create: (p, c) => this.createExclusive(p, c),
       append: (p, c) => appendToNote(this.app, p, c),
@@ -2067,7 +2155,7 @@ export class KodaApp {
        *  die, die der Nutzer sieht. `getFileCache` ist synchron und ohne Dateizugriff. */
       frontmatterOf: (p) => {
         const f = this.app.vault.getFileByPath(p);
-        return f === null ? null : this.app.metadataCache.getFileCache(f)?.frontmatter ?? null;
+        return f === null || gate(p) ? null : this.app.metadataCache.getFileCache(f)?.frontmatter ?? null;
       },
       /** `fileManager.renameFile`, NICHT `vault.rename` — nur ersteres zieht die Wikilinks
        *  der verweisenden Notizen nach. `vault.rename` verschiebt die Datei und laesst
@@ -2130,8 +2218,8 @@ export class KodaApp {
       allowed: () => new Set(this.currentToolNames()),
       workspace: {
         // Auch auf Nachfrage des Modells: Abgewähltes nennt Koda nicht, und die Umgebung des Cursors ist Text der vorderen Notiz.
-        snapshot: () => applySelection(readWorkspace(this.app, VIEW_TYPE_KODA), this.offForModel()),
-        linesAround: (r) => { const front = readWorkspace(this.app, VIEW_TYPE_KODA).active; const off = this.offForModel(); return front !== null && (off.has(itemKey("active", front.path)) || (front.selection !== "" && off.has(itemKey("selection", front.path)))) ? null : linesAround(this.app, r); },
+        snapshot: () => withoutWithheld(applySelection(readWorkspace(this.app, VIEW_TYPE_KODA), this.offForModel()), gate),
+        linesAround: (r) => { const front = readWorkspace(this.app, VIEW_TYPE_KODA).active; const off = this.offForModel(); return front !== null && (gate(front.path) || off.has(itemKey("active", front.path)) || (front.selection !== "" && off.has(itemKey("selection", front.path)))) ? null : linesAround(this.app, r); },
       },
       editor: { ...editorPort(this.app), secure: (p) => secureEditorWrite(this.app, this.manifest.id, p, () => this.settings.kodaFolder) },
       openNote: async (linktext) => {
@@ -2139,6 +2227,9 @@ export class KodaApp {
         if (!r.ok) throw new Error(r.reason === "failed" ? r.message : `Notiz nicht gefunden: "${linktext}"`);
       },
       lang: () => this.promptLang(),
+      withheld: gate,
+      withheldIn: (text) => opts.outsideChat !== true && this.askedForeign && (this.vaultPathsIn(text).some(this.withheld) || namesFolder(text, this.settings.localOnlyFolders)),
+      notesNamed: (name) => (this.settings.localOnlyFolders.length === 0 ? [] : this.app.vault.getMarkdownFiles().filter((f) => f.basename.toLowerCase() === name.toLowerCase()).map((f) => f.path)),
       contextFrontmatterChars: () => this.settings.contextFrontmatterChars,
       // Anbieter-Werkzeuge: Route aus derselben Menge wie die gesendete Liste, API frisch aus
       // dem Register — ein zwischenzeitlich deaktiviertes Plugin ergibt null, der Runner
@@ -2669,7 +2760,22 @@ export class KodaApp {
         this.notSent = this.lastNotice;
         return;
       }
-      const ctx = await this.checkedContext(built, question, choices);
+      let ctx = await this.checkedContext(built, question, choices);
+      this.askedForeign = false;
+      this.runDraws = false;
+      this.runCarries = null;
+      let outside: boolean | null = null;
+      const goesOutside = async (): Promise<boolean> => (outside ??= await this.foreignTarget());
+      const left = contextNotes(ctx ?? undefined).filter(this.withheld);
+      if (left.length > 0 && await goesOutside()) ctx = await this.currentContext(question, choices, this.withheld);
+      // Übergebener Text IST die Frage: Stammt er aus gesperrten oder ungenannten Notizen, geht sie nicht hinaus und kommt zurück in die Eingabe.
+      const handed = draftParts(asked), folders = this.settings.localOnlyFolders;
+      if (folders.length > 0 && handed.some((p) => p.paths === null || p.paths.some(this.withheld)) && await goesOutside()) {
+        if (this.closed) return;
+        this.giveBack(asked, sent, view, t("blocked.left", t("blocked.handoff")));
+        this.notSent = this.lastNotice;
+        return;
+      }
       // Nur die Frage, die den überarbeiteten Pfad nennt, darf dessen offene Marken ersetzen; jede andere verwirft die Vormerkung. Eine, die erst nach dem Senden kam, wartet weiter.
       this.revising = revision !== null && question.includes(revision) ? revision : null;
       if (this.pendingRevision === revision) this.pendingRevision = null;
@@ -2719,18 +2825,36 @@ export class KodaApp {
       const s = this.settings;
       const { text: memory, path: memoryPath } = await this.readMemory();
       const { selection, failed, promptNotes } = await this.readSkills();
+      // Gesperrte Ordner: Geht der Lauf nach draußen, bleiben ihre Notizen aus Verlauf und System-Prompt; bleibt er im Netz, merkt er sich, dass er sie trägt.
+      const at = this.chatLog.indexOf(userMsg), earlier = this.chatLog.slice(0, at);
+      const historyDraws = this.drawsOnWithheld(earlier);
+      const promptDraws = [...promptNotes, ...(memory.trim() === "" ? [] : [memoryPath])].some(this.withheld);
+      const filtered = (historyDraws || promptDraws || left.length > 0) && await goesOutside();
+      const held = filtered ? sendableLog(earlier, folders, (turn) => this.drawsOnWithheld(turn)) : null;
+      const history = held === null ? this.chatLog : [...held.log, ...this.chatLog.slice(at)];
+      this.runDraws = !filtered && (historyDraws || promptDraws || this.drawsOnWithheld([userMsg]));
+      if (filtered) {
+        const omitted = [...new Set(left), ...(held!.dropped > 0 ? [t("blocked.turns", held!.dropped)] : []), ...(promptDraws ? [t("blocked.prompt")] : [])];
+        if (omitted.length > 0) this.lastNotice = { text: t("blocked.left", omitted.join(", ")), kind: "neutral" };
+        this.renderNotices();
+      }
       // Der Ordner-Ausschluss des Lab kennt nur Pfade: auch die Notizen zählen, deren Text im System-Prompt steht (Skills samt Beschreibung, Rolle, Gedächtnis). Ein eigenes Feld, nicht `touched`:
       // Beim nicht strengen Ausschluss gäbe die fast immer beteiligte Gedächtnis-Notiz sonst ein Gespräch über eine private Notiz zur Aufzeichnung frei.
-      const inPrompt = [...new Set([...promptNotes, ...(memory.trim() === "" ? [] : [memoryPath])])];
+      const inPrompt = filtered && promptDraws ? [] : [...new Set([...promptNotes, ...(memory.trim() === "" ? [] : [memoryPath])])];
+      const carried = [...history];
+      this.runCarries = () => this.drawsOnWithheld(carried) || (folders.length > 0 && inPrompt.some(this.withheld));
       // Dazu die aus dem System-Prompt früherer Fragen: Ihre Antworten stehen im Verlauf, der mitgeht.
       const promptPaths = [...new Set([...this.chatLog.flatMap(storedPromptPaths), ...inPrompt])];
-      const withPrompt = (entry: LogEntry, nth: number): LogEntry => (nth > 0 || inPrompt.length === 0 ? entry : ({ ...entry, promptPaths: inPrompt } as unknown as LogEntry));
+      // `without` am selben Eintrag: Dieser Lauf ging ohne die Ordner hinaus, seine Antworten dürfen später wieder mit.
+      const marks = { ...(inPrompt.length === 0 ? {} : { promptPaths: inPrompt }), ...(filtered ? { without: [...folders] } : {}) };
+      const withPrompt = (entry: LogEntry, nth: number): LogEntry => (nth > 0 || Object.keys(marks).length === 0 ? entry : { ...entry, ...marks });
       this.skillNotice = this.skillStatusText(selection, failed);
       const lang = this.promptLang();
       const system: ChatMessage = {
         role: "system",
         content: buildSystemPrompt({
-          lang, memory, kodaFolder: s.kodaFolder, skills: selection, ...this.roleOption(),
+          lang, kodaFolder: s.kodaFolder,
+          ...(filtered && promptDraws ? { memory: "", skills: { ...selection, loaded: [], descriptionOnly: [] } } : { memory, skills: selection, ...this.roleOption() }),
           rulesOverride: s.systemPromptOverride, now: realClock.now(),
         }),
       };
@@ -2853,7 +2977,7 @@ export class KodaApp {
       let failure: string | null = null;
 
       let reply: Extract<LlmResult, { ok: true }> | null = null;
-      const toolPaths: (string[] | undefined)[] = [];   // je Werkzeug-Ergebnis in der Reihenfolge des Laufs
+      const traces: object[] = [];   // Spur je Werkzeug-Ergebnis in der Reihenfolge des Laufs: Trefferpfade, gesperrte Notizen, Absage
       let answers = 0;   // schon vorgemerkte Antworten dieses Laufs
       let degraded = false;
       const assistantEntry = (first: { id: string; name: string; arguments: string }): LogEntry => ({
@@ -2885,7 +3009,7 @@ export class KodaApp {
             ocrFallback: async (path: string) => textResult({ describe: readDescribeApi(this.app), ocr: readOcrApi(this.app) }, path, "vision-failed"),
           }),
         },
-        [system, ...this.chatLog],
+        [system, ...history],
         (tok) => { this.liveText += tok; for (const v of this.views()) { v.activity({ kind: "token" }); v.streamToken(tok); } },
         (r) => { this.liveReasoning += r; for (const v of this.views()) { v.activity({ kind: "reasoning" }); v.streamReasoning(r); } },
         (e) => {
@@ -2895,15 +3019,20 @@ export class KodaApp {
             reply = null;
           }
           if (e.kind === "tool-end") {
-            const paths = (e.outcome as TracedOutcome).paths;
-            toolPaths.push(paths);
+            const { paths, dataPaths } = e.outcome as TracedOutcome;
+            const trace = { ...(paths !== undefined ? { paths } : {}), ...(dataPaths !== undefined ? { dataPaths } : {}), ...(isRefused(e.outcome) ? { refused: true } : {}) };
+            traces.push(trace);
             if (paths !== undefined) complete.set(e.call.id, paths);
             else if (e.outcome.ok && notesTouchedBy(e.call.name, e.call.arguments, s.kodaFolder) === null) mentioned.set(e.call.id, this.vaultPathsIn(e.outcome.content));
-            record({
+            const result = {
               role: "tool", toolCallId: e.call.id, content: e.outcome.ok ? e.outcome.content : `ERROR: ${e.outcome.error}`,
               ...(e.outcome.ok && e.outcome.images !== undefined && e.outcome.images.length > 0 ? { images: e.outcome.images } : {}),
-              ...(paths !== undefined ? { paths } : {}),
-            });
+              ...trace,
+            } satisfies LogEntry;
+            carried.push({ role: "assistant", content: "", toolCalls: [e.call] }, result);
+            // Im eigenen Netz gelesen: Von hier an geht dieser Lauf nicht mehr nach draußen.
+            if (this.drawsOnWithheld([{ role: "assistant", content: "", toolCalls: [e.call] }, result])) this.runDraws = true;
+            record(result);
           }
           if (e.kind === "tool-call-head") for (const v of this.views()) v.activity({ kind: "tool-call-head", name: e.name });
           if (e.kind === "tool-start") for (const v of this.views()) {
@@ -2954,8 +3083,7 @@ export class KodaApp {
       // `saveThinking` aus: das Denken verschwindet mit dem Antwortende (Anzeige-Feld, nie am Draht).
       let nth = 0, answer = 0;
       const toStore = appended.map((e): LogEntry => {
-        const paths = "role" in e && e.role === "tool" ? toolPaths[nth++] : undefined;
-        const withPaths = paths === undefined ? e : ({ ...e, paths } as unknown as LogEntry);
+        const withPaths = "role" in e && e.role === "tool" ? ({ ...e, ...traces[nth++] } as LogEntry) : e;
         const marked = (kept: LogEntry): LogEntry => ("role" in kept && kept.role === "assistant" ? withPrompt(kept, answer++) : kept);
         if (s.saveThinking || !("thinking" in withPaths)) return marked(withPaths);
         const { thinking: _gone, ...rest } = withPaths;
@@ -2977,6 +3105,7 @@ export class KodaApp {
       else if (!this.closed) await this.recordFailure(t("err.generic", message));
     } finally {
       flushLab();
+      this.runCarries = null;
       this.busy = false;
       this.sending = null;
       this.liveText = ""; this.liveReasoning = "";

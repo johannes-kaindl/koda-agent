@@ -1,4 +1,4 @@
-/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.175.0, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Koda — styles. Kopie der Kit-Konstante KODA_AGENT_CSS (obsidian-kit 0.176.0, src/apps/koda-agent/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 .setting-item .dropdown.is-measuring {
   left: -10000px;
   top: 0;

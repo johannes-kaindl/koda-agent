@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/abilities/base-ref.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/core/abilities/base-ref.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* `base:` einer Arbeit (Spec § 10): `"<Pfad>.base#<Ansicht>"`. Die genannte Ansicht muss in der .base schon
  * vom Typ „Koda-Kontext“ sein; schreibt Koda eine Base mit so einer Ansicht, fragt `write_note` immer. Pure: die
  * .base liest der Adapter und reicht das geparste YAML herein. */

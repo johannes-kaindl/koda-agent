@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Deklarative Settings (Floor 1.15.1): `getSettingDefinitions()` ist die einzige Definition,
 // der Host zeichnet sie, nur so erscheinen die Settings in der Settings-Suche. Neu gezeichnet
 // wird mit `update()`; eine eigene `display()`-Methode gibt es nicht.
@@ -16,6 +16,7 @@
 // Merksatz fuer den naechsten Sonderweg: eine Ausnahme verfaellt nicht mit ihrem Grund.
 // Wer eine deklariert, nennt die Bedingung, unter der sie endet (UI-STANDARD §1a).
 
+import { isInFolder } from "../../../kit/folder-scope";
 import { adoptProfileSettingName, applyAdoptProfileSetting, canAdoptProfile, type AdoptProfileOptions } from "../../../kit-obsidian/adopt-profile";
 import {
   Notice,
@@ -153,6 +154,13 @@ export class KodaSettingsTab extends PluginSettingTab {
   }
 
   /** Die Bereiche der Seite (Einstellungs-Angleichung Runde 2): Fachbereiche zuerst, dann fest Ablage · Darstellung · Verbindung · Erweitert. 37 Zeilen, also je Bereich eine Unterseite. */
+  /** Ein Eintrag der gesperrten Ordner, der nichts zurückhält: leer, mit `..`, vertippt oder außerhalb von Obsidian umbenannt. */
+  localOnlyProblem(entry: string): string | null {
+    const parts = entry.split("/");
+    if (parts.every((part) => part === "" || part === ".") || parts.includes("..")) return t("settings.localOnly.invalid");
+    return this.app.vault.getAllFolders().some((f) => isInFolder(f.path, entry, { self: true, ignoreCase: true })) ? null : t("settings.localOnly.missing");
+  }
+
   private areas(): SettingsArea[] {
     return [
       {
@@ -190,6 +198,14 @@ export class KodaSettingsTab extends PluginSettingTab {
           }),
         ],
       },
+      lineListSettingDefinition({
+        name: t("settings.localOnly"),
+        desc: t("settings.localOnly.desc"),
+        lang: lang(),
+        value: () => this.koda.settings.localOnlyFolders.join("\n"),
+        validate: (entry) => this.localOnlyProblem(entry),
+        onChange: async (_text, entries) => { await this.setControlValue("localOnlyFolders", entries); },
+      }),
       {
         name: t("settings.rounds"),
         desc: t("settings.rounds.desc"),

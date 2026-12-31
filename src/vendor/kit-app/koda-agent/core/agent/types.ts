@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/agent/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/core/agent/types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isTurnEditRecord, type TurnEditRecord } from "../../../../kit/agent-compaction";
 import type { SessionState } from "../abilities/types";
 import type { ToolOutcome } from "../../../../kit/agent-loop";
@@ -58,4 +58,8 @@ export function toWireMessages(msgs: ChatMessage[], imageUrls?: ReadonlyMap<stri
 
 /** Ein Werkzeug-Ergebnis mit den Notizen, aus denen es schöpft. `paths` steht nur an eigenen Werkzeugen, deren Treffer VOLLSTÄNDIG bekannt sind (Suche, Liste, Arbeitsplatz);
  *  daran erkennt der Ordner-Ausschluss des LLM Lab, was gemeldet werden darf. */
-export type TracedOutcome = ToolOutcome & { paths?: string[] };
+export type TracedOutcome = ToolOutcome & {
+  paths?: string[];
+  /** Fremde Werkzeuge: die Notizen aus Argumenten und Daten. Nicht vollständig, zählt nur für die gesperrten Ordner. */
+  dataPaths?: string[];
+};

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/obsidian/mode-select.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/obsidian/mode-select.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ContextMode } from "../core/context/types";
 import { modeOptions } from "../core/context/labels";
 

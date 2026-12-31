@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.175.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { AGENT_LIBRARY_DEFAULT_FOLDER } from "../../../kit/agent-library";
 import {
   validateSettings,
@@ -192,6 +192,8 @@ export interface KodaSettings {
   writeGrantVault: boolean;
   /** Dasselbe je Ordner samt Unterordnern. */
   writeGrantFolders: string[];
+  /** Ordner, deren Notizen nur an Endpunkte auf diesem Gerät oder im eigenen Netz gehen. */
+  localOnlyFolders: string[];
 }
 
 export const DEFAULT_SETTINGS: KodaSettings = {
@@ -240,6 +242,7 @@ export const DEFAULT_SETTINGS: KodaSettings = {
   toolDescriptions: {},
   writeGrantVault: false,
   writeGrantFolders: [],
+  localOnlyFolders: [],
 };
 
 /** Liste von Strings — Nicht-Strings fliegen raus, die Schluesselmenge bleibt offen.
@@ -309,6 +312,7 @@ const SCHEMA: SettingsSchema<KodaSettings> = {
   toolsDisabled: stringArray,
   toolDescriptions: stringRecord,
   writeGrantFolders: stringArray,
+  localOnlyFolders: stringArray,
 };
 
 /** Gueltiger Settings-Stand aus einer ungepruften `data.json`. Geschlossene Welt: das

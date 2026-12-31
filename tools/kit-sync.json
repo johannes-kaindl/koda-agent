@@ -1,7 +1,7 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.175.0"
+      "ref": "0.176.0"
     },
     "code-kit": {
       "ref": "0.153.0"
@@ -61,7 +61,8 @@
         "quiet-places",
         "round-model",
         "shared-passages",
-        "strict-text"
+        "strict-text",
+        "withheld-folders"
       ],
       "rewrite": [
         [
@@ -71,6 +72,10 @@
         [
           "../vendor/code-kit/web/",
           "./"
+        ],
+        [
+          "../obsidian/",
+          "../kit-obsidian/"
         ]
       ]
     },
