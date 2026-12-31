@@ -355,7 +355,7 @@ A task is a note in `<Koda folder>/Arbeiten/`; see [Work in tasks](tasks.md). A 
 
 **Fix:** Choose another name, or pick the existing task and use **Save**.
 
-### "Skill "…" ist abgeschaltet (in diesem Gespraech oder in der gewaehlten Arbeit). Verfuegbar: …"
+### "Skill "…" ist abgeschaltet (in diesem Gespraech oder im gewaehlten Arbeitsprofil). Verfuegbar: …"
 
 **Cause:** The model asked for a skill with `load_skill` that is switched off in this conversation or by the picked task. Koda's tool messages are German; the list after "Verfuegbar" names the skills that are on.
 
