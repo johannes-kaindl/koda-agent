@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- A list of folders that stay in your network (setting, empty by default). Notes from them are only sent to endpoints on this device or in your own network; for any other endpoint Koda leaves them out of the context, the history and the tools, and says what it left out. Text recognition, image description and the search of other plugins do not follow this list.
+- The list also follows renamed folders (old and new name stay listed), covers notes named by tools of other plugins (in their arguments, data or error texts) and is checked again before every request of a run. The setting marks a folder that does not exist.
+
+### Changed
+
+- The German interface calls a saved profile „Arbeitsprofil“ instead of „Arbeit“ (tab, commands, settings, messages). The frontmatter key `koda: arbeit` and the folder `Arbeiten/` are unchanged; English keeps “task”.
+
+### Fixed
+
+- Context choices in past chats follow renames made before a restart (the last 500 renames are kept).
+- Images, PDF, HTML and other files without text go into the context as their path with a short hint, not as raw bytes, and no longer use up the places for linked notes. Plain text such as `.tex`, `.org`, `.log`, `.xml` and source code still goes in as text; only image formats `read_image` accepts point to it.
+- A newly saved profile is selected and found right away, instead of being reported as not found.
+
 ## [0.52.0] — 2026-12-30
 
 ### Changed
