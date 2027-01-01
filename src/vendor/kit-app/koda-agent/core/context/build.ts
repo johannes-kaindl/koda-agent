@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.177.0, src/apps/koda-agent/core/context/build.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /* Die einzige Stelle, an der ein Volltext-Block entsteht. Pure — alles Aeussere kommt
  * ueber Ports herein.
  *
@@ -26,8 +26,6 @@ export interface BuildOptions {
   lang: "de" | "en";
   /** vault-rag-Ergebnis (`fetchSemanticHits`). Fehlt es, verhaelt sich der Bau wie in Etappe 2. */
   hits?: SemanticHits;
-  /** Gesperrte Notizen: nicht gelesen, nicht genannt. */
-  withheld?: (path: string) => boolean;
   /** Uebernommene Bases (Etappe 3b). */
   bases?: readonly BaseSnapshot[];
 }
@@ -72,7 +70,7 @@ export async function buildFullContext(opts: BuildOptions): Promise<ContextAttac
     linkDepth: opts.linkDepth, manual: opts.manual,
     semantic: hits.kind === "ok" ? hits.paths : [],
     basePaths: basePaths(bases),
-  }).filter((c) => !opts.off.has(itemKey(c.source, c.path)) && opts.withheld?.(c.path) !== true);
+  }).filter((c) => !opts.off.has(itemKey(c.source, c.path)));
   // Nur der Vault-Modus meldet einen Fehlschlag: dort IST die Suche der Modus. Im Modus Notiz
   // sind die Nachbarn eine Zugabe und fehlen still (Etappe-3-Zuschnitt Punkt 4).
   const notice = opts.mode === "vault" && hits.kind === "failed" ? semanticNotice(hits.reason, opts.lang) : undefined;

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.177.0, src/apps/koda-agent/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { defineStrings } from "../../kit/i18n";
 import { EXPLAIN_TEXTS } from "../../kit/explain-texts";
 
@@ -238,15 +238,6 @@ export const KODA_AGENT_STRINGS_EN: Record<string, string> = {
   "settings.grants": "Write permissions",
   "settings.grants.vault": "Whole vault",
   "settings.grants.vault.desc": "Koda creates, replaces and moves files anywhere without asking, also without a preview. It still asks before deleting and before changing files that steer Koda. Applies to this vault only.",
-  "settings.localOnly": "Folders that stay in your network",
-  "settings.localOnly.desc": "One folder per line, subfolders included, for example health, work or finance. Koda sends notes from them only to endpoints on this device or in your own network, and says what it left out. Text recognition, image description and the search of other plugins do not follow this list, and a tool of another plugin is held back only if it names the note it read. What Koda writes from such a note into Memory.md or another note is no longer held back. An address on this device or in your network counts as your own even if it forwards to a cloud model.",
-  "settings.localOnly.invalid": "holds nothing back. Name a folder.",
-  "settings.localOnly.missing": "There is no such folder.",
-  "blocked.left": "Not sent to this endpoint (outside your network): {0}",
-  "blocked.turns": "earlier questions with their answers ({0})",
-  "blocked.prompt": "memory, skills and role",
-  "blocked.handoff": "the handed-over text, it may come from such a folder. Delete it or switch to an endpoint in your network",
-  "blocked.stop": "Stopped: this run has read notes from a folder that stays in your network, and the endpoint is outside of it. Send the question again to continue without them.",
   "settings.grants.folders": "Allowed folders",
   "settings.grants.folders.desc": "One folder per line, subfolders included. Koda creates, replaces and moves files there without asking. It still asks before deleting.",
   "settings.grants.folders.invalid": "grants nothing. Name a folder; for everything there is the “Whole vault” switch.",
@@ -709,15 +700,6 @@ export const KODA_AGENT_STRINGS_DE: Record<string, string> = {
   "settings.grants": "Schreibfreigaben",
   "settings.grants.vault": "Ganzer Vault",
   "settings.grants.vault.desc": "Koda legt überall Dateien an, ersetzt und verschiebt sie ohne Rückfrage, auch ohne Vorschau. Vor dem Löschen und vor Änderungen an Dateien, die Koda steuern, fragt es weiter. Gilt nur für diesen Vault.",
-  "settings.localOnly": "Ordner, die im eigenen Netz bleiben",
-  "settings.localOnly.desc": "Ein Ordner je Zeile, samt Unterordnern, zum Beispiel Gesundheit, Arbeit oder Finanzen. Notizen daraus schickt Koda nur an Endpunkte auf diesem Gerät oder in deinem eigenen Netz und sagt, was dabei wegbleibt. Texterkennung, Bildbeschreibung und die Suche anderer Plugins richten sich nicht nach dieser Liste, und ein Werkzeug eines anderen Plugins hält Koda nur zurück, wenn es die gelesene Notiz nennt. Was Koda aus so einer Notiz in Memory.md oder eine andere Notiz schreibt, ist dort nicht mehr gesperrt. Eine Adresse auf diesem Gerät oder in deinem Netz gilt als eigene, auch wenn sie an ein Cloud-Modell weiterleitet.",
-  "settings.localOnly.invalid": "hält nichts zurück. Nenne einen Ordner.",
-  "settings.localOnly.missing": "Diesen Ordner gibt es nicht.",
-  "blocked.left": "Nicht an diesen Endpunkt geschickt (außerhalb deines Netzes): {0}",
-  "blocked.turns": "frühere Fragen samt Antworten ({0})",
-  "blocked.prompt": "Gedächtnis, Skills und Rolle",
-  "blocked.handoff": "den übergebenen Text, er kann aus so einem Ordner stammen. Lösche ihn oder wähle einen Endpunkt in deinem Netz",
-  "blocked.stop": "Angehalten: Dieser Lauf hat Notizen aus einem Ordner gelesen, der im eigenen Netz bleibt, und der Endpunkt liegt außerhalb. Sende die Frage erneut, dann geht es ohne sie weiter.",
   "settings.grants.folders": "Freigegebene Ordner",
   "settings.grants.folders.desc": "Ein Ordner je Zeile, samt Unterordnern. Koda legt dort Dateien an, ersetzt und verschiebt sie ohne Rückfrage. Vor dem Löschen fragt es weiter.",
   "settings.grants.folders.invalid": "gibt nichts frei. Nenne einen Ordner, für alles gibt es den Schalter „Ganzer Vault“.",

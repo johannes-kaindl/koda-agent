@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.176.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.177.0, src/apps/koda-agent/obsidian/vault-tools.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { parseYaml } from "obsidian";
 import { markedPath } from "../../../kit/marked-path";
 import { stringOr } from "../../../kit/read-value";
@@ -242,9 +242,6 @@ function normalizeNewText(text: string, old: string): string {
     .join("");
 }
 
-/** Die Absage, wenn ein Aufruf in einen gesperrten Ordner greift. `refused`: Er hat nichts gelesen und zählt im Verlauf nicht. */
-const REFUSED = { ok: false as const, error: "Gesperrt: Notizen aus diesem Ordner gehen nicht an diesen Endpunkt. Arbeite ohne sie weiter.", refused: true, paths: [] as string[] };
-
 export class VaultTools implements ToolRunner {
   constructor(
     private readonly vault: VaultPort,
@@ -328,12 +325,6 @@ export class VaultTools implements ToolRunner {
       /** Ordner, die der Nutzer in diesem Gespräch zum Anlegen und Anhängen freigegeben hat; fehlt → jede Notiz wird einzeln bestätigt. */
       folderGrants?: FolderGrants;
       /** Je in diesem Gespräch gelesener Notiz der Stand beim Lesen: ein Ersetzen über einen älteren Stand hält an. */
-      /** Gesperrte Ordner, solange die Anfrage nach draußen ging: dieser Pfad bleibt zu. */
-      withheld?: (path: string) => boolean;
-      /** Nennt das Ergebnis eines fremden Werkzeugs eine gesperrte Notiz? */
-      withheldIn?: (text: string) => boolean;
-      /** Die Notizen dieses Namens: Fremde Werkzeuge nehmen auch einen Namen ohne Pfad. */
-      notesNamed?: (name: string) => string[];
       seen?: Map<string, string>;
       /** Markierungen, die das Modell im Gespräch bekommen hat (`selectionKey`); nur sie ersetzt eine Freigabe ohne Fenster. */
       shownSelections?: Set<string>;
@@ -364,8 +355,7 @@ export class VaultTools implements ToolRunner {
       call = v.value;
     }
     const r = await callProviderTool(api, name, call, { lang, confirm: this.opts.confirmProvider });
-    const paths = this.notesIn([args, (r as { data?: unknown } | null)?.data]);
-    return { ...outcomeFromProvider(r), ...(paths.length > 0 ? { dataPaths: paths } : {}) };
+    return outcomeFromProvider(r);
   }
 
   /** Das Schema des Werkzeugs, frisch beim Anbieter gelesen; `null`, wenn er es nicht (mehr) nennt oder wirft. */
@@ -389,37 +379,9 @@ export class VaultTools implements ToolRunner {
   async run(name: string, args: unknown): Promise<ToolOutcome> {
     const a = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;
     const provided = (this.opts.provider?.(name) ?? null) !== null;
-    if (this.touchesWithheld(name, a, provided)) return { ...REFUSED };
-    const outcome: ToolOutcome & { dataPaths?: string[] } = await this.dispatch(name, a);
-    if (provided && (this.opts.withheldIn?.(outcome.ok ? outcome.content : outcome.error) === true || outcome.dataPaths?.some((p) => this.opts.withheld?.(p) === true) === true)) return { ...REFUSED };
+    const outcome = await this.dispatch(name, a);
     if (outcome.ok && (provided || this.readsForeign(name, a))) this.foreignRead = true;
     return outcome;
-  }
-
-  /** Nennen die Argumente eine gesperrte Notiz? Bei fremden Werkzeugen zählt jeder Text, der so aussieht. */
-  private touchesWithheld(name: string, a: Record<string, unknown>, provided: boolean): boolean {
-    const gate = this.opts.withheld;
-    if (gate === undefined) return false;
-    const paths: unknown[] = provided ? this.notesIn(a)
-      : name === "write_skill" || name === "load_skill" ? []
-      : [a.path, a.source_path, a.destination_path, a.folder, ...(Array.isArray(a.notes) ? a.notes.map((n) => (n as { path?: unknown } | null)?.path) : [])];
-    return paths.some((p) => typeof p === "string" && p.trim() !== "" && gate(p.trim().replace(/^\.?\/+/, "")));
-  }
-
-  /** Die Notizen, die Argumente oder Daten eines fremden Werkzeugs nennen, in Listen und Unterobjekten: was wie ein Pfad aussieht, sonst jede Notiz dieses Namens. */
-  private notesIn(value: unknown): string[] {
-    const out = new Set<string>();
-    const walk = (v: unknown, depth: number): void => {
-      if (depth > 6) return;
-      if (typeof v === "string") {
-        const text = v.trim();
-        if (text === "" || text.length > 500) return;
-        if (/\/|\.md$/i.test(text)) out.add(text.replace(/^\.?\/+/, ""));
-        else for (const path of this.opts.notesNamed?.(text) ?? []) out.add(path);
-      } else if (typeof v === "object" && v !== null) for (const child of Object.values(v)) walk(child, depth + 1);
-    };
-    walk(value, 0);
-    return [...out];
   }
 
   /** Liefert ein gelungener Aufruf dieses eigenen Werkzeugs Inhalt, den Koda nicht selbst geschrieben hat? Ordnerlisten ohne Felder
@@ -601,8 +563,7 @@ export class VaultTools implements ToolRunner {
     // Ein Fehler der Fremd-API darf die Volltextsuche NIE mitreissen: sie ist der
     // verlaessliche Teil der Antwort.
     const api = this.opts.retrieval?.() ?? null;
-    const found = api === null ? null : await api.search(query, { k: cap }).catch(() => null);
-    const semantic = found?.ok === true && this.opts.withheld !== undefined ? { ...found, hits: found.hits.filter((h) => !this.opts.withheld!(h.path)) } : found;
+    const semantic = api === null ? null : await api.search(query, { k: cap }).catch(() => null);
 
     const paths = [...hits.map((h) => h.path), ...(semantic?.ok === true ? semantic.hits.map((h) => h.path) : [])];
     const outcome: TracedOutcome = { ok: true, content: formatSearchResult(hits, semantic), paths };

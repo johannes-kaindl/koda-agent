@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.176.0, src/pure/three-way-record.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.177.0, src/pure/three-way-record.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Drei-Wege-Zusammenführen zweier Stände eines JSON-Objekts (etwa `data.json`), die beide aus `base` hervorgingen, je oberstem Feld: Ein hier geändertes Feld bleibt, alles andere kommt aus `external`; ein hier entferntes Feld fällt weg.
  *  Listen, die in `keyedLists` stehen, werden je Eintrag zusammengeführt: eigene Änderungen (neu, ersetzt, gelöscht) werden auf die fremde Liste übertragen, eigene stehen vorn. Haben beide Seiten unter demselben Schlüssel verschieden
  *  Neues oder Geändertes, bleiben beide; den fremden Eintrag benennt `rename` um (`n` zählt ab 2, bis der Schlüssel frei ist, also muss `rename` ihn mit `n` ändern). Ohne `rename` bleibt nur der eigene. Gleiche Schlüssel innerhalb eines Stands fallen nicht zusammen.

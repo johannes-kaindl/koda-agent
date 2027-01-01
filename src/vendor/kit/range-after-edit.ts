@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.176.0, src/pure/range-after-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.177.0, src/pure/range-after-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Where does a marked stretch of a text lie after somebody edited the text?
  *
  *  An input field reports only its new value. One edit changes one place: What stands before and after it is the same in both values, so the place follows from the two texts alone, without a selection or an editor. */
