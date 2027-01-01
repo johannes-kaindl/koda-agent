@@ -64,7 +64,7 @@ async function load(stored: unknown): Promise<any> {
 function expectedAfterUpdate(): Record<string, unknown> {
   const { openOnStartup, language: _language, ...rest } = STORED_0_44_1;
   // `settingsLayout`, `libraryFolder`, `role` und `thinkingByModel` kamen in Welle 50 dazu, die Schreibfreigaben danach; ein älterer Bestand bekommt die Vorgaben.
-  return { ...rest, openSidebarOnStartup: openOnStartup, settingsLayout: "jump", libraryFolder: "AI", role: "", thinkingByModel: {}, writeGrantVault: false, writeGrantFolders: [], localOnlyFolders: [] };
+  return { ...rest, openSidebarOnStartup: openOnStartup, settingsLayout: "jump", libraryFolder: "AI", role: "", thinkingByModel: {}, writeGrantVault: false, writeGrantFolders: [] };
 }
 
 describe("Update von 0.44.1: data.json", () => {

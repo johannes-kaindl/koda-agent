@@ -4,14 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Added
-
-- A list of folders that stay in your network (setting, empty by default). Notes from them are only sent to endpoints on this device or in your own network; for any other endpoint Koda leaves them out of the context, the history and the tools, and says what it left out. Text recognition, image description and the search of other plugins do not follow this list.
-- The list also follows renamed folders (old and new name stay listed), covers notes named by tools of other plugins (in their arguments, data or error texts) and is checked again before every request of a run. The setting marks a folder that does not exist.
-
 ### Changed
 
 - The German interface calls a saved profile „Arbeitsprofil“ instead of „Arbeit“ (tab, commands, settings, messages). The frontmatter key `koda: arbeit` and the folder `Arbeiten/` are unchanged; English keeps “task”.
+- The README states the limit for sensitive data: Koda sends what a request needs to the endpoint you choose, so set up no cloud endpoints in a vault that holds such data. Where you need one, [Pseudonymizer](https://github.com/johannes-kaindl/pseudonymizer) can help.
 
 ### Fixed
 

@@ -34,6 +34,7 @@ Ask for a checklist, read the dialog, press **Write**. Recorded with a local mod
 
 - **Obsidian 1.16.2** or newer, desktop or mobile.
 - **An OpenAI-compatible chat endpoint with a tool-calling model**: a local server (LM Studio, Ollama, …) or a hosted provider with an API key. Models without native tool calling work through a text fallback, less reliably.
+- **Sensitive data:** the limit is the vault. Koda sends what a request needs to the endpoint you choose, so set up no cloud endpoints in a vault that holds sensitive data. Where you need one, [Pseudonymizer](https://github.com/johannes-kaindl/pseudonymizer) can help: it replaces names and similar values in your notes with placeholders.
 - **Claude (Anthropic API)** works through the [LLM Endpoint Manager](https://github.com/johannes-kaindl/llm-endpoint-manager): install it, add a Claude endpoint there, and switch on **Take endpoints from the LLM Endpoint Manager** in Koda's settings. Off by default; without the manager nothing changes.
 - **A local server needs CORS switched on** (LM Studio: *Enable CORS*, or `lms server start --cors`; Ollama: `OLLAMA_ORIGINS`). The connection test passes without it, the chat does not; Koda names this case when it happens.
 - *Optional:* [Vault Retrieval](https://github.com/johannes-kaindl/vault-rag) with an indexed vault, for search by meaning, the **Vault** context mode and the `related_notes` tool.

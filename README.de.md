@@ -33,6 +33,7 @@ Nach einer Checkliste fragen, den Dialog lesen, **Write** drücken. Aufgenommen 
 
 - **Obsidian 1.16.2** oder neuer, Desktop oder Mobil.
 - **Ein OpenAI-kompatibler Chat-Endpunkt mit einem Modell, das Werkzeuge aufrufen kann**: ein lokaler Server (LM Studio, Ollama, …) oder ein gehosteter Anbieter mit API-Schlüssel. Modelle ohne natives Tool-Calling gehen über einen Text-Fallback, weniger zuverlässig.
+- **Sensible Daten:** Die Grenze ist der Vault. Koda schickt, was eine Anfrage braucht, an den Endpunkt, den du wählst; richte deshalb in einem Vault mit sensiblen Daten keine Cloud-Endpunkte ein. Wenn du doch einen brauchst, hilft der [Pseudonymizer](https://github.com/johannes-kaindl/pseudonymizer): Er ersetzt Namen und ähnliche Angaben in deinen Notizen durch Platzhalter.
 - **Ein lokaler Server braucht eingeschaltetes CORS** (LM Studio: *Enable CORS* oder `lms server start --cors`; Ollama: `OLLAMA_ORIGINS`). Der Verbindungstest geht auch ohne, der Chat nicht; Koda benennt diesen Fall, wenn er eintritt.
 - *Optional:* [Vault Retrieval](https://github.com/johannes-kaindl/vault-rag) mit indiziertem Vault — für die Suche nach Bedeutung, den Kontext-Modus **Vault** und das Werkzeug `related_notes`.
 - *Optional:* [Image to Markdown](https://github.com/johannes-kaindl/image-to-markdown), um Bilder mit einem Modell zu lesen, das keine sieht, und [Local Image Generator](https://github.com/johannes-kaindl/local-image-generator) für das Werkzeug `generate_image`.
