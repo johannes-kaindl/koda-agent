@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.53.0] — 2027-01-01
+
 ### Changed
 
 - The German interface calls a saved profile „Arbeitsprofil“ instead of „Arbeit“ (tab, commands, settings, messages). The frontmatter key `koda: arbeit` and the folder `Arbeiten/` are unchanged; English keeps “task”.
